@@ -22,10 +22,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   React.useEffect(() => {
-    if (user?.globalNickname) {
-      setNicknameInput(user.globalNickname);
-    }
-  }, [user?.globalNickname]);
+    setNicknameInput(user?.globalNickname ?? '');
+  }, [user?.globalNickname, user?.id, isOpen]);
 
   if (!isOpen || !user) return null;
 

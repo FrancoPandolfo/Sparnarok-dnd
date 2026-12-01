@@ -36,18 +36,29 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isOpen) {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      setInviteDetails(null);
+      if (!initialInviteToken) {
+        setActiveToken(null);
+        setTokenInput('');
+      }
+      return;
+    }
+
     if (initialInviteToken) {
       setTokenInput(initialInviteToken);
       setActiveToken(initialInviteToken);
     }
-  }, [initialInviteToken]);
+  }, [isOpen, initialInviteToken]);
 
-  // Sincronizar InGameName por defecto con GlobalNickname o DisplayName del usuario autenticado
+  // Sincronizar InGameName por defecto únicamente al abrir el modal si aún está vacío
   useEffect(() => {
-    if (user && !inGameName) {
-      setInGameName(user.globalNickname || user.displayName || '');
+    if (isOpen && user) {
+      setInGameName((prev) => prev || user.globalNickname || user.displayName || '');
     }
-  }, [user, inGameName]);
+  }, [isOpen, user]);
 
   // Cargar detalles de la invitación cuando hay un token activo
   useEffect(() => {
@@ -87,9 +98,25 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
 
   const handleVerifyToken = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = tokenInput.trim();
-    if (!cleaned) return;
-    setActiveToken(cleaned);
+    const raw = tokenInput.trim();
+    if (!raw) return;
+
+    let extracted = raw;
+    if (raw.includes('://') || raw.includes('inviteToken=') || raw.includes('joinToken=')) {
+      try {
+        const parsedUrl = new URL(raw, window.location.origin);
+        extracted =
+          parsedUrl.searchParams.get('inviteToken') ||
+          parsedUrl.searchParams.get('joinToken') ||
+          raw;
+      } catch {
+        const match = raw.match(/(?:inviteToken|joinToken)=([^&\s]+)/i);
+        if (match?.[1]) extracted = match[1];
+      }
+    }
+
+    setTokenInput(extracted);
+    setActiveToken(extracted);
   };
 
   const handleJoinParty = async (e: React.FormEvent) => {

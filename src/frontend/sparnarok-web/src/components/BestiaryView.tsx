@@ -68,8 +68,23 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
 
-  const [selectedCreature, setSelectedCreature] = useState<CreatureResponseDto | null>(null);
+  const [selectedCreatureId, setSelectedCreatureId] = useState<string | null>(null);
+  const [selectedCreatureSnapshot, setSelectedCreatureSnapshot] = useState<CreatureResponseDto | null>(null);
   const [actionModalCreature, setActionModalCreature] = useState<CreatureResponseDto | null>(null);
+
+  const selectedCreature = useMemo(() => {
+    if (!selectedCreatureId) return null;
+    return (
+      creatures.find((c) => c.id === selectedCreatureId) ??
+      searchResults?.find((c) => c.id === selectedCreatureId) ??
+      selectedCreatureSnapshot
+    );
+  }, [selectedCreatureId, creatures, searchResults, selectedCreatureSnapshot]);
+
+  const setSelectedCreature = (creature: CreatureResponseDto | null) => {
+    setSelectedCreatureId(creature ? creature.id : null);
+    setSelectedCreatureSnapshot(creature);
+  };
 
   // Efecto reactivo de búsqueda asíncrona con Lazy Ingestion y debounce de ~300ms
   useEffect(() => {
@@ -141,6 +156,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const handleDeleteWithConfirm = async (id: string, name: string) => {
     if (window.confirm(t('bestiary.confirmDelete', { name }))) {
       await onDeleteCreature(id, name);
+      setSearchResults((prev) => (prev ? prev.filter((c) => c.id !== id) : null));
       if (selectedCreature?.id === id) {
         setSelectedCreature(null);
       }
@@ -153,19 +169,10 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
 
   const handleActionSubmit = async (creatureId: string, data: CreateActionRequestDto) => {
     await onAddAction(creatureId, data);
-    // Actualizar criatura seleccionada si el modal de detalle está abierto
-    const updated = creatures.find((c) => c.id === creatureId);
-    if (updated) {
-      setSelectedCreature(updated);
-    }
   };
 
   const handleLearnMasteryAndSync = async (creatureId: string, masteryId: string) => {
     await onLearnMastery(creatureId, masteryId);
-    const updated = creatures.find((c) => c.id === creatureId);
-    if (updated) {
-      setSelectedCreature(updated);
-    }
   };
 
   return (

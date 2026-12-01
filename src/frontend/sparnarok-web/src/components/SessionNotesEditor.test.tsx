@@ -93,4 +93,23 @@ describe('SessionNotesEditor Component Suite', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lore');
     expect(screen.getByRole('button', { name: /Editar/i })).toBeInTheDocument();
   });
+
+  it('clears editor state when switching to a party with zero notes', async () => {
+    vi.mocked(apiClient.getSessionNotes)
+      .mockResolvedValueOnce(mockNotes)
+      .mockResolvedValueOnce([]);
+
+    const { rerender } = render(<SessionNotesEditor partyId="party-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Título de la nota/i)).toHaveValue('Sesión 1: Emboscada');
+    });
+
+    rerender(<SessionNotesEditor partyId="party-2" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Título de la nota/i)).toHaveValue('');
+      expect(screen.getByPlaceholderText(/Escribe tus notas en formato Markdown/i)).toHaveValue('');
+    });
+  });
 });

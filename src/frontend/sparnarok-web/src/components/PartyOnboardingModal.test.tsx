@@ -132,4 +132,37 @@ describe('PartyOnboardingModal Component Suite', () => {
       inGameName: 'ElendurElValiente',
     });
   });
+
+  it('extracts inviteToken from pasted full URL and allows clearing inGameName input', async () => {
+    const getInviteDetailsSpy = vi
+      .spyOn(apiClient, 'getPartyInviteDetails')
+      .mockResolvedValue(mockPartyDetails);
+
+    render(
+      <PartyOnboardingModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onJoinedSuccess={vi.fn()}
+      />
+    );
+
+    const tokenInput = document.getElementById('invite-token-input') as HTMLInputElement;
+    fireEvent.change(tokenInput, {
+      target: { value: 'https://sparnarokdnd.onrender.com/?inviteToken=invite-token-abc' },
+    });
+
+    const verifyBtn = document.getElementById('verify-token-btn')!;
+    await userEvent.click(verifyBtn);
+
+    await waitFor(() => {
+      expect(getInviteDetailsSpy).toHaveBeenCalledWith('invite-token-abc');
+      expect(screen.getByText('La Marca del Dragón')).toBeInTheDocument();
+    });
+
+    const inGameNameInput = document.getElementById('onboarding-ingame-name') as HTMLInputElement;
+    expect(inGameNameInput.value).toBe('ElendurElValiente');
+
+    fireEvent.change(inGameNameInput, { target: { value: '' } });
+    expect(inGameNameInput.value).toBe('');
+  });
 });

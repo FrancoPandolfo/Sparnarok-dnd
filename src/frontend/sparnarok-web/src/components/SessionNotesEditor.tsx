@@ -35,14 +35,19 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
           const localNotes: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
           setNotes(localNotes);
           if (localNotes.length > 0) {
-            setSelectedNoteId((prevId) => {
-              const active = localNotes.find((n) => n.id === prevId) || localNotes[0];
-              setTitle(active.title);
-              setContent(active.content);
-              setSavedTitle(active.title);
-              setSavedContent(active.content);
-              return active.id;
-            });
+            const active = localNotes[0];
+            setSelectedNoteId(active.id);
+            setTitle(active.title);
+            setContent(active.content);
+            setSavedTitle(active.title);
+            setSavedContent(active.content);
+          } else {
+            setSelectedNoteId(null);
+            setTitle('');
+            setContent('');
+            setSavedTitle('');
+            setSavedContent('');
+            setStatusMessage(null);
           }
         }
         return;
@@ -52,14 +57,20 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
         const data = await apiClient.getSessionNotes(partyId);
         setNotes(data);
         if (data.length > 0) {
-          setSelectedNoteId((prevId) => {
-            const active = data.find((n) => n.id === prevId) || data[0];
-            setTitle(active.title);
-            setContent(active.content);
-            setSavedTitle(active.title);
-            setSavedContent(active.content);
-            return active.id;
-          });
+          const active = data[0];
+          setSelectedNoteId(active.id);
+          setTitle(active.title);
+          setContent(active.content);
+          setSavedTitle(active.title);
+          setSavedContent(active.content);
+          setStatusMessage(null);
+        } else {
+          setSelectedNoteId(null);
+          setTitle('');
+          setContent('');
+          setSavedTitle('');
+          setSavedContent('');
+          setStatusMessage(null);
         }
       }
     } catch (err) {
@@ -169,6 +180,8 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
           setSelectedNoteId(remaining[0].id);
           setTitle(remaining[0].title);
           setContent(remaining[0].content);
+          setSavedTitle(remaining[0].title);
+          setSavedContent(remaining[0].content);
         } else {
           handleNewNote();
         }
@@ -184,6 +197,8 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
         setSelectedNoteId(remaining[0].id);
         setTitle(remaining[0].title);
         setContent(remaining[0].content);
+        setSavedTitle(remaining[0].title);
+        setSavedContent(remaining[0].content);
       } else {
         handleNewNote();
       }

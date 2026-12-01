@@ -40,21 +40,10 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const effectiveParties =
-    parties.length > 0
-      ? parties
-      : [
-          {
-            id: 'party-alpha',
-            name: 'La Compañía del Alba',
-            ownerUserId: '00000000-0000-0000-0000-000000000001',
-            createdAt: new Date().toISOString(),
-            members: [],
-          },
-        ];
+  const effectiveParties = parties;
 
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
-    activePartyId || effectiveParties[0].id
+    activePartyId || (effectiveParties.length > 0 ? effectiveParties[0].id : 'quick-session')
   );
   const [activeTab, setActiveTab] = useState<'tracker' | 'notes' | 'stash'>('tracker');
   const [role, setRole] = useState<PartyRole>(initialRole || 'DungeonMaster');
@@ -73,6 +62,12 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
         members: [],
       }
     : effectiveParties.find((p) => p.id === selectedPartyId);
+
+  useEffect(() => {
+    if (isQuickMode && activeTab === 'stash') {
+      setActiveTab('tracker');
+    }
+  }, [isQuickMode, activeTab]);
 
   const prevActivePartyIdRef = useRef(activePartyId);
   const prevIsOpenRef = useRef(isOpen);
@@ -331,16 +326,18 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
             {t('liveCombat.notesTab', '📜 Mis Notas Privadas')}
           </button>
 
-          <button
-            type="button"
-            id="tab-session-stash"
-            role="tab"
-            aria-selected={activeTab === 'stash'}
-            className={`modal-tab-btn ${activeTab === 'stash' ? 'active' : ''}`}
-            onClick={() => setActiveTab('stash')}
-          >
-            {t('liveCombat.stashTab', '🪙 Botín de Grupo')}
-          </button>
+          {!isQuickMode && (
+            <button
+              type="button"
+              id="tab-session-stash"
+              role="tab"
+              aria-selected={activeTab === 'stash'}
+              className={`modal-tab-btn ${activeTab === 'stash' ? 'active' : ''}`}
+              onClick={() => setActiveTab('stash')}
+            >
+              {t('liveCombat.stashTab', '🪙 Botín de Grupo')}
+            </button>
+          )}
         </div>
 
         {/* Cuerpo del Modal */}

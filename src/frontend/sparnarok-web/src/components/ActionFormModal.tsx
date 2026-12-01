@@ -76,6 +76,24 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const resetForm = () => {
+    setName('');
+    setType('Action');
+    setIsAttack(true);
+    setReachFeet(5);
+    setFormula('1d8+2');
+    setDamageType('Piercing');
+    setAbility('Strength');
+    setMasteryId('');
+    setDescription('');
+    setError(null);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
+
   if (!isOpen || !creature) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -100,7 +118,7 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
         associatedMasteryId: masteryId ? masteryId : null,
         description: description.trim(),
       });
-      onClose();
+      handleClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al guardar la acción.');
     } finally {
@@ -109,13 +127,13 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="modal-backdrop" onClick={handleClose} role="dialog" aria-modal="true">
       <div className="modal-content form-modal fade-in" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
           <h2 className="modal-title">
             ⚔️ {t('bestiary.actionForm.title', { name: creature.name })}
           </h2>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="modal-close-btn" onClick={handleClose} aria-label="Close">
             ✕
           </button>
         </header>

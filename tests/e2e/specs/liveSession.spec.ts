@@ -51,6 +51,18 @@ test.describe('Fase 3.6: Collaborative Live Play & Asymmetric Initiative Suite',
           token: 'e2e-dm-token',
         })
       );
+      window.localStorage.setItem(
+        'sparnarok_parties',
+        JSON.stringify([
+          {
+            id: 'party-alpha',
+            name: 'La Compañía del Alba',
+            ownerUserId: '00000000-0000-0000-0000-000000000001',
+            createdAt: new Date().toISOString(),
+            members: [],
+          },
+        ])
+      );
       window.localStorage.setItem('sparnarok_combat_party-alpha', JSON.stringify(state));
     }, initialCombatState);
 
@@ -69,6 +81,18 @@ test.describe('Fase 3.6: Collaborative Live Play & Asymmetric Initiative Suite',
           displayName: 'Kaelen Player',
           token: 'e2e-player-token',
         })
+      );
+      window.localStorage.setItem(
+        'sparnarok_parties',
+        JSON.stringify([
+          {
+            id: 'party-alpha',
+            name: 'La Compañía del Alba',
+            ownerUserId: '00000000-0000-0000-0000-000000000001',
+            createdAt: new Date().toISOString(),
+            members: [],
+          },
+        ])
       );
       window.localStorage.setItem('sparnarok_combat_party-alpha', JSON.stringify(state));
     }, initialCombatState);
