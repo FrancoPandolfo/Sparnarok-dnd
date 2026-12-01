@@ -130,7 +130,7 @@ public class PartyAndEncounterIntegrationTests : IClassFixture<CustomWebApplicat
         getByIdResponseB.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
-    private async Task<CreatureResponseDto> CreateBestiaryMonsterAsync(string name)
+    private async Task<CreatureResponseDto> CreateBestiaryMonsterAsync(string name, string token)
     {
         var request = new CreateCreatureRequestDto(
             Name: name,
@@ -151,7 +151,11 @@ public class PartyAndEncounterIntegrationTests : IClassFixture<CustomWebApplicat
             AllowsDexterityModifier: true,
             MaxDexterityModifier: 2);
 
-        var response = await _client.PostAsJsonAsync("/api/v1/creatures", request);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/creatures");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        req.Content = JsonContent.Create(request);
+
+        var response = await _client.SendAsync(req);
         response.EnsureSuccessStatusCode();
 
         return (await response.Content.ReadFromJsonAsync<CreatureResponseDto>(_jsonOptions))!;
@@ -165,7 +169,7 @@ public class PartyAndEncounterIntegrationTests : IClassFixture<CustomWebApplicat
         var userB = await AuthenticateUserAsync("enc_user_b");
 
         // 2. Crear una criatura monstruo para el bestiario
-        var monster = await CreateBestiaryMonsterAsync($"Bugbear {Guid.NewGuid():N}");
+        var monster = await CreateBestiaryMonsterAsync($"Bugbear {Guid.NewGuid():N}", userA.Token);
 
         // 3. Usuario A crea un Encuentro
         var encounterName = $"Emboscada de Prueba {Guid.NewGuid():N}";

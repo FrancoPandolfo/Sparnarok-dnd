@@ -22,7 +22,7 @@ public class CreaturesControllerIntegrationTests : IClassFixture<CustomWebApplic
     public CreaturesControllerIntegrationTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
-        _client = factory.CreateClient();
+        _client = factory.CreateAuthenticatedClient();
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -191,5 +191,39 @@ public class CreaturesControllerIntegrationTests : IClassFixture<CustomWebApplic
         // 7. Verify 404 on subsequent get
         var notFoundRes = await _client.GetAsync($"/api/v1/creatures/{creature.Id}");
         notFoundRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task MutatingEndpoints_WithoutAuthentication_Return401Unauthorized()
+    {
+        using var anonClient = _factory.CreateClient();
+
+        var createCreatureRes = await anonClient.PostAsJsonAsync("/api/v1/creatures", new CreateCreatureRequestDto(
+            Name: "Anon Beast",
+            Size: CreatureSize.Medium,
+            Type: CreatureType.Beast,
+            Alignment: "Unaligned",
+            ChallengeRating: 1,
+            SpeedFeet: 30,
+            Strength: 10,
+            Dexterity: 10,
+            Constitution: 10,
+            Intelligence: 2,
+            Wisdom: 10,
+            Charisma: 5,
+            MaxHitPoints: 10,
+            ArmorClassBase: 10), _jsonOptions);
+        createCreatureRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var simRes = await anonClient.PostAsJsonAsync("/api/simulation/montecarlo", new MontecarloRequestDto(
+            CombatantAId: Guid.NewGuid(),
+            WeaponAId: null,
+            CombatantBId: Guid.NewGuid(),
+            WeaponBId: null,
+            Iterations: 100), _jsonOptions);
+        simRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var syncRes = await anonClient.PostAsync("/api/ingestion/open5e/monsters/sync?limit=1", null);
+        syncRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

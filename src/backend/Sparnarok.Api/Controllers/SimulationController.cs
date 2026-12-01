@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
@@ -39,9 +40,11 @@ public class SimulationController : ControllerBase
     /// <response code="200">Simulación completada con éxito y resultados consolidados.</response>
     /// <response code="400">Parámetros inválidos o iteraciones fuera de rango permitido.</response>
     /// <response code="404">Criatura o arma especificada no encontrada en la base de datos.</response>
+    [Authorize]
     [HttpPost("montecarlo")]
     [ProducesResponseType(typeof(MontecarloResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MontecarloResultDto>> RunMontecarlo(
         [FromBody] MontecarloRequestDto request,

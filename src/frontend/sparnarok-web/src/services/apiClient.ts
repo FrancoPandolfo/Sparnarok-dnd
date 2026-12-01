@@ -1110,7 +1110,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${API_BASE_URL}/creatures`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       if (response.ok) {
@@ -1193,7 +1193,10 @@ export const apiClient = {
    */
   async deleteCreature(id: string): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/creatures/${id}`, { method: 'DELETE' });
+      await fetch(`${API_BASE_URL}/creatures/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
     } catch {
       // Ignorar error si offline
     }
@@ -1225,7 +1228,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/actions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       if (response.ok) {
@@ -1269,6 +1272,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/masteries/${masteryId}`, {
         method: 'POST',
+        headers: getAuthHeaders(),
       });
       if (response.ok) {
         return await response.json();
@@ -1296,6 +1300,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${BASE_URL}/api/ingestion/weapons`, {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData,
       });
 
@@ -1344,6 +1349,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${BASE_URL}/api/ingestion/armors`, {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData,
       });
 
@@ -1391,7 +1397,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/equip`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
       });
 
@@ -1577,6 +1583,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${BASE_URL}/api/ingestion/open5e/monsters/sync?limit=${limit}`, {
         method: 'POST',
+        headers: getAuthHeaders(),
       });
       if (response.ok) {
         return await response.json();
@@ -1600,7 +1607,7 @@ export const apiClient = {
     try {
       const response = await fetch(`${BASE_URL}/api/simulation/montecarlo`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
       });
 

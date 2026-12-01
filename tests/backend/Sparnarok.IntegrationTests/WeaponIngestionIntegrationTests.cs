@@ -27,7 +27,7 @@ public class WeaponIngestionIntegrationTests : IClassFixture<CustomWebApplicatio
     public WeaponIngestionIntegrationTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
-        _client = factory.CreateClient();
+        _client = factory.CreateAuthenticatedClient();
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,

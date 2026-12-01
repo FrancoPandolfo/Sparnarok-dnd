@@ -35,12 +35,16 @@ public class SessionNotesController : ControllerBase
         _updateValidator = updateValidator;
     }
 
+    private static bool IsPartyMember(Party party, Guid userId) =>
+        party.OwnerUserId == userId || party.PartyMembers.Any(m => m.UserId == userId);
+
     /// <summary>
     /// Lista todas las notas de sesión privadas del usuario autenticado para la Party especificada (Fase 3.7).
     /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<SessionNoteResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<SessionNoteResponseDto>>> GetAll(Guid partyId, CancellationToken ct)
     {
@@ -55,6 +59,16 @@ public class SessionNotesController : ControllerBase
                 Title = "Party no encontrada",
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la Party con ID '{partyId}'."
+            });
+        }
+
+        if (!IsPartyMember(party, userId.Value))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No pertenece a esta Party."
             });
         }
 
@@ -85,6 +99,16 @@ public class SessionNotesController : ControllerBase
                 Title = "Party no encontrada",
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la Party con ID '{partyId}'."
+            });
+        }
+
+        if (!IsPartyMember(party, userId.Value))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No pertenece a esta Party."
             });
         }
 
@@ -120,6 +144,7 @@ public class SessionNotesController : ControllerBase
     [ProducesResponseType(typeof(SessionNoteResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SessionNoteResponseDto>> Create(
         Guid partyId,
@@ -143,6 +168,16 @@ public class SessionNotesController : ControllerBase
                 Title = "Party no encontrada",
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la Party con ID '{partyId}'."
+            });
+        }
+
+        if (!IsPartyMember(party, userId.Value))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No pertenece a esta Party."
             });
         }
 
@@ -188,6 +223,16 @@ public class SessionNotesController : ControllerBase
                 Title = "Party no encontrada",
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la Party con ID '{partyId}'."
+            });
+        }
+
+        if (!IsPartyMember(party, userId.Value))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No pertenece a esta Party."
             });
         }
 
@@ -241,6 +286,16 @@ public class SessionNotesController : ControllerBase
                 Title = "Party no encontrada",
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la Party con ID '{partyId}'."
+            });
+        }
+
+        if (!IsPartyMember(party, userId.Value))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No pertenece a esta Party."
             });
         }
 

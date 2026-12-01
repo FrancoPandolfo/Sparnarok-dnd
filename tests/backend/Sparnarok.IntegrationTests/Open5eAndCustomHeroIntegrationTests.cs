@@ -195,6 +195,12 @@ public class Open5eAndCustomHeroIntegrationTests : IClassFixture<CustomWebApplic
         });
 
         var client = customFactory.CreateClient();
+        using (var authScope = customFactory.Services.CreateScope())
+        {
+            var jwtService = authScope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+            var testUser = Sparnarok.Api.Domain.Entities.ApplicationUser.CreateConventional("sync-tester@sparnarok.dnd", "hash", "Sync Tester");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwtService.GenerateToken(testUser));
+        }
 
         // Act
         var postResponse = await client.PostAsync("/api/ingestion/open5e/monsters/sync?limit=2", null);

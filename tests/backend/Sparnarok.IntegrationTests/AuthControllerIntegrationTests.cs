@@ -281,5 +281,25 @@ public class AuthControllerIntegrationTests : IClassFixture<CustomWebApplication
         postLoginAuth.HasPassword.Should().BeTrue();
         postLoginAuth.HasGoogleLinked.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task Register_WithExistingGoogleEmail_ReturnsConflictInsteadOfAccountTakeover()
+    {
+        // Arrange: Usuario existente creado solo vía Google
+        var email = $"victim_{Guid.NewGuid():N}@sparnarok.dnd";
+        var googleSub = $"google-sub-{Guid.NewGuid():N}";
+        var googleResp = await _client.PostAsJsonAsync(
+            "/api/auth/google",
+            new GoogleLoginRequestDto($"mock-google-token:{email}:Victim User:{googleSub}"));
+        googleResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Act: Atacante intenta registrar una contraseña para ese mismo correo
+        var registerResp = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequestDto(email, "AttackerPass123!", "Attacker"));
+
+        // Assert: Debe retornar 409 Conflict y NO otorgar acceso ni setear contraseña
+        registerResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
 }
 

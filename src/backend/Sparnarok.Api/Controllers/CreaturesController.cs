@@ -116,13 +116,22 @@ public class CreaturesController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="201">Retorna la criatura creada exitosamente con su cabecera Location.</response>
     /// <response code="400">Si los datos provistos violan las reglas canónicas de D&amp;D 5e.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    [Authorize]
     [HttpPost]
     [ProducesResponseType(typeof(CreatureResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<CreatureResponseDto>> Create(
         [FromBody] CreateCreatureRequestDto request,
         CancellationToken ct)
     {
+        var userId = User.GetUserId();
+        if (!userId.HasValue)
+        {
+            return Unauthorized();
+        }
+
         var validationResult = await _createValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
@@ -154,7 +163,8 @@ public class CreaturesController : ControllerBase
             request.SpeedFeet,
             abilityScores,
             hitPoints,
-            armorClass);
+            armorClass,
+            ownerUserId: userId.Value);
 
         await _creatureRepository.AddAsync(creature, ct);
         await _creatureRepository.SaveChangesAsync(ct);
@@ -274,23 +284,31 @@ public class CreaturesController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Retorna la criatura con sus datos actualizados.</response>
     /// <response code="400">Si los datos no son válidos.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura no existe.</response>
+    [Authorize]
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(CreatureResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CreatureResponseDto>> Update(
         Guid id,
         [FromBody] UpdateCreatureRequestDto request,
         CancellationToken ct)
     {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
         var validationResult = await _updateValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var creature = await _creatureRepository.GetByIdAsync(id, ct);
+        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -298,6 +316,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
             });
         }
 
@@ -339,13 +367,21 @@ public class CreaturesController : ControllerBase
     /// <param name="id">Identificador único de la criatura.</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="204">Criatura eliminada exitosamente.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura no existe.</response>
+    [Authorize]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var creature = await _creatureRepository.GetByIdAsync(id, ct);
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
+        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -353,6 +389,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para eliminar una criatura perteneciente a otro usuario."
             });
         }
 
@@ -370,23 +416,31 @@ public class CreaturesController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="201">Acción creada e incorporada exitosamente.</response>
     /// <response code="400">Si los datos de la acción no son válidos.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura o la maestría asociada no existen.</response>
+    [Authorize]
     [HttpPost("{id:guid}/actions")]
     [ProducesResponseType(typeof(ActionResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ActionResponseDto>> AddAction(
         Guid id,
         [FromBody] CreateActionRequestDto request,
         CancellationToken ct)
     {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
         var validationResult = await _actionValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var creature = await _creatureRepository.GetByIdAsync(id, ct);
+        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -394,6 +448,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
             });
         }
 
@@ -438,13 +502,21 @@ public class CreaturesController : ControllerBase
     /// <param name="actionId">Identificador de la acción a remover.</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="204">Acción eliminada exitosamente.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura no existe.</response>
+    [Authorize]
     [HttpDelete("{id:guid}/actions/{actionId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveAction(Guid id, Guid actionId, CancellationToken ct)
     {
-        var creature = await _creatureRepository.GetByIdAsync(id, ct);
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
+        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -452,6 +524,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
             });
         }
 
@@ -468,13 +550,21 @@ public class CreaturesController : ControllerBase
     /// <param name="masteryId">Identificador de la maestría.</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Maestría aprendida exitosamente.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura o la maestría no existen.</response>
+    [Authorize]
     [HttpPost("{id:guid}/masteries/{masteryId:guid}")]
     [ProducesResponseType(typeof(CreatureResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CreatureResponseDto>> LearnMastery(Guid id, Guid masteryId, CancellationToken ct)
     {
-        var creature = await _creatureRepository.GetByIdAsync(id, ct);
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
+        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -482,6 +572,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
             });
         }
 
@@ -510,9 +610,14 @@ public class CreaturesController : ControllerBase
     /// <param name="shieldId">ID del escudo a equipar (o Guid.Empty / null para desequipar o no modificar).</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Criatura con el equipamiento actualizado y su CA dinámica calculada.</response>
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si la criatura pertenece a otro usuario.</response>
     /// <response code="404">Si la criatura, armadura o escudo no existen.</response>
+    [Authorize]
     [HttpPost("{id:guid}/equip")]
     [ProducesResponseType(typeof(CreatureResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CreatureResponseDto>> Equip(
         Guid id,
@@ -520,6 +625,9 @@ public class CreaturesController : ControllerBase
         [FromQuery] Guid? shieldId,
         CancellationToken ct)
     {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
         if (_context == null)
             return StatusCode(StatusCodes.Status501NotImplemented, "Contexto de base de datos no configurado.");
 
@@ -528,7 +636,7 @@ public class CreaturesController : ControllerBase
             .Include(c => c.KnownMasteries)
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
-            .FirstOrDefaultAsync(c => c.Id == id, ct);
+            .FirstOrDefaultAsync(c => c.Id == id && (c.OwnerUserId == null || c.OwnerUserId == userId.Value), ct);
 
         if (creature is null)
         {
@@ -537,6 +645,16 @@ public class CreaturesController : ControllerBase
                 Title = _localizer["CreatureNotFound"],
                 Status = StatusCodes.Status404NotFound,
                 Detail = $"No se encontró la criatura con id '{id}'."
+            });
+        }
+
+        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para equipar una criatura perteneciente a otro usuario."
             });
         }
 

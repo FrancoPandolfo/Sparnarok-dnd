@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
 using FluentValidation;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
@@ -24,9 +25,11 @@ builder.Services.AddMemoryCache();
 // 2. Persistencia relacional en PostgreSQL con EF Core (Soporte nativo y URI para Neon.tech y Render)
 builder.Services.AddDbContext<SparnarokDbContext>(options =>
 {
-    var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? builder.Configuration["DATABASE_URL"]
-        ?? "Host=localhost;Port=5432;Database=sparnarok_dev_db;Username=sparnarok;Password=sparnarok_secret";
+    var databaseUrl = builder.Configuration["DATABASE_URL"];
+    var rawConnectionString = !string.IsNullOrWhiteSpace(databaseUrl)
+        ? databaseUrl
+        : builder.Configuration.GetConnectionString("DefaultConnection")
+          ?? "Host=localhost;Port=5432;Database=sparnarok_dev_db;Username=sparnarok;Password=sparnarok_secret";
     var connectionString = PostgresConnectionHelper.NormalizeConnectionString(rawConnectionString);
     options.UseNpgsql(connectionString);
 });
@@ -171,18 +174,36 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+var configuredOriginsRaw = builder.Configuration["CORS_ALLOWED_ORIGINS"];
+var configuredOriginsArray = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+var allowedOrigins = !string.IsNullOrWhiteSpace(configuredOriginsRaw)
+    ? configuredOriginsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    : (configuredOriginsArray is { Length: > 0 }
+        ? configuredOriginsArray
+        : new[] { "https://sparnarokdnd.onrender.com", "http://localhost:5173", "http://localhost:4173" });
+
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowRenderFrontend", policy =>
+    options.AddPolicy("AllowFrontendOrigins", policy =>
     {
-        policy.WithOrigins("https://sparnarokdnd.onrender.com") // La URL exacta de tu frontend
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials(); // Fundamental para que funcione SignalR luego
+              .AllowCredentials();
     });
 });
 
 var app = builder.Build();
+
+if (app.Environment.IsProduction() && jwtKey == Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultDevKey)
+{
+    app.Logger.LogCritical("ALERTA DE SEGURIDAD: Authentication:Jwt:Key está usando la clave por defecto de desarrollo en Producción. Configure Authentication__Jwt__Key en las variables de entorno.");
+}
+
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
 
 // 3. Pipeline de Localización
 var supportedCultures = new[] { "es", "en" };
@@ -209,8 +230,8 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// 5. Configuración de Swagger UI (Disponible en Desarrollo o en Producción para verificación de despliegue)
-var enableSwagger = app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("ENABLE_SWAGGER", true);
+// 5. Configuración de Swagger UI (Habilitado en Desarrollo; en Producción requiere ENABLE_SWAGGER=true)
+var enableSwagger = app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("ENABLE_SWAGGER", false);
 if (enableSwagger)
 {
     app.UseSwagger();
@@ -221,13 +242,12 @@ if (enableSwagger)
     });
 }
 
-//app.UseHttpsRedirection();
-
-app.UseCors("AllowRenderFrontend");
+app.UseCors("AllowFrontendOrigins");
 
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapControllers();
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.StashHub>("/hubs/stash");
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.LiveCombatHub>("/hubs/live-combat");

@@ -8,6 +8,6 @@
 **/playwright-report
 **/.env
 **/*.log
-appsettings.private.json
+**/appsettings.private.json
 src/frontend/sparnarok-web/dist
 tests/

@@ -89,6 +89,7 @@ public class SessionNotesTests
     {
         // Arrange: Party compartida donde ambos usuarios participan
         var party = new Party(_partyId, "Campaña del Dragón", _userAId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), _partyId, _userBId, "Player", "Elendur"));
         _partyRepoMock.GetByIdAsync(_partyId, Arg.Any<CancellationToken>())
             .Returns(party);
 
@@ -156,6 +157,7 @@ public class SessionNotesTests
     {
         // Arrange
         var party = new Party(_partyId, "Campaña del Dragón", _userAId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), _partyId, _userBId, "Player", "Elendur"));
         _partyRepoMock.GetByIdAsync(_partyId, Arg.Any<CancellationToken>())
             .Returns(party);
 
@@ -227,6 +229,7 @@ public class SessionNotesTests
     {
         // Arrange
         var party = new Party(_partyId, "Campaña del Dragón", _userAId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), _partyId, _userBId, "Player", "Elendur"));
         _partyRepoMock.GetByIdAsync(_partyId, Arg.Any<CancellationToken>())
             .Returns(party);
 
