@@ -1,5 +1,7 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using NSubstitute;
 using Sparnarok.Api.Domain.Entities;
 using Xunit;
 
@@ -82,5 +84,30 @@ public class ConventionalAuthTests
         user.AvatarUrl.Should().Be("https://pic.png");
         user.GoogleSubjectId.Should().Be("sub-merlin-777");
         user.HasGoogleLinked.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GoogleAuthService_WhenInProduction_RejectsMockTokens()
+    {
+        // Arrange
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Google:ClientId"] = "real-google-client-id.apps.googleusercontent.com"
+            })
+            .Build();
+        var env = Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        env.EnvironmentName.Returns(Microsoft.Extensions.Hosting.Environments.Production);
+
+        var service = new Sparnarok.Api.Infrastructure.Services.GoogleAuthService(
+            config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Sparnarok.Api.Infrastructure.Services.GoogleAuthService>.Instance,
+            env);
+
+        // Act
+        var result = await service.ValidateGoogleTokenAsync("mock-google-token:victim@sparnarok.dnd:Attacker:sub-1");
+
+        // Assert
+        result.Should().BeNull();
     }
 }

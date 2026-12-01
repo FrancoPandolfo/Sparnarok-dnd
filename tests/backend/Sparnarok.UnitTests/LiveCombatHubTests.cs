@@ -364,7 +364,7 @@ public class LiveCombatHubTests
         hubClients.Group(LiveCombatHub.GetPlayerGroupName(partyId)).Returns(playerGroupProxy);
 
         var context = Substitute.For<HubCallerContext>();
-        context.Items.Returns(new Dictionary<object, object?> { ["PartyId"] = partyId.ToString() });
+        context.Items.Returns(new Dictionary<object, object?> { ["PartyId"] = partyId.ToString(), ["Role"] = "DungeonMaster" });
 
         var hub = new LiveCombatHub(manager)
         {
@@ -411,9 +411,13 @@ public class LiveCombatHubTests
         hubClients.Group(LiveCombatHub.GetDmGroupName(partyId)).Returns(dmGroupProxy);
         hubClients.Group(LiveCombatHub.GetPlayerGroupName(partyId)).Returns(playerGroupProxy);
 
+        var dmContext = Substitute.For<HubCallerContext>();
+        dmContext.Items.Returns(new Dictionary<object, object?> { ["PartyId"] = partyId, ["Role"] = "DungeonMaster" });
+
         var hub = new LiveCombatHub(manager)
         {
-            Clients = hubClients
+            Clients = hubClients,
+            Context = dmContext
         };
 
         // Act
@@ -869,6 +873,81 @@ public class LiveCombatHubTests
 
         await dmGroupProxy.Received(1).SendCoreAsync("CombatStateUpdated", Arg.Any<object?[]>(), default);
         await playerGroupProxy.Received(1).SendCoreAsync("CombatStateUpdated", Arg.Any<object?[]>(), default);
+    }
+
+    [Fact]
+    public async Task JoinCombat_WhenPlayerClaimsDungeonMasterRoleWithDbScope_DowngradesToPlayerAndBlocksDmActions()
+    {
+        // Arrange
+        var dmUserId = Guid.NewGuid();
+        var playerUserId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+        var party = new Sparnarok.Api.Domain.Entities.Party(partyId, "La Compañía", dmUserId);
+        party.AddPartyMember(new Sparnarok.Api.Domain.Entities.PartyMember(Guid.NewGuid(), partyId, playerUserId, "Player", "Frodo"));
+
+        var partyRepo = Substitute.For<Sparnarok.Api.Application.Interfaces.IPartyRepository>();
+        partyRepo.GetByIdAsync(party.Id, default).Returns(party);
+
+        var serviceProvider = Substitute.For<IServiceProvider>();
+        serviceProvider.GetService(typeof(Sparnarok.Api.Application.Interfaces.IPartyRepository)).Returns(partyRepo);
+
+        var scope = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+        scope.ServiceProvider.Returns(serviceProvider);
+
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactory.CreateScope().Returns(scope);
+
+        var manager = new LiveCombatManager();
+        var hiddenBoss = new LiveCombatant(Guid.NewGuid(), "Hidden Boss", 40, 17, isPlayerCharacter: false, isVisibleToPlayers: false);
+        manager.InitializeCombat(party.Id, party.Name, new[] { hiddenBoss });
+
+        var callerProxy = Substitute.For<ISingleClientProxy>();
+        var dmGroupProxy = Substitute.For<IClientProxy>();
+        var playerGroupProxy = Substitute.For<IClientProxy>();
+        var hubClients = Substitute.For<IHubCallerClients>();
+        hubClients.Caller.Returns(callerProxy);
+        hubClients.Group(LiveCombatHub.GetDmGroupName(party.Id)).Returns(dmGroupProxy);
+        hubClients.Group(LiveCombatHub.GetPlayerGroupName(party.Id)).Returns(playerGroupProxy);
+
+        var groups = Substitute.For<IGroupManager>();
+        var items = new Dictionary<object, object?>();
+        var claims = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity(new[]
+            {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, playerUserId.ToString())
+            }, "TestAuth"));
+
+        var context = Substitute.For<HubCallerContext>();
+        context.ConnectionId.Returns("conn-attacker");
+        context.User.Returns(claims);
+        context.Items.Returns(items);
+
+        var hub = new LiveCombatHub(manager, scopeFactory)
+        {
+            Clients = hubClients,
+            Groups = groups,
+            Context = context
+        };
+
+        // Act: El jugador intenta unirse fingiendo rol DungeonMaster
+        await hub.JoinCombat(party.Id.ToString(), "DungeonMaster");
+
+        // Assert: Debe ser asignado como Player, NO unido al grupo DM, y recibir proyección censurada
+        await groups.DidNotReceive().AddToGroupAsync("conn-attacker", LiveCombatHub.GetDmGroupName(party.Id), default);
+        await groups.Received(1).AddToGroupAsync("conn-attacker", LiveCombatHub.GetPlayerGroupName(party.Id), default);
+        await callerProxy.Received(1).SendCoreAsync(
+            "CombatStateUpdated",
+            Arg.Is<object?[]>(args => args.Length == 1 && args[0] is LiveCombatPlayerProjectionDto && ((LiveCombatPlayerProjectionDto)args[0]!).Combatants.Count == 0),
+            default);
+
+        // Act 2: El jugador intenta ejecutar acciones exclusivas del DM
+        await hub.StartCombat(party.Id.ToString());
+        await hub.ModifyHp(party.Id.ToString(), hiddenBoss.Id, -20);
+
+        // Assert: El combate sigue sin iniciar y el HP del boss no cambió
+        var state = manager.GetState(party.Id)!;
+        state.Status.Should().Be(LiveCombatStatus.WaitingForInitiative);
+        state.Combatants.First().CurrentHp.Should().Be(40);
     }
 }
 

@@ -102,12 +102,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const handleDevMockLogin = async () => {
+    setErrorMessage(null);
     setIsSubmitting(true);
     try {
       await loginWithGoogle(
         `mock-google-token:${email || 'adventurer@sparnarok.dnd'}:${displayName || 'Aventurero del Códice'}:sub-12345:https://lh3.googleusercontent.com/a/default-user=s96-c`
       );
       handleClose();
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Error al iniciar sesión de desarrollo.');
     } finally {
       setIsSubmitting(false);
     }
@@ -255,18 +258,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {/* Bypass Desarrollador / Demo Local */}
-        <div className="dev-mode-auth-section">
-          <button
-            type="button"
-            id="dev-login-btn"
-            className="btn btn-outline btn-sm btn-block dev-login-bypass-btn"
-            onClick={handleDevMockLogin}
-            title="Iniciar sesión de desarrollo sin pasar por Google Cloud"
-          >
-            🧪 Acceso Rápido Desarrollador (Sin Google)
-          </button>
-        </div>
+        {/* Bypass Desarrollador / Demo Local (solo en desarrollo) */}
+        {import.meta.env.DEV && (
+          <div className="dev-mode-auth-section">
+            <button
+              type="button"
+              id="dev-login-btn"
+              className="btn btn-outline btn-sm btn-block dev-login-bypass-btn"
+              onClick={handleDevMockLogin}
+              title="Iniciar sesión de desarrollo sin pasar por Google Cloud"
+            >
+              🧪 Acceso Rápido Desarrollador (Sin Google)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,7 +1,10 @@
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Sparnarok.Api.Application.Interfaces;
+using Sparnarok.Api.Domain.Entities;
 using Sparnarok.Api.Infrastructure.Persistence;
 using Xunit;
 
@@ -26,8 +29,47 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
         await base.DisposeAsync();
     }
 
+    /// <summary>
+    /// Crea un HttpClient pre-autenticado con un JWT válido para pruebas de integración.
+    /// </summary>
+    public HttpClient CreateAuthenticatedClient(
+        string email = "integration-tester@sparnarok.dnd",
+        string displayName = "Integration Tester",
+        Guid? userId = null)
+    {
+        var client = CreateClient();
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+        TestDatabaseInitializer.EnsureCreated(db);
+
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        var existingUser = db.Users.FirstOrDefault(u => u.Email == normalizedEmail);
+        ApplicationUser user;
+        if (existingUser != null)
+        {
+            user = existingUser;
+        }
+        else
+        {
+            user = ApplicationUser.CreateConventional(normalizedEmail, "integration-hash", displayName);
+            if (userId.HasValue)
+            {
+                typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.Id))?.SetValue(user, userId.Value);
+            }
+            db.Users.Add(user);
+            db.SaveChanges();
+        }
+
+        var jwtService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+        var token = jwtService.GenerateToken(user);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
+
         builder.ConfigureServices(services =>
         {
             // Remover todas las configuraciones previas de SparnarokDbContext y Npgsql

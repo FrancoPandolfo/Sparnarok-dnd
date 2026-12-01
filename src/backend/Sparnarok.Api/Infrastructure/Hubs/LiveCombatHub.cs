@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
@@ -10,6 +11,7 @@ namespace Sparnarok.Api.Infrastructure.Hubs;
 /// Hub de SignalR para la orquestación en tiempo real de combates tácticos en vivo,
 /// con emisión de proyecciones asimétricas por rol (Dungeon Master vs. Jugadores).
 /// </summary>
+[Authorize]
 public class LiveCombatHub : Hub
 {
     public static readonly Guid QuickSessionGuid = Guid.Parse("00000000-0000-0000-0000-000000000099");
@@ -29,7 +31,7 @@ public class LiveCombatHub : Hub
     }
 
     /// <summary>
-    /// Une la conexión a los canales correspondientes según su rol ('DungeonMaster' o 'Player')
+    /// Une la conexión a los canales correspondientes según su rol verificado ('DungeonMaster' o 'Player')
     /// y le envía inmediatamente el estado proyectado.
     /// </summary>
     public async Task JoinCombat(string? partyId, string role)
@@ -39,8 +41,47 @@ public class LiveCombatHub : Hub
             return;
         }
 
+        var effectiveRole = role;
+
+        if (_scopeFactory != null && id != QuickSessionGuid)
+        {
+            var currentUserId = Context.User?.GetUserId();
+            if (!currentUserId.HasValue)
+            {
+                _logger.LogWarning("Conexión anónima rechazada al intentar unirse al combate de la Party {PartyId}", id);
+                return;
+            }
+
+            using var scope = _scopeFactory.CreateScope();
+            var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
+            var party = await partyRepo.GetByIdAsync(id);
+            if (party == null)
+            {
+                return;
+            }
+
+            var isOwner = party.OwnerUserId == currentUserId.Value;
+            var member = party.PartyMembers.FirstOrDefault(m => m.UserId == currentUserId.Value);
+            if (!isOwner && member == null)
+            {
+                _logger.LogWarning("Usuario {UserId} no pertenece a la Party {PartyId}; acceso a LiveCombat denegado", currentUserId.Value, id);
+                return;
+            }
+
+            var isActualDm = isOwner || string.Equals(member?.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
+            if (!isActualDm)
+            {
+                // Un jugador jamás puede escalar a DungeonMaster
+                effectiveRole = "Player";
+            }
+            else if (!string.Equals(role, "Player", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveRole = "DungeonMaster";
+            }
+        }
+
         Context.Items["PartyId"] = id;
-        Context.Items["Role"] = role;
+        Context.Items["Role"] = effectiveRole;
 
         // Intentar restaurar (rehidratar) el estado desde la base de datos si la memoria está vacía
         if (id != QuickSessionGuid)
@@ -54,7 +95,7 @@ public class LiveCombatHub : Hub
 
         await Groups.AddToGroupAsync(Context.ConnectionId, GetPartyGroupName(id));
 
-        var isDm = string.Equals(role, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
+        var isDm = string.Equals(effectiveRole, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
 
         if (isDm)
         {
@@ -91,6 +132,7 @@ public class LiveCombatHub : Hub
     public async Task InitializeCombat(string? partyId, InitializeLiveCombatRequest request)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         var combatants = request.Combatants.Select(c => new LiveCombatant(
             c.Id,
@@ -114,8 +156,6 @@ public class LiveCombatHub : Hub
             StartedAt = DateTime.UtcNow
         };
         await Clients.Group(GetPartyGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
-        await Clients.Group(GetPlayerGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
-        await Clients.Group(GetDmGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
     }
 
     /// <summary>
@@ -124,6 +164,20 @@ public class LiveCombatHub : Hub
     public async Task SubmitInitiative(string? partyId, Guid combatantId, decimal? initiative)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+
+        if (!await IsCallerDungeonMasterAsync(id))
+        {
+            var state = _combatManager.GetState(id);
+            var target = state?.Combatants.FirstOrDefault(c => c.Id == combatantId);
+            var currentUserId = Context.User?.GetUserId();
+            var isOwn = target != null && currentUserId.HasValue &&
+                (target.AssignedPlayerUserId == currentUserId.Value || target.Id == currentUserId.Value);
+
+            if (!isOwn)
+            {
+                return;
+            }
+        }
 
         if (_combatManager.SetInitiative(id, combatantId, initiative))
         {
@@ -138,6 +192,7 @@ public class LiveCombatHub : Hub
     public async Task OverrideInitiative(string? partyId, Guid combatantId, decimal? initiative)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.SetInitiative(id, combatantId, initiative))
         {
@@ -244,28 +299,37 @@ public class LiveCombatHub : Hub
 
     private async Task<bool> IsCallerDungeonMasterAsync(Guid partyId)
     {
-        if (Context.Items.TryGetValue("Role", out var roleObj) && roleObj is string r)
-        {
-            if (string.Equals(r, "DungeonMaster", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
         var currentUserId = Context.User?.GetUserId();
-        if (currentUserId.HasValue && _scopeFactory != null && partyId != QuickSessionGuid)
+        if (_scopeFactory != null && partyId != QuickSessionGuid)
         {
+            if (!currentUserId.HasValue)
+            {
+                return false;
+            }
+
             try
             {
                 using var scope = _scopeFactory.CreateScope();
                 var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
                 var party = await partyRepo.GetByIdAsync(partyId);
-                if (party != null && party.OwnerUserId == currentUserId.Value)
+                if (party == null)
                 {
-                    return true;
+                    return false;
                 }
+
+                return party.OwnerUserId == currentUserId.Value ||
+                    party.PartyMembers.Any(m => m.UserId == currentUserId.Value && string.Equals(m.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase));
             }
-            catch {}
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al verificar rol de DM para la Party {PartyId}", partyId);
+                return false;
+            }
+        }
+
+        if (Context.Items.TryGetValue("Role", out var roleObj) && roleObj is string r)
+        {
+            return string.Equals(r, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
         }
 
         return false;
@@ -292,6 +356,8 @@ public class LiveCombatHub : Hub
 
         if (partyId.HasValue && Guid.TryParse(combatantId, out var cId))
         {
+            if (!await IsCallerDungeonMasterAsync(partyId.Value)) return;
+
             if (_combatManager.ReorderCombatant(partyId.Value, cId, newIndex))
             {
                 await PersistCombatStateAsync(partyId.Value);
@@ -310,6 +376,8 @@ public class LiveCombatHub : Hub
             return;
         }
 
+        if (!await IsCallerDungeonMasterAsync(pId)) return;
+
         if (_combatManager.ReorderCombatant(pId, cId, newIndex))
         {
             await PersistCombatStateAsync(pId);
@@ -324,6 +392,7 @@ public class LiveCombatHub : Hub
     public async Task AddQuickCombatant(string? partyId, AddQuickCombatantRequest request)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
         if (request is null || string.IsNullOrWhiteSpace(request.Name)) return;
 
         var combatant = new LiveCombatant(
@@ -348,6 +417,7 @@ public class LiveCombatHub : Hub
     public async Task AutoRollMonsters(string? partyId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         _combatManager.AutoRollMonsters(id);
         await PersistCombatStateAsync(id);
@@ -360,6 +430,7 @@ public class LiveCombatHub : Hub
     public async Task StartCombat(string? partyId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.StartCombat(id))
         {
@@ -374,8 +445,6 @@ public class LiveCombatHub : Hub
                 StartedAt = DateTime.UtcNow
             };
             await Clients.Group(GetPartyGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
-            await Clients.Group(GetPlayerGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
-            await Clients.Group(GetDmGroupName(id)).SendAsync("EncounterStarted", encounterStartedPayload);
         }
     }
 
@@ -389,6 +458,7 @@ public class LiveCombatHub : Hub
     public async Task ForceAddPartyMemberToCombat(string? partyId, string partyMemberUserId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
         if (string.IsNullOrWhiteSpace(partyMemberUserId)) return;
 
         Guid.TryParse(partyMemberUserId.Trim(), out var memberUserId);
@@ -501,6 +571,7 @@ public class LiveCombatHub : Hub
     public async Task NextTurn(string? partyId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.NextTurn(id))
         {
@@ -515,6 +586,7 @@ public class LiveCombatHub : Hub
     public async Task PreviousTurn(string? partyId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.PreviousTurn(id))
         {
@@ -529,6 +601,7 @@ public class LiveCombatHub : Hub
     public async Task ModifyHp(string? partyId, Guid combatantId, int deltaHp)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.ModifyCombatantHp(id, combatantId, deltaHp))
         {
@@ -543,6 +616,7 @@ public class LiveCombatHub : Hub
     public async Task ToggleVisibility(string? partyId, Guid combatantId, bool isVisible)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.SetCombatantVisibility(id, combatantId, isVisible))
         {
@@ -557,6 +631,7 @@ public class LiveCombatHub : Hub
     public async Task EndCombat(string? partyId)
     {
         if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!await IsCallerDungeonMasterAsync(id)) return;
 
         if (_combatManager.EndCombat(id))
         {

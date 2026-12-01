@@ -20,6 +20,7 @@ public class EncountersController : ControllerBase
     private readonly IEncounterRepository _encounterRepository;
     private readonly ICreatureRepository _creatureRepository;
     private readonly IValidator<CreateEncounterRequestDto> _encounterValidator;
+    private readonly IPartyRepository? _partyRepository;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="EncountersController"/>.
@@ -27,11 +28,13 @@ public class EncountersController : ControllerBase
     public EncountersController(
         IEncounterRepository encounterRepository,
         ICreatureRepository creatureRepository,
-        IValidator<CreateEncounterRequestDto> encounterValidator)
+        IValidator<CreateEncounterRequestDto> encounterValidator,
+        IPartyRepository? partyRepository = null)
     {
         _encounterRepository = encounterRepository;
         _creatureRepository = creatureRepository;
         _encounterValidator = encounterValidator;
+        _partyRepository = partyRepository;
     }
 
     /// <summary>
@@ -376,10 +379,39 @@ public class EncountersController : ControllerBase
     [HttpGet("/api/v1/parties/{partyId:guid}/encounters")]
     [ProducesResponseType(typeof(IReadOnlyList<EncounterResponseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<EncounterResponseDto>>> GetByPartyId(Guid partyId, CancellationToken ct)
     {
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
+
+        if (_partyRepository != null)
+        {
+            var party = await _partyRepository.GetByIdAsync(partyId, ct);
+            if (party is null)
+            {
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Party no encontrada",
+                    Status = StatusCodes.Status404NotFound,
+                    Detail = $"No se encontró la Party con ID '{partyId}'."
+                });
+            }
+
+            var isMember = party.OwnerUserId == userId.Value ||
+                party.PartyMembers.Any(m => m.UserId == userId.Value);
+
+            if (!isMember)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+                {
+                    Title = "Acceso denegado",
+                    Status = StatusCodes.Status403Forbidden,
+                    Detail = "No pertenece a esta Party."
+                });
+            }
+        }
 
         var encounters = await _encounterRepository.GetAllByUserIdAsync(userId.Value, ct);
         var filtered = encounters
@@ -397,6 +429,8 @@ public class EncountersController : ControllerBase
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> CreateForParty(
         Guid partyId,
         [FromBody] CreateEncounterRequestDto request,
@@ -410,6 +444,33 @@ public class EncountersController : ControllerBase
 
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
+
+        if (_partyRepository != null)
+        {
+            var party = await _partyRepository.GetByIdAsync(partyId, ct);
+            if (party is null)
+            {
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Party no encontrada",
+                    Status = StatusCodes.Status404NotFound,
+                    Detail = $"No se encontró la Party con ID '{partyId}'."
+                });
+            }
+
+            var isMember = party.OwnerUserId == userId.Value ||
+                party.PartyMembers.Any(m => m.UserId == userId.Value);
+
+            if (!isMember)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+                {
+                    Title = "Acceso denegado",
+                    Status = StatusCodes.Status403Forbidden,
+                    Detail = "No tiene autorización para crear encuentros en esta Party."
+                });
+            }
+        }
 
         var encounter = new Encounter(Guid.NewGuid(), request.Name, userId.Value, request.DifficultyNotes, partyId);
 
@@ -441,7 +502,61 @@ public class EncountersController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteForParty(Guid partyId, Guid id, CancellationToken ct)
     {
-        return await Delete(id, ct);
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return Unauthorized();
+
+        if (_partyRepository != null)
+        {
+            var party = await _partyRepository.GetByIdAsync(partyId, ct);
+            if (party is null)
+            {
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Party no encontrada",
+                    Status = StatusCodes.Status404NotFound,
+                    Detail = $"No se encontró la Party con ID '{partyId}'."
+                });
+            }
+
+            var isMember = party.OwnerUserId == userId.Value ||
+                party.PartyMembers.Any(m => m.UserId == userId.Value);
+
+            if (!isMember)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+                {
+                    Title = "Acceso denegado",
+                    Status = StatusCodes.Status403Forbidden,
+                    Detail = "No tiene autorización para eliminar encuentros en esta Party."
+                });
+            }
+        }
+
+        var encounter = await _encounterRepository.GetByIdAsync(id, ct);
+        if (encounter is null || encounter.PartyId != partyId)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Encuentro no encontrado",
+                Status = StatusCodes.Status404NotFound,
+                Detail = $"No se encontró el Encuentro con ID '{id}' en la Party '{partyId}'."
+            });
+        }
+
+        if (encounter.OwnerUserId != userId.Value)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Acceso denegado",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "No tiene autorización para eliminar un Encuentro que pertenece a otro usuario."
+            });
+        }
+
+        await _encounterRepository.DeleteAsync(encounter, ct);
+        await _encounterRepository.SaveChangesAsync(ct);
+
+        return NoContent();
     }
 }
 

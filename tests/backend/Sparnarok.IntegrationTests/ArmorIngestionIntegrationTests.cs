@@ -43,7 +43,7 @@ public class ArmorIngestionIntegrationTests : IClassFixture<CustomWebApplication
     public ArmorIngestionIntegrationTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
-        _client = factory.CreateClient();
+        _client = factory.CreateAuthenticatedClient();
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,

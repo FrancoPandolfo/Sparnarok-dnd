@@ -254,18 +254,20 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
               </select>
             </div>
 
-            {/* Selector de Rol manual para pruebas / asimetría */}
-            <div className="role-switcher-wrapper">
-              <button
-                type="button"
-                id="toggle-role-test-btn"
-                className="btn btn-outline btn-xs"
-                onClick={() => setRole((r) => (r === 'DungeonMaster' ? 'Player' : 'DungeonMaster'))}
-                title="Cambiar vista para pruebas"
-              >
-                🔄 {role === 'DungeonMaster' ? 'Vista Jugador' : 'Vista DM'}
-              </button>
-            </div>
+            {/* Selector de Rol manual para pruebas / asimetría (solo en desarrollo) */}
+            {import.meta.env.DEV && (
+              <div className="role-switcher-wrapper">
+                <button
+                  type="button"
+                  id="toggle-role-test-btn"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => setRole((r) => (r === 'DungeonMaster' ? 'Player' : 'DungeonMaster'))}
+                  title="Cambiar vista para pruebas"
+                >
+                  🔄 {role === 'DungeonMaster' ? 'Vista Jugador' : 'Vista DM'}
+                </button>
+              </div>
+            )}
 
             {currentParty?.inviteToken && (
               <button

@@ -9,7 +9,7 @@ import type {
   WeaponDto,
 } from './types/dnd';
 import type { PartyResponseDto } from './types/partyEncounter';
-import { apiClient } from './services/apiClient';
+import { apiClient, BASE_URL } from './services/apiClient';
 import { Navbar } from './components/Navbar';
 import { BestiaryView } from './components/BestiaryView';
 import { CombatSimulatorView } from './components/CombatSimulatorView';
@@ -227,7 +227,7 @@ export function AppContent() {
               <span className="feature-title">{t('app.documentation.title')}</span>
               <nav className="doc-links">
                 <a
-                  href="http://localhost:5000/swagger"
+                  href={`${BASE_URL}/swagger`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="doc-link"

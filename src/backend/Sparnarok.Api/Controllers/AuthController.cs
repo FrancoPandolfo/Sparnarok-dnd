@@ -68,11 +68,11 @@ public class AuthController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.Email), "El correo electrónico es obligatorio.");
         }
-        if (string.IsNullOrWhiteSpace(request?.Password) || request.Password.Length < 6)
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
         {
             ModelState.AddModelError(nameof(request.Password), "La contraseña debe tener al menos 6 caracteres.");
         }
-        if (string.IsNullOrWhiteSpace(request?.DisplayName))
+        if (string.IsNullOrWhiteSpace(request.DisplayName))
         {
             ModelState.AddModelError(nameof(request.DisplayName), "El nombre de usuario es obligatorio.");
         }
@@ -85,34 +85,25 @@ public class AuthController : ControllerBase
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
-        ApplicationUser user;
         if (existingUser != null)
         {
-            if (existingUser.HasPassword)
-            {
-                return Conflict(new ProblemDetails
-                {
-                    Title = "Correo ya registrado",
-                    Detail = "Ya existe una cuenta con este correo y una contraseña configurada. Inicia sesión directamente.",
-                    Status = StatusCodes.Status409Conflict
-                });
-            }
+            var detail = existingUser.HasPassword
+                ? "Ya existe una cuenta con este correo y una contraseña configurada. Inicia sesión directamente."
+                : "Ya existe una cuenta vinculada a Google con este correo. Inicia sesión con Google y configura una contraseña desde tu perfil.";
 
-            // Si el usuario existía solo vía Google, vinculamos la contraseña a su perfil existente
-            var hash = _passwordHasher.HashPassword(existingUser, request.Password);
-            existingUser.SetPassword(hash);
-            existingUser.RecordLogin();
-            user = existingUser;
-            _logger.LogInformation("Contraseña vinculada a usuario existente de Google: {Email}", user.Email);
+            return Conflict(new ProblemDetails
+            {
+                Title = "Correo ya registrado",
+                Detail = detail,
+                Status = StatusCodes.Status409Conflict
+            });
         }
-        else
-        {
-            var dummyUser = ApplicationUser.CreateConventional(normalizedEmail, "placeholder", request.DisplayName.Trim());
-            var hash = _passwordHasher.HashPassword(dummyUser, request.Password);
-            user = ApplicationUser.CreateConventional(normalizedEmail, hash, request.DisplayName.Trim());
-            await _context.Users.AddAsync(user, ct);
-            _logger.LogInformation("Nuevo usuario registrado convencionalmente: {Email}", user.Email);
-        }
+
+        var dummyUser = ApplicationUser.CreateConventional(normalizedEmail, "placeholder", request.DisplayName.Trim());
+        var hash = _passwordHasher.HashPassword(dummyUser, request.Password);
+        var user = ApplicationUser.CreateConventional(normalizedEmail, hash, request.DisplayName.Trim());
+        await _context.Users.AddAsync(user, ct);
+        _logger.LogInformation("Nuevo usuario registrado convencionalmente: {Email}", user.Email);
 
         await _context.SaveChangesAsync(ct);
         var token = _jwtTokenService.GenerateToken(user);
@@ -152,7 +143,7 @@ public class AuthController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.Email), "El correo electrónico es obligatorio.");
         }
-        if (string.IsNullOrWhiteSpace(request?.Password))
+        if (string.IsNullOrWhiteSpace(request.Password))
         {
             ModelState.AddModelError(nameof(request.Password), "La contraseña es obligatoria.");
         }

@@ -57,8 +57,13 @@ public class CombatPersistenceAndRehydrationTests
         hubClients.Caller.Returns(callerProxy);
 
         var groups = Substitute.For<IGroupManager>();
+        var dmClaims = new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, ownerId.ToString())
+        }, "TestAuth"));
         var hubContext = Substitute.For<HubCallerContext>();
         hubContext.ConnectionId.Returns("dm-conn-1");
+        hubContext.User.Returns(dmClaims);
         hubContext.Items.Returns(new Dictionary<object, object?>());
 
         var hub = new LiveCombatHub(combatManager, scopeFactory, NullLogger<LiveCombatHub>.Instance)

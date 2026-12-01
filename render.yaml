@@ -6,11 +6,17 @@ services:
     region: ohio
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /api/v1/creatures
+    healthCheckPath: /health
     envVars:
       - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Authentication__Jwt__Key
+        sync: false
+      - key: Authentication__Google__ClientId
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
       - key: ENABLE_SWAGGER
-        value: "true"
+        value: "false"

@@ -11,14 +11,19 @@ public class GoogleAuthService : IGoogleAuthService
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<GoogleAuthService> _logger;
+    private readonly IHostEnvironment? _environment;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="GoogleAuthService"/>.
     /// </summary>
-    public GoogleAuthService(IConfiguration configuration, ILogger<GoogleAuthService> logger)
+    public GoogleAuthService(
+        IConfiguration configuration,
+        ILogger<GoogleAuthService> logger,
+        IHostEnvironment? environment = null)
     {
         _configuration = configuration;
         _logger = logger;
+        _environment = environment;
     }
 
     /// <inheritdoc />
@@ -29,9 +34,21 @@ public class GoogleAuthService : IGoogleAuthService
             return null;
         }
 
-        // Soporte determinista para entornos de prueba, integración y desarrollo local desconectado
+        // Soporte determinista únicamente para entornos de prueba, desarrollo local o habilitación explícita
         if (idToken.StartsWith("mock-google-token") || idToken.StartsWith("test-token-"))
         {
+            var allowMockTokens =
+                _environment == null ||
+                _environment.IsDevelopment() ||
+                _environment.IsEnvironment("Testing") ||
+                _configuration.GetValue<bool>("Authentication:AllowMockGoogleTokens");
+
+            if (!allowMockTokens)
+            {
+                _logger.LogWarning("Rechazado token mock de Google en entorno {Environment}.", _environment?.EnvironmentName);
+                return null;
+            }
+
             var parts = idToken.Split(':', 5);
             var email = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1] : "architect@sparnarok.dnd";
             var name = parts.Length > 2 && !string.IsNullOrWhiteSpace(parts[2]) ? parts[2] : "Sparnarok Architect";
@@ -42,10 +59,18 @@ public class GoogleAuthService : IGoogleAuthService
         }
 
         var configuredClientId = _configuration["Authentication:Google:ClientId"];
+        var hasValidClientId = !string.IsNullOrWhiteSpace(configuredClientId) &&
+            !configuredClientId.StartsWith("mock-", StringComparison.OrdinalIgnoreCase);
+
+        if (_environment?.IsProduction() == true && !hasValidClientId)
+        {
+            _logger.LogCritical("Authentication:Google:ClientId no está configurado correctamente para Producción. Se rechaza el token de Google.");
+            return null;
+        }
+
         var validationSettings = new GoogleJsonWebSignature.ValidationSettings();
 
-        if (!string.IsNullOrWhiteSpace(configuredClientId) &&
-            !configuredClientId.StartsWith("mock-", StringComparison.OrdinalIgnoreCase))
+        if (hasValidClientId)
         {
             validationSettings.Audience = new[] { configuredClientId };
         }
