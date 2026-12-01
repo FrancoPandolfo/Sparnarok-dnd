@@ -512,6 +512,69 @@ describe('CombatSimulatorView Component Suite (Party vs Encounter)', () => {
       expect(screen.getByText(/#2 Beholder Prime/i)).toBeInTheDocument();
     });
   });
+
+  it('loads and saves encounters scoped to the selected Party via party-nested endpoints', async () => {
+    vi.spyOn(apiClient, 'getParties').mockResolvedValue([
+      {
+        id: 'party-nested-1',
+        name: 'Compañía de la Luna',
+        ownerUserId: 'user-1',
+        createdAt: new Date().toISOString(),
+        members: [mockCreatures[0]],
+      },
+    ]);
+    const getPartyEncountersSpy = vi
+      .spyOn(apiClient, 'getPartyEncounters')
+      .mockResolvedValue([]);
+    const createPartyEncounterSpy = vi
+      .spyOn(apiClient, 'createPartyEncounter')
+      .mockResolvedValue({
+        id: 'enc-party-1',
+        name: 'Emboscada Lunar',
+        ownerUserId: 'user-1',
+        createdAt: new Date().toISOString(),
+        creatures: [mockCreatures[1]],
+      });
+
+    render(
+      <CombatSimulatorView
+        creatures={mockCreatures}
+        weapons={mockWeapons}
+        onRunSimulation={vi.fn()}
+        isAuthenticated={true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Compañía de la Luna/i)).toBeInTheDocument();
+    });
+
+    const partySelect = document.getElementById('saved-party-select') as HTMLSelectElement;
+    await userEvent.selectOptions(partySelect, 'party-nested-1');
+
+    await waitFor(() => {
+      expect(getPartyEncountersSpy).toHaveBeenCalledWith('party-nested-1');
+    });
+
+    const saveEncBtn = document.getElementById('save-encounter-btn')!;
+    await userEvent.click(saveEncBtn);
+
+    const encNameInput = document.getElementById('encounter-name-input')!;
+    await userEvent.type(encNameInput, 'Emboscada Lunar');
+
+    const confirmEncBtn = document.getElementById('confirm-save-encounter-btn')!;
+    await userEvent.click(confirmEncBtn);
+
+    await waitFor(() => {
+      expect(createPartyEncounterSpy).toHaveBeenCalledWith(
+        'party-nested-1',
+        expect.objectContaining({
+          name: 'Emboscada Lunar',
+          creatureIds: ['c-2'],
+        })
+      );
+    });
+  });
 });
 
 

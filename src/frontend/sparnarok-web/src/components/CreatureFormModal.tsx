@@ -68,6 +68,31 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const resetForm = () => {
+    setName('');
+    setSize('Medium');
+    setType('Humanoid');
+    setAlignment('Neutral');
+    setChallengeRating(1);
+    setSpeedFeet(30);
+    setStrength(10);
+    setDexterity(10);
+    setConstitution(10);
+    setIntelligence(10);
+    setWisdom(10);
+    setCharisma(10);
+    setMaxHitPoints(15);
+    setArmorClassBase(12);
+    setShieldBonus(0);
+    setAllowsDex(true);
+    setError(null);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -100,7 +125,7 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
         allowsDexterityModifier: allowsDex,
         maxDexterityModifier: null,
       });
-      onClose();
+      handleClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al registrar la criatura.');
     } finally {
@@ -109,11 +134,11 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="modal-backdrop" onClick={handleClose} role="dialog" aria-modal="true">
       <div className="modal-content form-modal fade-in" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
           <h2 className="modal-title">⚔️ {t('bestiary.form.createTitle')}</h2>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="modal-close-btn" onClick={handleClose} aria-label="Close">
             ✕
           </button>
         </header>

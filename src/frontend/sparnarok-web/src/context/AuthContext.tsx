@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { AuthUser, AuthResponseDto } from '../types/auth';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
+import { liveCombatHubService } from '../services/liveCombatHubService';
+import { stashHubService } from '../services/stashHubService';
 
 export interface AuthContextType {
   user: AuthUser | null;
@@ -47,33 +49,60 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setUser(authUser);
   }, []);
 
-  // Restauración de sesión persistida en almacenamiento local
+  // Restauración de sesión persistida en almacenamiento local + validación con backend
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed: AuthUser = JSON.parse(stored);
-        if (parsed && parsed.token && (parsed.id || (parsed as any).userId)) {
-          const normalizedUser: AuthUser = {
-            id: parsed.id || (parsed as any).userId,
-            email: parsed.email || '',
-            displayName: parsed.displayName || 'Aventurero',
-            globalNickname: parsed.globalNickname ?? null,
-            avatarUrl: parsed.avatarUrl ?? null,
-            token: parsed.token,
-            hasPassword: parsed.hasPassword ?? false,
-            hasGoogleLinked: parsed.hasGoogleLinked ?? false,
-          };
-          apiClient.setAuthToken(normalizedUser.token);
-          setUser(normalizedUser);
+    let isMounted = true;
+    const controller = new AbortController();
+
+    const restoreSession = async () => {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          const parsed: AuthUser = JSON.parse(stored);
+          if (parsed && parsed.token && (parsed.id || (parsed as any).userId)) {
+            const normalizedUser: AuthUser = {
+              id: parsed.id || (parsed as any).userId,
+              email: parsed.email || '',
+              displayName: parsed.displayName || 'Aventurero',
+              globalNickname: parsed.globalNickname ?? null,
+              avatarUrl: parsed.avatarUrl ?? null,
+              token: parsed.token,
+              hasPassword: parsed.hasPassword ?? false,
+              hasGoogleLinked: parsed.hasGoogleLinked ?? false,
+            };
+            apiClient.setAuthToken(normalizedUser.token);
+            if (isMounted) setUser(normalizedUser);
+
+            // Validar token contra /api/auth/me si existe red/backend
+            try {
+              if (typeof apiClient.getCurrentUser === 'function') {
+                const fresh = await apiClient.getCurrentUser(controller.signal);
+                if (fresh && isMounted) {
+                  saveAuthSession(fresh);
+                }
+              }
+            } catch (err) {
+              if (err instanceof ApiHttpError && err.status === 401 && isMounted) {
+                localStorage.removeItem(STORAGE_KEY);
+                apiClient.setAuthToken(null);
+                setUser(null);
+              }
+            }
+          }
         }
+      } catch {
+        localStorage.removeItem(STORAGE_KEY);
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    };
+
+    restoreSession();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [saveAuthSession]);
 
   /**
    * Inicia sesión o registra mediante Google OAuth2.
@@ -152,6 +181,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem(STORAGE_KEY);
     apiClient.setAuthToken(null);
     setUser(null);
+    liveCombatHubService.stopConnection().catch(() => {});
+    stashHubService.stopConnection().catch(() => {});
   }, []);
 
   /**

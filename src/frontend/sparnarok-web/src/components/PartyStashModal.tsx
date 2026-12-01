@@ -15,6 +15,7 @@ import type {
 import type { PartyResponseDto } from '../types/partyEncounter';
 import { apiClient } from '../services/apiClient';
 import { stashHubService } from '../services/stashHubService';
+import { AuthContext } from '../context/AuthContext';
 
 export interface PartyStashModalProps {
   isOpen: boolean;
@@ -46,6 +47,8 @@ export function PartyStashModal({
   isEmbedded = false,
 }: PartyStashModalProps) {
   const { t } = useTranslation();
+  const authContext = React.useContext(AuthContext);
+  const authUserId = authContext?.user?.id;
 
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
     propPartyId || (parties && parties.length > 0 ? parties[0].id : '')
@@ -62,6 +65,15 @@ export function PartyStashModal({
   const activePartyId = selectedPartyId || propPartyId || '';
   const currentPartyObj = parties.find((p) => p.id === activePartyId);
   const activePartyName = currentPartyObj?.name || propPartyName || t('stash.defaultPartyName', 'Party');
+  const isDm =
+    !currentPartyObj || !authUserId
+      ? true
+      : currentPartyObj.ownerUserId === authUserId ||
+        Boolean(
+          currentPartyObj.partyMembers?.some(
+            (m) => m.userId === authUserId && m.role === 'DungeonMaster'
+          )
+        );
 
   // Tab State
   const [activeTab, setActiveTab] = useState<StashTab>('stash');
@@ -167,17 +179,11 @@ export function PartyStashModal({
           if (prev.some((i) => i.id === newItem.id)) {
             return prev.map((i) => (i.id === newItem.id ? newItem : i));
           }
-          const next = [newItem, ...prev];
-          setTotalWeight(next.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
-          return next;
+          return [newItem, ...prev];
         });
       },
       onItemDeleted: (deletedItemId: string) => {
-        setItems((prev) => {
-          const next = prev.filter((i) => i.id !== deletedItemId);
-          setTotalWeight(next.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
-          return next;
-        });
+        setItems((prev) => prev.filter((i) => i.id !== deletedItemId));
       },
       onFundsUpdated: (updatedFunds: PartyFundDto) => {
         setFunds(updatedFunds);
@@ -221,6 +227,20 @@ export function PartyStashModal({
       stashHubService.stopConnection();
     };
   }, [isOpen, activePartyId, loadInitialData]);
+
+  // Recalcular peso acumulado de forma reactiva sin efectos secundarios dentro de updaters
+  useEffect(() => {
+    setTotalWeight(items.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
+  }, [items]);
+
+  // Limpiar debounce timer al desmontar
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
   const resetForm = () => {
     setName('');
@@ -877,7 +897,7 @@ export function PartyStashModal({
                           <td>{item.weight} lbs</td>
                           <td><strong>{(item.weight * item.quantity).toFixed(1)} lbs</strong></td>
                           <td className="actions-cell">
-                            {item.isIdentified === false && (
+                            {isDm && item.isIdentified === false && (
                               <button
                                 type="button"
                                 className="btn-identify-icon"
@@ -947,17 +967,19 @@ export function PartyStashModal({
               </div>
 
               {/* Botón exclusivo para el DM */}
-              <div className="crafting-actions-right">
-                <button
-                  type="button"
-                  className="btn btn-dm-action"
-                  id="advance-downtime-day-btn"
-                  onClick={handleAdvanceDay}
-                  title="Reduce 1 día el contador de todos los proyectos activos. Los completados pasan al alijo principal."
-                >
-                  {t('stash.advanceDowntimeBtn', '👑 Avanzar 1 día de Downtime (DM)')}
-                </button>
-              </div>
+              {isDm && (
+                <div className="crafting-actions-right">
+                  <button
+                    type="button"
+                    className="btn btn-dm-action"
+                    id="advance-downtime-day-btn"
+                    onClick={handleAdvanceDay}
+                    title="Reduce 1 día el contador de todos los proyectos activos. Los completados pasan al alijo principal."
+                  >
+                    {t('stash.advanceDowntimeBtn', '👑 Avanzar 1 día de Downtime (DM)')}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Formulario de encolado de nuevo ítem */}

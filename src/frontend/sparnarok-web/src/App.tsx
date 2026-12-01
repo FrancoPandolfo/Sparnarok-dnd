@@ -63,7 +63,7 @@ export function AppContent() {
     }
   }, []);
 
-  // Carga inicial de criaturas, catálogo de maestrías, armas y partys
+  // Carga inicial de criaturas, catálogo de maestrías, armas y partys (sincronizada con sesión de usuario)
   useEffect(() => {
     const controller = new AbortController();
 
@@ -86,7 +86,7 @@ export function AppContent() {
 
     loadData();
     return () => controller.abort();
-  }, []);
+  }, [user?.id]);
 
   const [lastQuickRoll, setLastQuickRoll] = useState<string | null>(null);
 
@@ -252,7 +252,16 @@ export function AppContent() {
       <WeaponIngestionModal
         isOpen={isIngestionModalOpen}
         onClose={() => setIsIngestionModalOpen(false)}
-        onUpload={apiClient.uploadWeaponsCsv}
+        onUpload={async (file) => {
+          const res = await apiClient.uploadWeaponsCsv(file);
+          try {
+            const refreshedWeapons = await apiClient.getWeapons();
+            setWeapons(refreshedWeapons);
+          } catch {
+            // No bloquear el resultado de la ingesta si falla el refresco
+          }
+          return res;
+        }}
       />
 
       {/* Modal de Modo Partida Colaborativo (Tracker de Iniciativa & Mis Notas Privadas) */}
@@ -297,6 +306,7 @@ export function AppContent() {
         }}
         onJoinedSuccess={(joinedParty) => {
           setParties((prev) => [joinedParty, ...prev.filter((p) => p.id !== joinedParty.id)]);
+          setLiveSessionPartyId(joinedParty.id);
           setIsLiveSessionOpen(true);
         }}
       />

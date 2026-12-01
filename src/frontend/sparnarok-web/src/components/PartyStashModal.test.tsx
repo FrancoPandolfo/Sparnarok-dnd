@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PartyStashModal } from './PartyStashModal';
+import { AuthContext } from '../context/AuthContext';
 import { apiClient } from '../services/apiClient';
 import { stashHubService } from '../services/stashHubService';
 import i18n from '../i18n';
@@ -330,5 +331,95 @@ describe('PartyStashModal Component Suite with QoL Features', () => {
       expect(screen.getByText('Dungeon Master')).toBeDefined();
       expect(screen.getByText(/Avanzado 1 día de Downtime/)).toBeDefined();
     });
+  });
+
+  it('hides DM-only actions (Identify and Advance Downtime Day) when user is a Player', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(apiClient.getPartyStash).mockResolvedValueOnce({
+      partyId: mockPartyId,
+      partyName: mockPartyName,
+      totalWeight: 1,
+      items: [
+        {
+          id: 'unidentified-item-1',
+          partyId: mockPartyId,
+          name: 'Orbe Misterioso',
+          quantity: 1,
+          weight: 1,
+          description: 'Brilla suavemente.',
+          rarity: 'Rare',
+          itemType: 'Wondrous Item',
+          isOfficialSrd: false,
+          isIdentified: false,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      funds: defaultFunds,
+      craftingQueue: defaultCraftingQueue,
+    });
+
+    const parties = [
+      {
+        id: mockPartyId,
+        name: mockPartyName,
+        ownerUserId: 'dm-user-99',
+        createdAt: new Date().toISOString(),
+        members: [],
+        partyMembers: [
+          {
+            id: 'pm-player',
+            partyId: mockPartyId,
+            userId: 'player-user-1',
+            role: 'Player' as const,
+            inGameName: 'Frodo',
+            joinedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    ];
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user: {
+            id: 'player-user-1',
+            email: 'frodo@shire.dnd',
+            displayName: 'Frodo',
+            hasPassword: true,
+            hasGoogleLinked: false,
+            token: 'jwt-player',
+          },
+          token: 'jwt-player',
+          isAuthenticated: true,
+          isLoading: false,
+          loginWithGoogle: vi.fn(),
+          loginConventional: vi.fn(),
+          registerConventional: vi.fn(),
+          setPassword: vi.fn(),
+          linkGoogle: vi.fn(),
+          updateProfile: vi.fn(),
+          logout: vi.fn(),
+        }}
+      >
+        <PartyStashModal
+          isOpen={true}
+          parties={parties}
+          partyId={mockPartyId}
+          partyName={mockPartyName}
+          onClose={vi.fn()}
+        />
+      </AuthContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Orbe Misterioso')).toBeInTheDocument();
+    });
+
+    expect(document.getElementById('identify-stash-item-unidentified-item-1')).not.toBeInTheDocument();
+
+    const craftingTabBtn = document.getElementById('tab-crafting-btn')!;
+    await user.click(craftingTabBtn);
+    expect(document.getElementById('advance-downtime-day-btn')).not.toBeInTheDocument();
   });
 });

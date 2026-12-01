@@ -48,8 +48,28 @@ import type {
   UpdateSessionNoteRequest,
 } from '../types/liveCombat';
 
-export const BASE_URL = (import.meta as any).env?.VITE_API_URL || '';
+export const BASE_URL = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/+$/, '');
 export const API_BASE_URL = `${BASE_URL}/api/v1`;
+
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
+}
+
+async function throwIfHttpError(response: Response, fallbackMessage: string): Promise<void> {
+  if (response.ok) return;
+  const errorData = await response.json().catch(() => null);
+  const msg =
+    errorData?.detail ||
+    errorData?.title ||
+    errorData?.message ||
+    `${fallbackMessage} (HTTP ${response.status})`;
+  throw new ApiHttpError(msg, response.status);
+}
 
 let currentAuthToken: string | null = null;
 let inMemorySessionNotes: SessionNoteResponseDto[] = [];
@@ -1005,8 +1025,11 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+      if (response.status === 401) {
+        throw new ApiHttpError('Sesión expirada o inválida.', 401);
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
     return null;
   },
@@ -1118,8 +1141,9 @@ export const apiClient = {
         inMemoryCreatures.unshift(created);
         return created;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al crear la criatura');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     // Creación sintética local
@@ -1193,12 +1217,13 @@ export const apiClient = {
    */
   async deleteCreature(id: string): Promise<void> {
     try {
-      await fetch(`${API_BASE_URL}/creatures/${id}`, {
+      const response = await fetch(`${API_BASE_URL}/creatures/${id}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
-    } catch {
-      // Ignorar error si offline
+      await throwIfHttpError(response, 'Error al eliminar la criatura');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
     inMemoryCreatures = inMemoryCreatures.filter((c) => c.id !== id);
   },
@@ -1234,8 +1259,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al agregar la acción');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const creature = inMemoryCreatures.find((c) => c.id === creatureId);
@@ -1277,8 +1303,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al aprender la maestría');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const creature = inMemoryCreatures.find((c) => c.id === creatureId);
@@ -1307,8 +1334,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback local para pruebas y entornos offline
+      await throwIfHttpError(response, 'Error al importar armas CSV');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     // Parseo sintético local del texto CSV
@@ -1356,8 +1384,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al importar armaduras CSV');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const text = await file.text();
@@ -1496,8 +1525,9 @@ export const apiClient = {
         inMemoryCreatures.unshift(created);
         return created;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al crear el héroe custom');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const str = request.strength ?? 10;
@@ -1588,8 +1618,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al sincronizar monstruos de Open5e');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     return {
@@ -1614,8 +1645,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al ejecutar simulación Monte Carlo');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const it = request.iterations || 10000;
@@ -1725,8 +1757,9 @@ export const apiClient = {
         inMemoryParties = [data, ...inMemoryParties.filter((p) => p.id !== data.id)];
         return data;
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al crear la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const authStr = typeof window !== 'undefined' ? window.localStorage.getItem('sparnarok_auth') : null;
@@ -1781,8 +1814,9 @@ export const apiClient = {
         inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
         return;
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al eliminar la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
     inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
   },
@@ -1838,8 +1872,9 @@ export const apiClient = {
         inMemoryEncounters = [data, ...inMemoryEncounters.filter((e) => e.id !== data.id)];
         return data;
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al crear el Encuentro');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const creatures = request.creatureIds
@@ -1871,10 +1906,90 @@ export const apiClient = {
         inMemoryEncounters = inMemoryEncounters.filter((e) => e.id !== id);
         return;
       }
-    } catch {
-      // Fallback
+      await throwIfHttpError(response, 'Error al eliminar el Encuentro');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
     inMemoryEncounters = inMemoryEncounters.filter((e) => e.id !== id);
+  },
+
+  /**
+   * Lista los Encuentros tácticos asociados a una Party específica.
+   */
+  async getPartyEncounters(partyId: string): Promise<EncounterResponseDto[]> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters`, {
+        headers: getAuthHeaders(),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        inMemoryEncounters = data;
+        return data;
+      }
+      await throwIfHttpError(response, 'Error al obtener encuentros de la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+    return inMemoryEncounters;
+  },
+
+  /**
+   * Crea un nuevo Encuentro táctico dentro del contexto de una Party.
+   */
+  async createPartyEncounter(
+    partyId: string,
+    request: CreateEncounterRequestDto
+  ): Promise<EncounterResponseDto> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(request),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        inMemoryEncounters = [data, ...inMemoryEncounters.filter((e) => e.id !== data.id)];
+        return data;
+      }
+      await throwIfHttpError(response, 'Error al guardar el Encuentro de la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+
+    const creatures = request.creatureIds
+      .map((id) => inMemoryCreatures.find((c) => c.id === id))
+      .filter(Boolean) as CreatureResponseDto[];
+
+    const newEncounter: EncounterResponseDto = {
+      id: `enc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      name: request.name,
+      ownerUserId: 'mock-user-id',
+      difficultyNotes: request.difficultyNotes,
+      createdAt: new Date().toISOString(),
+      creatures,
+    };
+    inMemoryEncounters = [newEncounter, ...inMemoryEncounters];
+    return newEncounter;
+  },
+
+  /**
+   * Elimina un Encuentro táctico perteneciente a una Party.
+   */
+  async deletePartyEncounter(partyId: string, encounterId: string): Promise<void> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters/${encounterId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (response.ok) {
+        inMemoryEncounters = inMemoryEncounters.filter((e) => e.id !== encounterId);
+        return;
+      }
+      await throwIfHttpError(response, 'Error al eliminar el Encuentro de la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+    inMemoryEncounters = inMemoryEncounters.filter((e) => e.id !== encounterId);
   },
 
   /**
@@ -2066,8 +2181,9 @@ export const apiClient = {
         inMemoryStashItems = [data, ...inMemoryStashItems.filter((i) => i.id !== data.id)];
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al agregar ítem al Stash');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const newItem: StashItemDto = {
@@ -2127,8 +2243,9 @@ export const apiClient = {
         inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
         return;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al eliminar ítem del Stash');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
@@ -2161,8 +2278,9 @@ export const apiClient = {
         inMemoryStashItems = inMemoryStashItems.map((i) => (i.id === itemId ? data : i));
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al identificar ítem del Stash');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const item = inMemoryStashItems.find((i) => i.id === itemId);
@@ -2230,8 +2348,9 @@ export const apiClient = {
         inMemoryPartyFunds[partyId] = data;
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al actualizar los fondos de la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const totalGoldEquivalent =
@@ -2312,8 +2431,9 @@ export const apiClient = {
         inMemoryCraftingQueue = [data, ...inMemoryCraftingQueue.filter((c) => c.id !== data.id)];
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al encolar proyecto de fabricación');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     // Descontar oro en memoria si existe fondo
@@ -2378,8 +2498,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al avanzar día de downtime');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const activeItems = inMemoryCraftingQueue.filter(
@@ -2522,8 +2643,9 @@ export const apiClient = {
         }
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al crear la nota de sesión');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     const authStr = typeof window !== 'undefined' ? window.localStorage.getItem('sparnarok_auth') : null;
@@ -2574,8 +2696,9 @@ export const apiClient = {
         }
         return data;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al actualizar la nota de sesión');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
 
     let updatedNote: SessionNoteResponseDto | null = null;
@@ -2630,8 +2753,9 @@ export const apiClient = {
         }
         return;
       }
-    } catch {
-      // Fallback local
+      await throwIfHttpError(response, 'Error al eliminar la nota de sesión');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
     }
     inMemorySessionNotes = inMemorySessionNotes.filter((n) => n.id !== noteId);
     if (typeof window !== 'undefined') {

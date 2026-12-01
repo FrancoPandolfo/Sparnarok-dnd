@@ -149,6 +149,16 @@ class LiveCombatHubService {
       this.callbacks?.onEncounterStarted?.(enc);
     });
 
+    connection.onreconnected(async () => {
+      if (this.currentPartyId) {
+        try {
+          await connection.invoke('JoinCombat', this.currentPartyId, this.currentRole);
+        } catch (err) {
+          console.error('[LiveCombatHub] Error al re-unirse tras reconexión:', err);
+        }
+      }
+    });
+
     try {
       await connection.start();
       await connection.invoke('JoinCombat', resolvedPartyId, role);

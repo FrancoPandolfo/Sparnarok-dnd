@@ -43,6 +43,12 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   const [copiedPartyId, setCopiedPartyId] = useState<string | null>(null);
   const [deletingPartyId, setDeletingPartyId] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isOpen && currentUserDisplayName) {
+      setCreatorInGameName((prev) => prev || currentUserDisplayName);
+    }
+  }, [isOpen, currentUserDisplayName]);
+
   if (!isOpen) return null;
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -251,7 +257,7 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
               parties.map((party) => {
                 const isOwner = currentUserId && party.ownerUserId === currentUserId;
                 const membersCount =
-                  party.members?.length || party.partyMembers?.length || 0;
+                  party.partyMembers?.length ?? party.members?.length ?? 0;
                 const userMembership = party.partyMembers?.find(
                   (m) => m.userId === currentUserId
                 );

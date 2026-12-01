@@ -162,28 +162,45 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     setMonsterSearchResults([]);
   };
 
-  // Carga inicial y reactiva de Partys y Encuentros persistidos
+  // Carga inicial y reactiva de Partys y Encuentros persistidos (anidados por Party cuando hay una seleccionada)
   useEffect(() => {
     let isMounted = true;
-    const fetchGroups = async () => {
+    const fetchParties = async () => {
       try {
-        const [loadedParties, loadedEncounters] = await Promise.all([
-          apiClient.getParties(),
-          apiClient.getEncounters(),
-        ]);
+        const loadedParties = await apiClient.getParties();
         if (isMounted) {
           setParties(loadedParties);
+        }
+      } catch {
+        // Fallback local silencioso
+      }
+    };
+    fetchParties();
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthed]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchEncounters = async () => {
+      try {
+        const loadedEncounters =
+          selectedPartyId && typeof apiClient.getPartyEncounters === 'function'
+            ? await apiClient.getPartyEncounters(selectedPartyId)
+            : await apiClient.getEncounters();
+        if (isMounted) {
           setEncounters(loadedEncounters);
         }
       } catch {
         // Fallback local silencioso
       }
     };
-    fetchGroups();
+    fetchEncounters();
     return () => {
       isMounted = false;
     };
-  }, [isAuthed]);
+  }, [isAuthed, selectedPartyId]);
 
   useEffect(() => {
     if (auth.user && !creatorInGameName) {
@@ -263,7 +280,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const handleUpdateMemberA = (index: number, creatureId: string, weaponId?: string) => {
     setTeamA((prev) => {
       const updated = [...prev];
-      const creature = creatures.find((c) => c.id === creatureId);
+      const creature = allCreatures.find((c) => c.id === creatureId);
       updated[index] = {
         ...updated[index],
         creatureId,
@@ -293,7 +310,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const handleUpdateMemberB = (index: number, creatureId: string, weaponId?: string) => {
     setTeamB((prev) => {
       const updated = [...prev];
-      const creature = creatures.find((c) => c.id === creatureId);
+      const creature = allCreatures.find((c) => c.id === creatureId);
       updated[index] = {
         ...updated[index],
         creatureId,
@@ -327,6 +344,9 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     });
 
     if (invalidMemberA || invalidMemberB) {
+      setErrorMessage(
+        t('simulation.invalidMemberWeaponOrDpr', 'Cada combatiente debe tener un arma seleccionada o un DPR esperado configurado.')
+      );
       return;
     }
 
@@ -470,11 +490,15 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     setIsSavingEncounter(true);
     setErrorMessage(null);
     try {
-      const created = await apiClient.createEncounter({
+      const payload = {
         name: encounterNameInput.trim(),
         difficultyNotes: encounterNotesInput.trim() || undefined,
         creatureIds,
-      });
+      };
+      const created =
+        selectedPartyId && typeof apiClient.createPartyEncounter === 'function'
+          ? await apiClient.createPartyEncounter(selectedPartyId, payload)
+          : await apiClient.createEncounter(payload);
 
       setEncounters((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
       setSelectedEncounterId(created.id);
@@ -796,6 +820,31 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
               >
                 💾 {t('simulation.saveTeamBAsEncounter')}
               </button>
+              {selectedEncounterId && (
+                <button
+                  type="button"
+                  id="delete-encounter-btn"
+                  className="btn btn-outline btn-sm"
+                  onClick={async () => {
+                    if (!window.confirm(t('simulation.confirmDeleteEncounter', '¿Eliminar este encuentro guardado?'))) return;
+                    try {
+                      if (selectedPartyId && typeof apiClient.deletePartyEncounter === 'function') {
+                        await apiClient.deletePartyEncounter(selectedPartyId, selectedEncounterId);
+                      } else {
+                        await apiClient.deleteEncounter(selectedEncounterId);
+                      }
+                      setEncounters((prev) => prev.filter((e) => e.id !== selectedEncounterId));
+                      setSelectedEncounterId('');
+                    } catch (err: any) {
+                      setErrorMessage(err?.message || 'Error al eliminar el Encuentro.');
+                    }
+                  }}
+                  disabled={isSimulating}
+                  title={t('simulation.deleteEncounter', 'Eliminar encuentro seleccionado')}
+                >
+                  🗑️
+                </button>
+              )}
               <button
                 type="button"
                 id="clear-team-b-btn"
@@ -1389,7 +1438,8 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       {/* Modal de Inventario Compartido de la Party (Collaborative Party Stash) */}
       <PartyStashModal
         isOpen={isPartyStashModalOpen}
-        partyId={selectedPartyId || (parties.length > 0 ? parties[0].id : 'default-party')}
+        parties={parties}
+        partyId={selectedPartyId || (parties.length > 0 ? parties[0].id : '')}
         partyName={
           parties.find((p) => p.id === selectedPartyId)?.name ||
           (parties.length > 0 ? parties[0].name : t('simulation.partyTitle', 'La Party'))
