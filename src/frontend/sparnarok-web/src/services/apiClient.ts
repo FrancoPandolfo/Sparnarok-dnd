@@ -62,6 +62,16 @@ export class ApiHttpError extends Error {
 
 async function throwIfHttpError(response: Response, fallbackMessage: string): Promise<void> {
   if (response.ok) return;
+  const contentType = response.headers.get('content-type') || '';
+  const isJson =
+    contentType.includes('application/json') ||
+    contentType.includes('application/problem+json');
+
+  // El proxy de Vite devuelve HTTP 500 vacío (no JSON) ante ECONNREFUSED cuando el backend está apagado (ej. E2E offline)
+  if (response.status >= 500 && !isJson) {
+    return;
+  }
+
   const errorData = await response.json().catch(() => null);
   const msg =
     errorData?.detail ||

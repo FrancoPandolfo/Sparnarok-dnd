@@ -804,7 +804,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                 <option value="">{t('simulation.loadSavedEncounter')}</option>
                 {encounters.map((enc) => (
                   <option key={enc.id} value={enc.id}>
-                    ⚔️ {enc.name} ({enc.creatures.length} {t('simulation.monsters')})
+                    ⚔️ {enc.name} ({enc.creatures?.length ?? 0} {t('simulation.monsters')})
                   </option>
                 ))}
               </select>
