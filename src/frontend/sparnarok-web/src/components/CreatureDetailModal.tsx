@@ -1,13 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CreatureResponseDto, WeaponMasteryResponseDto } from '../types/dnd';
+import type {
+  ArmorDto,
+  CreatureResponseDto,
+  EquipItemsRequestDto,
+  WeaponMasteryResponseDto,
+} from '../types/dnd';
 
 export interface CreatureDetailModalProps {
   creature: CreatureResponseDto | null;
   allMasteries: WeaponMasteryResponseDto[];
+  armors?: ArmorDto[];
   onClose: () => void;
   onOpenAddAction: (creature: CreatureResponseDto) => void;
   onLearnMastery: (creatureId: string, masteryId: string) => void;
+  onEquipCreature?: (creatureId: string, request: EquipItemsRequestDto) => Promise<void>;
 }
 
 const formatModifier = (mod: number): string => (mod >= 0 ? `+${mod}` : `${mod}`);
@@ -18,13 +25,33 @@ const formatModifier = (mod: number): string => (mod >= 0 ? `+${mod}` : `${mod}`
 export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
   creature,
   allMasteries,
+  armors = [],
   onClose,
   onOpenAddAction,
   onLearnMastery,
+  onEquipCreature,
 }) => {
   const { t } = useTranslation();
+  const [isEquipping, setIsEquipping] = useState(false);
+  const [equipError, setEquipError] = useState<string | null>(null);
 
   if (!creature) return null;
+
+  const bodyArmors = armors.filter((a) => a.category !== 'Shield');
+  const shields = armors.filter((a) => a.category === 'Shield');
+
+  const handleEquipChange = async (request: EquipItemsRequestDto) => {
+    if (!onEquipCreature) return;
+    setIsEquipping(true);
+    setEquipError(null);
+    try {
+      await onEquipCreature(creature.id, request);
+    } catch (err: any) {
+      setEquipError(err?.message || t('bestiary.details.equipError', 'No se pudo actualizar el equipamiento.'));
+    } finally {
+      setIsEquipping(false);
+    }
+  };
 
   const unlearnedMasteries = allMasteries.filter(
     (m) => !creature.knownMasteries.some((km) => km.id === m.id)
@@ -87,6 +114,58 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
         </div>
 
         <div className="stat-block-divider" />
+
+        {/* Sección de Equipamiento (Armadura y Escudo) */}
+        {onEquipCreature && armors.length > 0 && (
+          <>
+            <section className="stat-equipment-section" aria-label={t('bestiary.details.equipmentTitle', 'Equipamiento Defensivo')}>
+              <h4 className="section-title">🛡️ {t('bestiary.details.equipmentTitle', 'Equipamiento Defensivo')}</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginTop: '0.5rem' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.85rem' }}>
+                  <span>{t('bestiary.details.armorLabel', 'Armadura Corporal')}</span>
+                  <select
+                    id="select-equipped-armor"
+                    className="mastery-select"
+                    value={creature.equippedArmorId || ''}
+                    disabled={isEquipping}
+                    onChange={(e) => handleEquipChange({ armorId: e.target.value || null })}
+                  >
+                    <option value="">{t('bestiary.details.noArmor', 'Sin armadura (Unarmored)')}</option>
+                    {bodyArmors.map((armor) => (
+                      <option key={armor.id} value={armor.id}>
+                        {armor.name} ({armor.rawArmorClass})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.85rem' }}>
+                  <span>{t('bestiary.details.shieldLabel', 'Escudo')}</span>
+                  <select
+                    id="select-equipped-shield"
+                    className="mastery-select"
+                    value={creature.equippedShieldId || ''}
+                    disabled={isEquipping}
+                    onChange={(e) => handleEquipChange({ shieldId: e.target.value || null })}
+                  >
+                    <option value="">{t('bestiary.details.noShield', 'Sin escudo')}</option>
+                    {shields.map((shield) => (
+                      <option key={shield.id} value={shield.id}>
+                        {shield.name} ({shield.rawArmorClass})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {equipError && (
+                <p id="equip-error-msg" style={{ color: '#f87171', fontSize: '0.82rem', marginTop: '0.4rem' }} role="alert">
+                  {equipError}
+                </p>
+              )}
+            </section>
+            <div className="stat-block-divider" />
+          </>
+        )}
 
         {/* Tabla de Características y Salvaciones canónicas (2024) */}
         <section className="stat-abilities-section">

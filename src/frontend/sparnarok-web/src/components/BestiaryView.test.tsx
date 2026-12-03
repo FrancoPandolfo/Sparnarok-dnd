@@ -129,5 +129,67 @@ describe('BestiaryView Component Suite', () => {
 
     searchSpy.mockRestore();
   });
+
+  it('equips armor from CreatureDetailModal and notifies onCreatureUpdated', async () => {
+    const getArmorsSpy = vi.spyOn(apiClient, 'getArmors').mockResolvedValue([
+      {
+        id: 'armor-plate-1',
+        name: 'Plate Armor',
+        category: 'Heavy',
+        rawArmorClass: '18',
+        baseArmorClass: 18,
+        allowsDexterityModifier: false,
+        maxDexterityModifier: null,
+        shieldBonus: 0,
+        strengthRequirement: 15,
+        stealthDisadvantage: true,
+        weight: 65,
+        cost: '1,500 GP',
+      },
+      {
+        id: 'armor-shield-1',
+        name: 'Shield',
+        category: 'Shield',
+        rawArmorClass: '+2',
+        baseArmorClass: 0,
+        allowsDexterityModifier: false,
+        maxDexterityModifier: null,
+        shieldBonus: 2,
+        strengthRequirement: null,
+        stealthDisadvantage: false,
+        weight: 6,
+        cost: '10 GP',
+      },
+    ]);
+
+    const updatedCreature = {
+      ...INITIAL_CREATURES[0],
+      equippedArmorId: 'armor-plate-1',
+      equippedArmorName: 'Plate Armor',
+      effectiveArmorClass: 18,
+    };
+    const equipSpy = vi.spyOn(apiClient, 'equipCreature').mockResolvedValue(updatedCreature);
+    const onCreatureUpdated = vi.fn();
+
+    renderComponent({ onCreatureUpdated });
+
+    await waitFor(() => {
+      expect(getArmorsSpy).toHaveBeenCalled();
+    });
+
+    const inspectButtons = screen.getAllByRole('button', { name: /Ver Ficha Táctica/i });
+    fireEvent.click(inspectButtons[0]);
+
+    const armorSelect = await screen.findByLabelText(/Armadura Corporal/i);
+    await userEvent.selectOptions(armorSelect, 'armor-plate-1');
+
+    await waitFor(() => {
+      expect(equipSpy).toHaveBeenCalledWith(INITIAL_CREATURES[0].id, { armorId: 'armor-plate-1' });
+      expect(onCreatureUpdated).toHaveBeenCalledWith(updatedCreature);
+    });
+
+    getArmorsSpy.mockRestore();
+    equipSpy.mockRestore();
+  });
 });
 
