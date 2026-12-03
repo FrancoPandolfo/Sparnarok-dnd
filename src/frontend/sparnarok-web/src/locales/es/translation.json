@@ -207,7 +207,9 @@
     "monsters": "monstruos",
     "invalidMemberWeaponOrDpr": "Cada combatiente debe tener un arma seleccionada o un DPR esperado configurado.",
     "confirmDeleteEncounter": "¿Eliminar este encuentro guardado?",
-    "deleteEncounter": "Eliminar encuentro seleccionado"
+    "deleteEncounter": "Eliminar encuentro seleccionado",
+    "exportJson": "Exportar JSON",
+    "exportMarkdown": "Exportar Markdown"
   },
   "stash": {
     "title": "Alijo de la Party (Party Stash)",

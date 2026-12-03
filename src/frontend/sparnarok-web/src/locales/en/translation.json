@@ -207,7 +207,9 @@
     "monsters": "monsters",
     "invalidMemberWeaponOrDpr": "Each combatant must have a selected weapon or a configured expected DPR.",
     "confirmDeleteEncounter": "Delete this saved encounter?",
-    "deleteEncounter": "Delete selected encounter"
+    "deleteEncounter": "Delete selected encounter",
+    "exportJson": "Export JSON",
+    "exportMarkdown": "Export Markdown"
   },
   "stash": {
     "title": "Party Stash",
