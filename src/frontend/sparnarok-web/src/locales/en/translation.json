@@ -198,7 +198,10 @@
     "saveSuccessParty": "Party saved successfully!",
     "saveSuccessEncounter": "Encounter saved successfully!",
     "members": "members",
-    "monsters": "monsters"
+    "monsters": "monsters",
+    "invalidMemberWeaponOrDpr": "Each combatant must have a selected weapon or a configured expected DPR.",
+    "confirmDeleteEncounter": "Delete this saved encounter?",
+    "deleteEncounter": "Delete selected encounter"
   },
   "stash": {
     "title": "Party Stash",
@@ -257,7 +260,8 @@
     "emptyCrafting": "No crafting projects in queue. Queue consumables or magic items during downtime!",
     "emptyLogs": "No activity or transaction logs yet for this party.",
     "insufficientGold": "Insufficient gold in the Party Fund to start this project.",
-    "liveSyncBadge": "⚡ Live Sync"
+    "liveSyncBadge": "⚡ Live Sync",
+    "defaultPartyName": "Party"
   },
   "liveCombat": {
     "openLiveSessionBtn": "Live Session",
@@ -335,7 +339,24 @@
     "quickCombatantSearchPlaceholder": "Search bestiary or type custom name...",
     "bestiarySearch": "Search bestiary (Open5e)",
     "myInitiativeInputAria": "Edit your initiative roll",
-    "bestiarySuggested": "Bestiary Suggestions"
+    "bestiarySuggested": "Bestiary Suggestions",
+    "dragHandleAria": "Reorder {{name}}",
+    "dragHandleTitle": "Drag to reorder turn",
+    "joinCombatTitle": "Join Combat",
+    "playerName": "Your Character Name",
+    "playerHp": "Max HP",
+    "playerInitiative": "Initiative",
+    "cancel": "Cancel",
+    "confirmJoin": "Enter Combat",
+    "partyMembersTitle": "Party Members",
+    "allMembersJoined": "All members are in combat",
+    "unjoinedCount": "Not joined: {{count}}",
+    "allInInitiative": "All party players are already in the initiative order.",
+    "lobbyTitle": "An encounter is in progress",
+    "lobbyDesc": "The Dungeon Master has started combat for this party. You are not yet in the initiative order. You can join combat now or wait for an invitation from the DM.",
+    "joinCombatBtn": "Join Combat",
+    "partyMembersBtn": "Party Members",
+    "noteSavedBadge": "Note saved"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
@@ -358,6 +379,15 @@
     "deletePartyConfirm": "Are you sure you want to delete this party?",
     "membersCount": "{{count}} members",
     "ownerBadge": "Owner",
-    "memberBadge": "Member"
+    "memberBadge": "Member",
+    "nameRequired": "Party name is required.",
+    "createError": "Failed to create Party. Please try again."
+  },
+  "common": {
+    "cancel": "Cancel",
+    "saving": "Saving...",
+    "save": "Save",
+    "close": "Close",
+    "loading": "Loading..."
   }
 }

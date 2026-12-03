@@ -1110,7 +1110,10 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted, #7c7c7c)' }}>
             {unjoinedMembers.length === 0
               ? t('liveCombat.allMembersJoined', 'Todos los miembros están en combate')
-              : t('liveCombat.unjoinedCount', `Sin unirse: ${unjoinedMembers.length}`)}
+              : t('liveCombat.unjoinedCount', {
+                  defaultValue: 'Sin unirse: {{count}}',
+                  count: unjoinedMembers.length,
+                })}
           </span>
         </div>
 
