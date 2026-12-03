@@ -370,7 +370,13 @@
     "analyticsEnemyStatus": "Active Enemies",
     "analyticsEnemyPool": "Enemy HP Pool",
     "analyticsRound": "Current Round",
-    "analyticsCombatants": "combatants"
+    "analyticsCombatants": "combatants",
+    "concentrating": "Concentrating",
+    "removeCondition": "Remove",
+    "conditionsBtn": "Conditions",
+    "hideConditions": "Hide",
+    "deathSaves": "Death Saves",
+    "concentrationCheckAlert": "{{name}} took {{damage}} damage while Concentrating: Constitution saving throw DC {{dc}}."
   },
   "parties": {
     "myPartiesBtn": "My Parties",

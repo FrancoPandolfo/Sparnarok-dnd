@@ -30,6 +30,11 @@ import type {
 import type { PartyResponseDto } from '../types/partyEncounter';
 import type { CreatureResponseDto } from '../types/dnd';
 import { LiveCombatAnalyticsPanel } from './LiveCombatAnalyticsPanel';
+import { CombatantStatusBar } from './CombatantStatusBar';
+import {
+  calculateConcentrationDc,
+  parseCombatantStatus,
+} from '../utils/liveCombatConditions';
 
 export interface LiveCombatTrackerProps {
   partyId?: string | null;
@@ -54,6 +59,7 @@ interface SortableCombatantRowProps {
   handleDmOverrideInitiative: (combatantId: string) => void;
   handleModifyHp: (combatantId: string, delta: number) => void;
   handleToggleVisibility: (combatantId: string, currentVisibility: boolean) => void;
+  handleUpdateConditions: (combatantId: string, nextConditions: string | null) => void;
 }
 
 /**
@@ -75,6 +81,7 @@ const SortableCombatantRow: React.FC<SortableCombatantRowProps> = ({
   handleDmOverrideInitiative,
   handleModifyHp,
   handleToggleVisibility,
+  handleUpdateConditions,
 }) => {
   const { t } = useTranslation();
   const [localInitInput, setLocalInitInput] = useState<string | number>(
@@ -152,6 +159,14 @@ const SortableCombatantRow: React.FC<SortableCombatantRowProps> = ({
             : t('liveCombat.monsterBadge', 'Monstruo')}
         </span>
         {isActive && <span className="active-turn-indicator">⭐</span>}
+        <CombatantStatusBar
+          combatantId={c.id}
+          conditions={c.conditions}
+          isPlayerCharacter={c.isPlayerCharacter}
+          currentHp={'currentHp' in c ? c.currentHp : null}
+          canEdit={isDm || isOwnCharacter}
+          onUpdateConditions={handleUpdateConditions}
+        />
       </td>
 
       {/* Iniciativa: Admite números o null/vacío sin romper la UI */}
@@ -636,8 +651,36 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     await liveCombatHubService.endCombat(effectivePartyId);
   };
 
+  const [concentrationAlert, setConcentrationAlert] = useState<{
+    combatantName: string;
+    dc: number;
+    damage: number;
+  } | null>(null);
+
   const handleModifyHp = async (combatantId: string, delta: number) => {
+    if (delta < 0) {
+      const target = localCombatants.find((c) => c.id === combatantId);
+      if (target && parseCombatantStatus(target.conditions).isConcentrating) {
+        const damage = Math.abs(delta);
+        setConcentrationAlert({
+          combatantName: target.name,
+          dc: calculateConcentrationDc(damage),
+          damage,
+        });
+      }
+    }
     await liveCombatHubService.modifyHp(effectivePartyId, combatantId, delta);
+  };
+
+  const handleUpdateConditions = async (combatantId: string, nextConditions: string | null) => {
+    setLocalCombatants((prev) =>
+      prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
+    );
+    await liveCombatHubService.updateCombatantConditions(
+      effectivePartyId,
+      combatantId,
+      nextConditions
+    );
   };
 
   const handleToggleVisibility = async (combatantId: string, currentVisibility: boolean) => {
@@ -1324,6 +1367,44 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         isDm={isDm}
       />
 
+      {/* Aviso táctico de Concentración (D&D 2024) */}
+      {concentrationAlert && (
+        <div
+          id="concentration-check-alert"
+          role="alert"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.65rem 1rem',
+            marginBottom: '0.85rem',
+            borderRadius: '10px',
+            background: 'rgba(139, 92, 246, 0.2)',
+            border: '1px solid rgba(167, 139, 250, 0.55)',
+            color: '#ede9fe',
+          }}
+        >
+          <span>
+            🧠{' '}
+            {t('liveCombat.concentrationCheckAlert', {
+              defaultValue:
+                '{{name}} recibió {{damage}} de daño mientras mantiene Concentración: tirada de salvación de Constitución CD {{dc}}.',
+              name: concentrationAlert.combatantName,
+              damage: concentrationAlert.damage,
+              dc: concentrationAlert.dc,
+            })}
+          </span>
+          <button
+            type="button"
+            className="btn btn-xs btn-secondary"
+            onClick={() => setConcentrationAlert(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Controles Maestros del Dungeon Master */}
       {isDm && (
         <>
@@ -1577,6 +1658,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                     handleDmOverrideInitiative={handleDmOverrideInitiative}
                     handleModifyHp={handleModifyHp}
                     handleToggleVisibility={handleToggleVisibility}
+                    handleUpdateConditions={handleUpdateConditions}
                   />
                 ))}
               </tbody>

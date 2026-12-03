@@ -370,7 +370,13 @@
     "analyticsEnemyStatus": "Enemigos Activos",
     "analyticsEnemyPool": "Pool HP Enemigo",
     "analyticsRound": "Ronda Actual",
-    "analyticsCombatants": "combatientes"
+    "analyticsCombatants": "combatientes",
+    "concentrating": "Concentración",
+    "removeCondition": "Quitar",
+    "conditionsBtn": "Estados",
+    "hideConditions": "Ocultar",
+    "deathSaves": "Salvaciones de Muerte",
+    "concentrationCheckAlert": "{{name}} recibió {{damage}} de daño mientras mantiene Concentración: tirada de salvación de Constitución CD {{dc}}."
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

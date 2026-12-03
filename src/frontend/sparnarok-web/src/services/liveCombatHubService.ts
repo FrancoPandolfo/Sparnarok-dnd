@@ -297,6 +297,34 @@ class LiveCombatHubService {
   }
 
   /**
+   * Actualiza las condiciones, estado de concentración y death saves serializados de un combatiente.
+   */
+  async updateCombatantConditions(
+    partyId: string,
+    combatantId: string,
+    conditions: string | null
+  ): Promise<void> {
+    if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      try {
+        await this.connection.invoke('UpdateCombatantConditions', partyId, combatantId, conditions);
+        return;
+      } catch {
+        // Fallback local si el servidor aún no implementa UpdateCombatantConditions
+      }
+    }
+
+    const state = this.getRawState(partyId);
+    if (!state) return;
+
+    const combatant = state.combatants.find((c) => c.id === combatantId);
+    if (combatant) {
+      combatant.conditions = conditions;
+      this.saveRawState(partyId, state);
+      this.broadcastFallbackUpdate(partyId);
+    }
+  }
+
+  /**
    * Elimina un combatiente del encuentro activo y recalcula el orden posicional (exclusivo DM).
    */
   async removeCombatant(
