@@ -72,6 +72,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             foreach (var attacker in turnOrder)
             {
                 if (!attacker.IsAlive) continue;
+                attacker.IsProne = false;
 
                 // Verificar si el equipo enemigo ya fue completamente aniquilado antes del turno
                 var livingEnemies = (attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters)
@@ -172,6 +173,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             foreach (var attacker in turnOrder)
             {
                 if (!attacker.IsAlive) continue;
+                attacker.IsProne = false;
 
                 var opponents = attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters;
                 if (!opponents.Any(o => o.IsAlive)) break;
@@ -255,6 +257,8 @@ public class CombatSimulatorService : ICombatSimulatorService
         var creature1 = await _context.Creatures
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
+            .Include(c => c.Actions).ThenInclude(a => a.AssociatedMastery)
+            .Include(c => c.KnownMasteries)
             .FirstOrDefaultAsync(c => c.Id == creature1Id, cancellationToken)
             ?? throw new KeyNotFoundException($"No se encontró la criatura con ID: {creature1Id}");
 
@@ -265,7 +269,7 @@ public class CombatSimulatorService : ICombatSimulatorService
                 .FirstOrDefaultAsync(w => w.Id == weapon1Id.Value, cancellationToken)
                 ?? throw new KeyNotFoundException($"No se encontró el arma con ID: {weapon1Id}");
         }
-        else if (!creature1.IsPlayerCharacter || !creature1.ExpectedDpr.HasValue || creature1.ExpectedDpr.Value <= 0)
+        else if (!CanAttackWithoutWeapon(creature1))
         {
             throw new KeyNotFoundException($"Se requiere un arma para la criatura {creature1.Name} al no tener configurado ExpectedDpr.");
         }
@@ -273,6 +277,8 @@ public class CombatSimulatorService : ICombatSimulatorService
         var creature2 = await _context.Creatures
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
+            .Include(c => c.Actions).ThenInclude(a => a.AssociatedMastery)
+            .Include(c => c.KnownMasteries)
             .FirstOrDefaultAsync(c => c.Id == creature2Id, cancellationToken)
             ?? throw new KeyNotFoundException($"No se encontró la criatura con ID: {creature2Id}");
 
@@ -283,7 +289,7 @@ public class CombatSimulatorService : ICombatSimulatorService
                 .FirstOrDefaultAsync(w => w.Id == weapon2Id.Value, cancellationToken)
                 ?? throw new KeyNotFoundException($"No se encontró el arma con ID: {weapon2Id}");
         }
-        else if (!creature2.IsPlayerCharacter || !creature2.ExpectedDpr.HasValue || creature2.ExpectedDpr.Value <= 0)
+        else if (!CanAttackWithoutWeapon(creature2))
         {
             throw new KeyNotFoundException($"Se requiere un arma para la criatura {creature2.Name} al no tener configurado ExpectedDpr.");
         }
@@ -304,28 +310,37 @@ public class CombatSimulatorService : ICombatSimulatorService
             return damage;
         }
 
-        if (attacker.Weapon == null)
+        var attackProfile = ResolveAttackProfile(attacker);
+        if (attackProfile == null)
             return 0;
 
-        var abilityMod = GetWeaponAbilityModifier(attacker.Creature, attacker.Weapon);
+        var (weaponName, damageFormula, abilityMod, mastery) = attackProfile.Value;
+        _ = weaponName;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
-        var d20 = _random.RollD20();
+        var d20 = RollAttackD20(attacker, defender);
         bool isNatural20 = d20 == 20;
         bool isNatural1 = d20 == 1;
 
-        if (isNatural1) return 0;
+        bool isHit = isNatural20 || (!isNatural1 && (d20 + attackBonus) >= defender.EffectiveAc);
 
-        if (isNatural20 || (d20 + attackBonus) >= defender.EffectiveAc)
+        if (isHit)
         {
             var damageResult = _diceRoller.Roll(
-                attacker.Weapon.Damage,
+                damageFormula,
                 additionalModifier: abilityMod,
                 isCritical: isNatural20);
 
             var damage = damageResult.Total;
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - damage);
+            ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
             return damage;
+        }
+
+        if (mastery == MasteryProperty.Graze && abilityMod > 0)
+        {
+            defender.CurrentHp = Math.Max(0, defender.CurrentHp - abilityMod);
+            return abilityMod;
         }
 
         return 0;
@@ -346,7 +361,7 @@ public class CombatSimulatorService : ICombatSimulatorService
 
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - dprDamage);
 
-            var weaponName = attacker.Weapon?.Name ?? $"DPR Baseline ({attacker.Creature.Archetype ?? "Hero"})";
+            var dprWeaponName = attacker.Weapon?.Name ?? $"DPR Baseline ({attacker.Creature.Archetype ?? "Hero"})";
             var sign = variancePercent >= 0 ? "+" : "";
             var dprDescription = $"{attacker.Creature.Name} ejecuta su turno con DPR de arquetipo ({baseDpr:F1} DPR, varianza {sign}{variancePercent}%): inflige {dprDamage} de daño directo a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
 
@@ -354,7 +369,7 @@ public class CombatSimulatorService : ICombatSimulatorService
                 Round: round,
                 AttackerName: attacker.Creature.Name,
                 DefenderName: defender.Creature.Name,
-                WeaponName: weaponName,
+                WeaponName: dprWeaponName,
                 D20Roll: 0,
                 AttackModifier: 0,
                 TotalAttackRoll: 0,
@@ -369,13 +384,14 @@ public class CombatSimulatorService : ICombatSimulatorService
             return;
         }
 
-        if (attacker.Weapon == null)
-            throw new InvalidOperationException($"El combatiente {attacker.Creature.Name} no tiene un arma equipada ni ExpectedDpr configurado.");
+        var attackProfile = ResolveAttackProfile(attacker);
+        if (attackProfile == null)
+            throw new InvalidOperationException($"El combatiente {attacker.Creature.Name} no tiene un arma equipada, acción de ataque ni ExpectedDpr configurado.");
 
-        var abilityMod = GetWeaponAbilityModifier(attacker.Creature, attacker.Weapon);
+        var (weaponName, damageFormula, abilityMod, mastery) = attackProfile.Value;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
-        var d20 = _random.RollD20();
+        var d20 = RollAttackD20(attacker, defender);
         bool isNatural20 = d20 == 20;
         bool isNatural1 = d20 == 1;
 
@@ -402,31 +418,39 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (isHit)
         {
             var damageResult = _diceRoller.Roll(
-                attacker.Weapon.Damage,
+                damageFormula,
                 additionalModifier: abilityMod,
                 isCritical: isNatural20);
 
             damageDealt = damageResult.Total;
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
 
+            var masteryNote = ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
+
             if (isNatural20)
             {
-                description = $"{attacker.Creature.Name} obtiene un ¡20 NATURAL! Impacto crítico con {attacker.Weapon.Name} infligiendo {damageDealt} de daño a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
+                description = $"{attacker.Creature.Name} obtiene un ¡20 NATURAL! Impacto crítico con {weaponName} infligiendo {damageDealt} de daño a {defender.Creature.Name}.{masteryNote} (HP restantes: {defender.CurrentHp})";
             }
             else
             {
-                description = $"{attacker.Creature.Name} ataca con {attacker.Weapon.Name} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): IMPACTO. Inflige {damageDealt} de daño. (HP restantes: {defender.CurrentHp})";
+                description = $"{attacker.Creature.Name} ataca con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): IMPACTO. Inflige {damageDealt} de daño.{masteryNote} (HP restantes: {defender.CurrentHp})";
             }
+        }
+        else if (mastery == MasteryProperty.Graze && abilityMod > 0)
+        {
+            damageDealt = abilityMod;
+            defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
+            description = $"{attacker.Creature.Name} falla con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}), pero Maestría Graze inflige {damageDealt} de daño a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
         }
         else
         {
             if (isNatural1)
             {
-                description = $"{attacker.Creature.Name} obtiene un 1 NATURAL con {attacker.Weapon.Name}: FALLO AUTOMÁTICO.";
+                description = $"{attacker.Creature.Name} obtiene un 1 NATURAL con {weaponName}: FALLO AUTOMÁTICO.";
             }
             else
             {
-                description = $"{attacker.Creature.Name} ataca con {attacker.Weapon.Name} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): FALLA.";
+                description = $"{attacker.Creature.Name} ataca con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): FALLA.";
             }
         }
 
@@ -434,7 +458,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             Round: round,
             AttackerName: attacker.Creature.Name,
             DefenderName: defender.Creature.Name,
-            WeaponName: attacker.Weapon.Name,
+            WeaponName: weaponName,
             D20Roll: d20,
             AttackModifier: attackBonus,
             TotalAttackRoll: totalAttack,
@@ -449,7 +473,10 @@ public class CombatSimulatorService : ICombatSimulatorService
 
     private static CombatantSummary CreateSummary(CombatFighter fighter)
     {
-        var weaponName = fighter.Weapon?.Name ?? (fighter.Creature.ExpectedDpr.HasValue ? $"DPR Baseline ({fighter.Creature.Archetype ?? "Hero"})" : "Unarmed");
+        var fallbackActionName = fighter.Creature.Actions
+            .FirstOrDefault(a => a.IsAttack && !string.IsNullOrWhiteSpace(a.DamageFormula))?.Name;
+        var weaponName = fighter.Weapon?.Name
+            ?? (fighter.Creature.ExpectedDpr.HasValue ? $"DPR Baseline ({fighter.Creature.Archetype ?? "Hero"})" : fallbackActionName ?? "Unarmed");
         return new CombatantSummary(
             fighter.Creature.Id,
             fighter.Creature.Name,
@@ -471,10 +498,93 @@ public class CombatSimulatorService : ICombatSimulatorService
         foreach (var (creature, weapon) in team)
         {
             ArgumentNullException.ThrowIfNull(creature, "Combatiente");
-            if (weapon == null && (!creature.IsPlayerCharacter || !creature.ExpectedDpr.HasValue || creature.ExpectedDpr.Value <= 0))
+            if (weapon == null && !CanAttackWithoutWeapon(creature))
             {
-                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr.");
+                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr ni acciones de ataque.");
             }
+        }
+    }
+
+    private static bool CanAttackWithoutWeapon(Creature creature)
+    {
+        if (creature.IsPlayerCharacter && creature.ExpectedDpr.HasValue && creature.ExpectedDpr.Value > 0)
+            return true;
+
+        return creature.Actions.Any(a => a.IsAttack && !string.IsNullOrWhiteSpace(a.DamageFormula));
+    }
+
+    private static (string WeaponName, string DamageFormula, int AbilityMod, MasteryProperty? Mastery)? ResolveAttackProfile(CombatFighter attacker)
+    {
+        if (attacker.Weapon != null)
+        {
+            var abilityMod = GetWeaponAbilityModifier(attacker.Creature, attacker.Weapon);
+            var matchedMastery = attacker.Creature.KnownMasteries
+                .FirstOrDefault(m =>
+                    !string.IsNullOrWhiteSpace(m.PrerequisiteWeapon) &&
+                    attacker.Weapon.Name.Contains(m.PrerequisiteWeapon, StringComparison.OrdinalIgnoreCase));
+            return (attacker.Weapon.Name, attacker.Weapon.Damage, abilityMod, matchedMastery?.Property);
+        }
+
+        var action = attacker.Creature.Actions
+            .FirstOrDefault(a => a.IsAttack && !string.IsNullOrWhiteSpace(a.DamageFormula));
+
+        if (action == null)
+            return null;
+
+        var abilityType = action.AttackModifierAbility ?? AbilityScoreType.Strength;
+        var actionAbilityMod = attacker.Creature.AbilityScores.GetModifier(abilityType);
+        return (action.Name, action.DamageFormula!, actionAbilityMod, action.AssociatedMastery?.Property);
+    }
+
+    private int RollAttackD20(CombatFighter attacker, CombatFighter defender)
+    {
+        bool hasAdvantage = attacker.HasAdvantageOnNextAttack || defender.IsProne;
+        bool hasDisadvantage = attacker.HasDisadvantageOnNextAttack;
+
+        attacker.HasAdvantageOnNextAttack = false;
+        attacker.HasDisadvantageOnNextAttack = false;
+
+        if (hasAdvantage == hasDisadvantage)
+        {
+            return _random.RollD20();
+        }
+
+        var roll1 = _random.RollD20();
+        var roll2 = _random.RollD20();
+        return hasAdvantage ? Math.Max(roll1, roll2) : Math.Min(roll1, roll2);
+    }
+
+    private string ApplyOnHitMastery(
+        MasteryProperty? mastery,
+        CombatFighter attacker,
+        CombatFighter defender,
+        int abilityMod)
+    {
+        if (!mastery.HasValue || !defender.IsAlive)
+            return string.Empty;
+
+        switch (mastery.Value)
+        {
+            case MasteryProperty.Vex:
+                attacker.HasAdvantageOnNextAttack = true;
+                return " [Maestría Vex: ventaja en el próximo ataque]";
+
+            case MasteryProperty.Sap:
+                defender.HasDisadvantageOnNextAttack = true;
+                return $" [Maestría Sap: {defender.Creature.Name} tiene desventaja en su próximo ataque]";
+
+            case MasteryProperty.Topple:
+                var dc = 8 + attacker.Creature.ProficiencyBonus + abilityMod;
+                var saveRoll = _random.RollD20() + defender.Creature.AbilityScores.GetModifier(AbilityScoreType.Constitution);
+                if (saveRoll < dc)
+                {
+                    defender.IsProne = true;
+                    return $" [Maestría Topple: {defender.Creature.Name} falla salvación de CON ({saveRoll} vs CD {dc}) y cae derribado]";
+                }
+                return string.Empty;
+
+            default:
+                return string.Empty;
         }
     }
 

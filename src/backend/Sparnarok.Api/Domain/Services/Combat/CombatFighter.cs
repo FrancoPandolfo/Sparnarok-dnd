@@ -55,6 +55,21 @@ public class CombatFighter
     public bool IsAlive => CurrentHp > 0;
 
     /// <summary>
+    /// Indica si el combatiente tiene ventaja en su próxima tirada de ataque (ej. por Maestría Vex).
+    /// </summary>
+    public bool HasAdvantageOnNextAttack { get; set; }
+
+    /// <summary>
+    /// Indica si el combatiente tiene desventaja en su próxima tirada de ataque (ej. por Maestría Sap).
+    /// </summary>
+    public bool HasDisadvantageOnNextAttack { get; set; }
+
+    /// <summary>
+    /// Indica si el combatiente está derribado (Prone, ej. por Maestría Topple).
+    /// </summary>
+    public bool IsProne { get; set; }
+
+    /// <summary>
     /// Inicializa una nueva instancia de combatiente en el cuadrilátero táctico.
     /// </summary>
     public CombatFighter(Creature creature, Weapon? weapon, TeamSide team, Guid? instanceId = null)
