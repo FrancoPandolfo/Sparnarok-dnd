@@ -1,9 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
+  ArmorDto,
   CreatureResponseDto,
   CreatureSize,
   CreatureType,
+  EquipItemsRequestDto,
   WeaponMasteryResponseDto,
   CreateCreatureRequestDto,
   CreateActionRequestDto,
@@ -24,6 +26,7 @@ export interface BestiaryViewProps {
   onDeleteCreature: (id: string, name: string) => Promise<void>;
   onAddAction: (creatureId: string, data: CreateActionRequestDto) => Promise<void>;
   onLearnMastery: (creatureId: string, masteryId: string) => Promise<void>;
+  onCreatureUpdated?: (updated: CreatureResponseDto) => void;
 }
 
 const CREATURE_SIZES: CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -57,9 +60,11 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   onDeleteCreature,
   onAddAction,
   onLearnMastery,
+  onCreatureUpdated,
 }) => {
   const { t } = useTranslation();
 
+  const [armors, setArmors] = useState<ArmorDto[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [selectedSize, setSelectedSize] = useState<string>('');
@@ -84,6 +89,29 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const setSelectedCreature = (creature: CreatureResponseDto | null) => {
     setSelectedCreatureId(creature ? creature.id : null);
     setSelectedCreatureSnapshot(creature);
+  };
+
+  useEffect(() => {
+    if (typeof apiClient.getArmors !== 'function') return;
+    const controller = new AbortController();
+    apiClient
+      .getArmors(controller.signal)
+      .then((list) => setArmors(list))
+      .catch(() => {
+        // Fallback silencioso si falla la carga inicial de armaduras
+      });
+    return () => controller.abort();
+  }, []);
+
+  const handleEquipCreature = async (creatureId: string, request: EquipItemsRequestDto) => {
+    const updated = await apiClient.equipCreature(creatureId, request);
+    if (updated) {
+      setSelectedCreatureSnapshot(updated);
+      setSearchResults((prev) =>
+        prev ? prev.map((c) => (c.id === updated.id ? updated : c)) : prev
+      );
+      onCreatureUpdated?.(updated);
+    }
   };
 
   // Efecto reactivo de búsqueda asíncrona con Lazy Ingestion y debounce de ~300ms
@@ -285,9 +313,11 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
       <CreatureDetailModal
         creature={selectedCreature}
         allMasteries={allMasteries}
+        armors={armors}
         onClose={() => setSelectedCreature(null)}
         onOpenAddAction={handleOpenAddActionFromDetail}
         onLearnMastery={handleLearnMasteryAndSync}
+        onEquipCreature={handleEquipCreature}
       />
 
       {/* Modal de Creación de Criatura */}

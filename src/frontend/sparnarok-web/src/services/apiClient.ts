@@ -1433,33 +1433,62 @@ export const apiClient = {
    * Equipa o desequipa armadura y/o escudo en una criatura existente.
    */
   async equipCreature(creatureId: string, request: EquipItemsRequestDto): Promise<CreatureResponseDto | null> {
+    const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
+    const params = new URLSearchParams();
+    if (request.armorId !== undefined) {
+      params.set('armorId', request.armorId === null ? EMPTY_GUID : request.armorId);
+    }
+    if (request.shieldId !== undefined) {
+      params.set('shieldId', request.shieldId === null ? EMPTY_GUID : request.shieldId);
+    }
+    const query = params.toString();
+
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/equip`, {
+      const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/equip${query ? `?${query}` : ''}`, {
         method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(request),
+        headers: getAuthHeaders(),
       });
 
+      await throwIfHttpError(response, 'Error al equipar la criatura');
       if (response.ok) {
         return await response.json();
       }
-    } catch {
-      // Fallback
+    } catch (error) {
+      if (error instanceof ApiHttpError) throw error;
     }
 
     const creature = inMemoryCreatures.find((c) => c.id === creatureId);
     if (!creature) return null;
 
     if (request.armorId !== undefined) {
-      const armor = CANONICAL_ARMORS.find((a) => a.id === request.armorId);
+      const armor = request.armorId ? CANONICAL_ARMORS.find((a) => a.id === request.armorId) : undefined;
       creature.equippedArmorId = armor ? armor.id : null;
       creature.equippedArmorName = armor ? armor.name : null;
+      creature.armorClass = {
+        ...creature.armorClass,
+        base: armor ? armor.baseArmorClass : 10,
+        allowsDexterityModifier: armor ? armor.allowsDexterityModifier : true,
+        maxDexterityModifier: armor ? armor.maxDexterityModifier : null,
+      };
     }
     if (request.shieldId !== undefined) {
-      const shield = CANONICAL_ARMORS.find((s) => s.id === request.shieldId);
+      const shield = request.shieldId ? CANONICAL_ARMORS.find((s) => s.id === request.shieldId) : undefined;
       creature.equippedShieldId = shield ? shield.id : null;
       creature.equippedShieldName = shield ? shield.name : null;
+      creature.armorClass = {
+        ...creature.armorClass,
+        shieldBonus: shield ? shield.shieldBonus : 0,
+      };
     }
+
+    const dexMod = creature.abilityScores.dexterityModifier;
+    const effectiveDex = creature.armorClass.allowsDexterityModifier
+      ? creature.armorClass.maxDexterityModifier !== null
+        ? Math.min(dexMod, creature.armorClass.maxDexterityModifier)
+        : dexMod
+      : 0;
+    creature.effectiveArmorClass = creature.armorClass.base + effectiveDex + creature.armorClass.shieldBonus;
+
     return { ...creature };
   },
 

@@ -194,6 +194,9 @@ export function AppContent() {
             onDeleteCreature={handleDeleteCreature}
             onAddAction={handleAddAction}
             onLearnMastery={handleLearnMastery}
+            onCreatureUpdated={(updated) =>
+              setCreatures((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+            }
           />
         ) : (
           <div className="simulation-tab-container fade-in">

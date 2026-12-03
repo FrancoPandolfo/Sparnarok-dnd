@@ -66,7 +66,13 @@
       "reach": "Alcance: {{value}} pies",
       "damage": "Daño: {{formula}} de tipo {{type}}",
       "addAction": "Añadir Acción Táctica",
-      "learnMastery": "Enseñar Maestría"
+      "learnMastery": "Enseñar Maestría",
+      "equipmentTitle": "Equipamiento Defensivo",
+      "armorLabel": "Armadura Corporal",
+      "shieldLabel": "Escudo",
+      "noArmor": "Sin armadura (Unarmored)",
+      "noShield": "Sin escudo",
+      "equipError": "No se pudo actualizar el equipamiento."
     },
     "form": {
       "createTitle": "Registrar Nueva Criatura en el Códice",
