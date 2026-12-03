@@ -198,7 +198,10 @@
     "saveSuccessParty": "¡Party guardada exitosamente!",
     "saveSuccessEncounter": "¡Encuentro guardado exitosamente!",
     "members": "miembros",
-    "monsters": "monstruos"
+    "monsters": "monstruos",
+    "invalidMemberWeaponOrDpr": "Cada combatiente debe tener un arma seleccionada o un DPR esperado configurado.",
+    "confirmDeleteEncounter": "¿Eliminar este encuentro guardado?",
+    "deleteEncounter": "Eliminar encuentro seleccionado"
   },
   "stash": {
     "title": "Alijo de la Party (Party Stash)",
@@ -257,7 +260,8 @@
     "emptyCrafting": "No hay proyectos de fabricación en curso. ¡Encola consumibles o ítems mágicos durante el downtime!",
     "emptyLogs": "No hay registros de actividad o transacciones aún para esta Party.",
     "insufficientGold": "Fondos insuficientes en el Party Fund para iniciar este proyecto.",
-    "liveSyncBadge": "⚡ En Vivo"
+    "liveSyncBadge": "⚡ En Vivo",
+    "defaultPartyName": "Party"
   },
   "liveCombat": {
     "openLiveSessionBtn": "Modo Partida",
@@ -335,7 +339,24 @@
     "quickCombatantSearchPlaceholder": "Buscar en bestiario o escribir nombre custom...",
     "bestiarySearch": "Buscar en el bestiario (Open5e)",
     "myInitiativeInputAria": "Editar tu tirada de iniciativa",
-    "bestiarySuggested": "Sugerencias del Bestiario"
+    "bestiarySuggested": "Sugerencias del Bestiario",
+    "dragHandleAria": "Reordenar {{name}}",
+    "dragHandleTitle": "Arrastrar para reordenar turno",
+    "joinCombatTitle": "Unirse al Combate",
+    "playerName": "Nombre de tu Personaje",
+    "playerHp": "HP Máximo",
+    "playerInitiative": "Iniciativa",
+    "cancel": "Cancelar",
+    "confirmJoin": "Entrar al Combate",
+    "partyMembersTitle": "Miembros de la Party",
+    "allMembersJoined": "Todos los miembros están en combate",
+    "unjoinedCount": "Sin unirse: {{count}}",
+    "allInInitiative": "Todos los jugadores de la party ya están en la lista de iniciativa.",
+    "lobbyTitle": "Un encuentro está en curso",
+    "lobbyDesc": "El Dungeon Master ha iniciado el combate para esta party. Aún no estás en la lista de iniciativa. Puedes unirte al combate ahora o esperar una invitación del DM.",
+    "joinCombatBtn": "Unirse al Combate",
+    "partyMembersBtn": "Miembros de la Party",
+    "noteSavedBadge": "Nota guardada"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
@@ -358,6 +379,15 @@
     "deletePartyConfirm": "¿Estás seguro de eliminar esta Party?",
     "membersCount": "{{count}} miembros",
     "ownerBadge": "Creador",
-    "memberBadge": "Miembro"
+    "memberBadge": "Miembro",
+    "nameRequired": "El nombre de la Party es obligatorio.",
+    "createError": "Error al crear la Party. Inténtalo de nuevo."
+  },
+  "common": {
+    "cancel": "Cancelar",
+    "saving": "Guardando...",
+    "save": "Guardar",
+    "close": "Cerrar",
+    "loading": "Cargando..."
   }
 }

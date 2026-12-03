@@ -15,10 +15,10 @@ public class ApiSanityIntegrationTests : IClassFixture<WebApplicationFactory<Pro
     }
 
     [Fact]
-    public async Task GetWeatherForecast_ReturnsOkStatusCode()
+    public async Task GetCodexStatus_ReturnsOkStatusCode()
     {
         // Act
-        var response = await _client.GetAsync("/weatherforecast");
+        var response = await _client.GetAsync("/api/v1/codexstatus");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
