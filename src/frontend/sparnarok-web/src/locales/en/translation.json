@@ -364,7 +364,13 @@
     "lobbyDesc": "The Dungeon Master has started combat for this party. You are not yet in the initiative order. You can join combat now or wait for an invitation from the DM.",
     "joinCombatBtn": "Join Combat",
     "partyMembersBtn": "Party Members",
-    "noteSavedBadge": "Note saved"
+    "noteSavedBadge": "Note saved",
+    "analyticsTitle": "Real-Time Analytics",
+    "analyticsPartyStatus": "Active Party",
+    "analyticsEnemyStatus": "Active Enemies",
+    "analyticsEnemyPool": "Enemy HP Pool",
+    "analyticsRound": "Current Round",
+    "analyticsCombatants": "combatants"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
