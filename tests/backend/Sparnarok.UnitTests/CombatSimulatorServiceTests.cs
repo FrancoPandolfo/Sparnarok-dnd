@@ -235,4 +235,85 @@ public class CombatSimulatorServiceTests
         act3.Should().Throw<ArgumentNullException>();
         act4.Should().Throw<ArgumentNullException>();
     }
+
+    [Fact]
+    public void SimulateDuel_WhenWeaponIsNullAndCreatureHasAttackAction_UsesCreatureAction()
+    {
+        var wolf = CreateWarrior("Dire Wolf", hp: 20, ac: 12, str: 16); // STR +3, PB +2
+        wolf.AddAction(new Sparnarok.Api.Domain.Entities.Action(
+            creatureId: wolf.Id,
+            name: "Bite",
+            type: ActionType.Action,
+            description: "Melee Weapon Attack",
+            isAttack: true,
+            attackModifierAbility: AbilityScoreType.Strength,
+            damageFormula: "1d8",
+            damageType: DamageType.Piercing,
+            reachOrRangeFeet: 5));
+
+        var target = CreateWarrior("Bandit", hp: 10, ac: 10, str: 10);
+        var targetWeapon = CreateLongsword();
+
+        // Init wolf=20, target=5; wolf attacks d20=14 (14+5=19 >= 10 -> hit), damage 1d8=7 + 3 = 10 -> KO
+        var rng = new DeterministicRandomProvider(new[] { 20, 5, 14, 7 });
+        var simulator = new CombatSimulatorService(rng, new DiceRoller(rng));
+
+        var result = simulator.SimulateDuel(wolf, null, target, targetWeapon);
+
+        result.WinnerName.Should().Be("Dire Wolf");
+        result.Logs.Should().HaveCount(1);
+        result.Logs[0].WeaponName.Should().Be("Bite");
+        result.Logs[0].DamageDealt.Should().Be(10);
+    }
+
+    [Fact]
+    public void SimulateDuel_WithGrazeMastery_DealsAbilityModifierDamageOnMiss()
+    {
+        var fighter = CreateWarrior("Greatsword Fighter", hp: 30, ac: 18, str: 18); // STR +4
+        var greatsword = new Weapon("Greatsword", "2d6", DamageType.Slashing, "Heavy, Two-Handed", 6.0, "50 gp");
+        var grazeMastery = new WeaponMastery(MasteryProperty.Graze, "Graze", "Deals ability mod on miss", "Greatsword");
+        fighter.LearnWeaponMastery(grazeMastery);
+
+        var target = CreateWarrior("Iron Golem", hp: 4, ac: 25, str: 10);
+        var targetWeapon = CreateLongsword();
+
+        // Init fighter=20, target=5; fighter misses with d20=5 (5+6=11 < 25), Graze deals 4 damage -> KO!
+        var rng = new DeterministicRandomProvider(new[] { 20, 5, 5 });
+        var simulator = new CombatSimulatorService(rng, new DiceRoller(rng));
+
+        var result = simulator.SimulateDuel(fighter, greatsword, target, targetWeapon);
+
+        result.WinnerName.Should().Be("Greatsword Fighter");
+        result.Logs.Should().HaveCount(1);
+        result.Logs[0].IsHit.Should().BeFalse();
+        result.Logs[0].DamageDealt.Should().Be(4);
+        result.Logs[0].Description.Should().Contain("Graze");
+    }
+
+    [Fact]
+    public void SimulateDuel_WithVexMastery_GrantsAdvantageOnNextAttack()
+    {
+        var duelist = CreateWarrior("Rapier Duelist", hp: 30, ac: 20, str: 10, dex: 16); // DEX +3, PB +2
+        var rapier = new Weapon("Rapier", "1d8", DamageType.Piercing, "Finesse", 2.0, "25 gp");
+        var vexMastery = new WeaponMastery(MasteryProperty.Vex, "Vex", "Grants advantage on next attack", "Rapier");
+        duelist.LearnWeaponMastery(vexMastery);
+
+        var target = CreateWarrior("Ogre", hp: 15, ac: 15, str: 10);
+        var targetWeapon = CreateLongsword();
+
+        // Init duelist=20, target=5
+        // R1 duelist: d20=15 (hit), dmg=5+3=8 (Ogre HP=7), Vex sets advantage
+        // R1 target: d20=2 (miss)
+        // R2 duelist (with advantage): d20 rolls 3 and 18 -> takes 18 (hit!), dmg=4+3=7 -> Ogre KO
+        var rng = new DeterministicRandomProvider(new[] { 20, 5, 15, 5, 2, 3, 18, 4 });
+        var simulator = new CombatSimulatorService(rng, new DiceRoller(rng));
+
+        var result = simulator.SimulateDuel(duelist, rapier, target, targetWeapon);
+
+        result.WinnerName.Should().Be("Rapier Duelist");
+        result.Logs.Should().HaveCount(3);
+        result.Logs[0].Description.Should().Contain("Vex");
+        result.Logs[2].D20Roll.Should().Be(18);
+        result.Logs[2].IsHit.Should().BeTrue();
+    }
 }
