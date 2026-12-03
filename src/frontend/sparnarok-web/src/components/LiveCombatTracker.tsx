@@ -29,6 +29,7 @@ import type {
 } from '../types/liveCombat';
 import type { PartyResponseDto } from '../types/partyEncounter';
 import type { CreatureResponseDto } from '../types/dnd';
+import { LiveCombatAnalyticsPanel } from './LiveCombatAnalyticsPanel';
 
 export interface LiveCombatTrackerProps {
   partyId?: string | null;
@@ -1315,6 +1316,13 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
           </div>
         )}
       </div>
+
+      {/* Panel de Analítica en Tiempo Real */}
+      <LiveCombatAnalyticsPanel
+        combatants={localCombatants}
+        currentRound={currentRound}
+        isDm={isDm}
+      />
 
       {/* Controles Maestros del Dungeon Master */}
       {isDm && (

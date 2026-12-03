@@ -364,7 +364,13 @@
     "lobbyDesc": "El Dungeon Master ha iniciado el combate para esta party. Aún no estás en la lista de iniciativa. Puedes unirte al combate ahora o esperar una invitación del DM.",
     "joinCombatBtn": "Unirse al Combate",
     "partyMembersBtn": "Miembros de la Party",
-    "noteSavedBadge": "Nota guardada"
+    "noteSavedBadge": "Nota guardada",
+    "analyticsTitle": "Analítica en Tiempo Real",
+    "analyticsPartyStatus": "Party Activa",
+    "analyticsEnemyStatus": "Enemigos Activos",
+    "analyticsEnemyPool": "Pool HP Enemigo",
+    "analyticsRound": "Ronda Actual",
+    "analyticsCombatants": "combatientes"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
