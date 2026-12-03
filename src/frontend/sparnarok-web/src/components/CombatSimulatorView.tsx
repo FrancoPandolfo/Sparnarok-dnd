@@ -15,6 +15,11 @@ import { PartyOnboardingModal } from './PartyOnboardingModal';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useDebounce } from '../hooks/useDebounce';
+import {
+  formatSimulationAsJson,
+  formatSimulationAsMarkdown,
+  downloadTextFile,
+} from '../utils/simulationExport';
 
 export interface CombatSimulatorViewProps {
   creatures: CreatureResponseDto[];
@@ -1116,8 +1121,38 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                 {result.combatantAName} ({result.weaponAName}) vs {result.combatantBName} ({result.weaponBName})
               </span>
             </div>
-            <div id="sim-execution-time" className="exec-time-pill">
-              ⚡ {t('simulation.executionTime', { ms: result.executionTimeMs })}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                id="export-sim-json-btn"
+                className="btn btn-outline btn-sm"
+                onClick={() =>
+                  downloadTextFile(
+                    `sparnarok-simulation-${Date.now()}.json`,
+                    formatSimulationAsJson(result),
+                    'application/json;charset=utf-8'
+                  )
+                }
+              >
+                📥 {t('simulation.exportJson')}
+              </button>
+              <button
+                type="button"
+                id="export-sim-md-btn"
+                className="btn btn-outline btn-sm"
+                onClick={() =>
+                  downloadTextFile(
+                    `sparnarok-simulation-${Date.now()}.md`,
+                    formatSimulationAsMarkdown(result),
+                    'text/markdown;charset=utf-8'
+                  )
+                }
+              >
+                📝 {t('simulation.exportMarkdown')}
+              </button>
+              <div id="sim-execution-time" className="exec-time-pill">
+                ⚡ {t('simulation.executionTime', { ms: result.executionTimeMs })}
+              </div>
             </div>
           </div>
 
