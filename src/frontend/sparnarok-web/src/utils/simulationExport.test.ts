@@ -15,8 +15,8 @@ const SAMPLE_RESULT: MontecarloResultDto = {
   combatantBWinRate: 27,
   drawRate: 1,
   averageRounds: 4.5,
-  averageDamagePerRoundA: 34.2,
-  averageDamagePerRoundB: 19.8,
+  combatantAAverageDpr: 34.2,
+  combatantBAverageDpr: 19.8,
   teamASurvivalRate: 85.5,
   executionTimeMs: 42,
 };
