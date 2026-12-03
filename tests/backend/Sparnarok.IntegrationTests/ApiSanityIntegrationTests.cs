@@ -18,7 +18,7 @@ public class ApiSanityIntegrationTests : IClassFixture<WebApplicationFactory<Pro
     public async Task GetCodexStatus_ReturnsOkStatusCode()
     {
         // Act
-        var response = await _client.GetAsync("/api/v1/codex/status");
+        var response = await _client.GetAsync("/api/v1/codexstatus");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
