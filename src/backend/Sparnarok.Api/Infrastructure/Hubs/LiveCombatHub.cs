@@ -252,6 +252,45 @@ public class LiveCombatHub : Hub
     }
 
     /// <summary>
+    /// Actualiza las condiciones D&amp;D 2024, estado de concentración y death saves de un combatiente.
+    /// El DM puede actualizar cualquier combatiente; un Jugador solo puede actualizar su propio personaje.
+    /// </summary>
+    public async Task UpdateCombatantConditions(string? partyId, string combatantId, string? conditions)
+    {
+        if (!TryResolvePartyId(partyId, out var id)) return;
+        if (string.IsNullOrWhiteSpace(combatantId)) return;
+        if (!Guid.TryParse(combatantId.Trim(), out var parsedCombatantId)) return;
+
+        var state = _combatManager.GetState(id);
+        if (state == null) return;
+
+        var targetCombatant = state.Combatants.FirstOrDefault(c => c.Id == parsedCombatantId);
+        if (targetCombatant == null) return;
+
+        var isDm = await IsCallerDungeonMasterAsync(id);
+        if (!isDm)
+        {
+            var currentUserId = Context.User?.GetUserId();
+            var isOwnCombatant = currentUserId.HasValue && (
+                (targetCombatant.AssignedPlayerUserId.HasValue && targetCombatant.AssignedPlayerUserId.Value == currentUserId.Value) ||
+                targetCombatant.Id == currentUserId.Value
+            );
+
+            if (!isOwnCombatant)
+            {
+                _logger.LogWarning("Acceso no autorizado: El usuario {UserId} intentó modificar las condiciones del combatiente {CombatantId} ajeno", currentUserId, combatantId);
+                return;
+            }
+        }
+
+        if (_combatManager.SetCombatantConditions(id, parsedCombatantId, conditions))
+        {
+            await PersistCombatStateAsync(id);
+            await BroadcastCombatStateAsync(id);
+        }
+    }
+
+    /// <summary>
     /// Elimina un combatiente del combate activo y recalcula el SortOrder del resto de la lista (Acción exclusiva del DM).
     /// Emite el broadcast estándar 'CombatStateUpdated' a todos los clientes de ese PartyId.
     /// </summary>

@@ -370,6 +370,29 @@ public class LiveCombatManager : ILiveCombatManager
         return true;
     }
 
+    public bool SetCombatantConditions(Guid partyId, Guid combatantId, string? conditions)
+    {
+        if (!_states.TryGetValue(partyId, out var state))
+        {
+            return false;
+        }
+
+        var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
+        if (combatant == null)
+        {
+            return false;
+        }
+
+        var normalized = string.IsNullOrWhiteSpace(conditions) ? null : conditions.Trim();
+        if (normalized != null && normalized.Length > 500)
+        {
+            normalized = normalized[..500];
+        }
+
+        combatant.Conditions = normalized;
+        return true;
+    }
+
     public bool EndCombat(Guid partyId)
     {
         if (!_states.TryGetValue(partyId, out var state))
