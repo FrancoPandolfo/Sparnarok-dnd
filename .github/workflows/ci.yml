@@ -88,6 +88,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
+          cache-dependency-path: |
+            src/frontend/sparnarok-web/package-lock.json
+            tests/e2e/package-lock.json
 
       - name: Install Frontend Dependencies
         working-directory: src/frontend/sparnarok-web
@@ -97,9 +101,22 @@ jobs:
         working-directory: tests/e2e
         run: npm ci
 
+      - name: Cache Playwright Browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('tests/e2e/package-lock.json') }}
+
       - name: Install Playwright Chromium Browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: tests/e2e
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright System Dependencies (Cache Hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: tests/e2e
+        run: npx playwright install-deps chromium
 
       - name: Run Playwright E2E Tests
         working-directory: tests/e2e
