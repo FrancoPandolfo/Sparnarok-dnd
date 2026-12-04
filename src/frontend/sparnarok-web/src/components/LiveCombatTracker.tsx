@@ -566,7 +566,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         : 10;
 
     const playerDto: LiveCombatantPlayerDto = {
-      id: effectiveUserId || `player-${Date.now()}`,
+      id: effectiveUserId || `player-${crypto.randomUUID()}`,
       name: heroName,
       initiative: finalInit,
       healthStatus: 'Sano',

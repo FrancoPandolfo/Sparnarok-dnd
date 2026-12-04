@@ -58,7 +58,7 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
         id: 'quick-session',
         name: t('liveCombat.quickSessionOption', 'Sin Party (Modo Rápido)'),
         ownerUserId: currentUserId || 'dm',
-        createdAt: new Date().toISOString(),
+        createdAt: '1970-01-01T00:00:00.000Z',
         members: [],
       }
     : effectiveParties.find((p) => p.id === selectedPartyId);
