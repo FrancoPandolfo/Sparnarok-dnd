@@ -31,6 +31,7 @@ import type { PartyResponseDto } from '../types/partyEncounter';
 import type { CreatureResponseDto } from '../types/dnd';
 import { LiveCombatAnalyticsPanel } from './LiveCombatAnalyticsPanel';
 import { CombatantStatusBar } from './CombatantStatusBar';
+import { LiveTurnTimer } from './LiveTurnTimer';
 import {
   calculateConcentrationDc,
   parseCombatantStatus,
@@ -1356,6 +1357,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                 name: activeCombatantName || t('liveCombat.enemyTurn', 'Turno del Enemigo'),
               })}
             </span>
+            <LiveTurnTimer key={`${activeCombatantId ?? 'none'}-${currentRound}`} />
           </div>
         )}
       </div>

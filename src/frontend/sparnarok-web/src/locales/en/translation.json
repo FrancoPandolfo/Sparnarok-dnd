@@ -381,7 +381,12 @@
     "conditionsBtn": "Conditions",
     "hideConditions": "Hide",
     "deathSaves": "Death Saves",
-    "concentrationCheckAlert": "{{name}} took {{damage}} damage while Concentrating: Constitution saving throw DC {{dc}}."
+    "concentrationCheckAlert": "{{name}} took {{damage}} damage while Concentrating: Constitution saving throw DC {{dc}}.",
+    "turnTimerExpired": "Time's up!",
+    "turnTimerStart": "Start timer",
+    "turnTimerPause": "Pause timer",
+    "turnTimerReset": "Reset timer",
+    "turnTimerDuration": "Turn duration"
   },
   "parties": {
     "myPartiesBtn": "My Parties",

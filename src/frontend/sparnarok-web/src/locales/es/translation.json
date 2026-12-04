@@ -381,7 +381,12 @@
     "conditionsBtn": "Estados",
     "hideConditions": "Ocultar",
     "deathSaves": "Salvaciones de Muerte",
-    "concentrationCheckAlert": "{{name}} recibió {{damage}} de daño mientras mantiene Concentración: tirada de salvación de Constitución CD {{dc}}."
+    "concentrationCheckAlert": "{{name}} recibió {{damage}} de daño mientras mantiene Concentración: tirada de salvación de Constitución CD {{dc}}.",
+    "turnTimerExpired": "¡Tiempo agotado!",
+    "turnTimerStart": "Iniciar temporizador",
+    "turnTimerPause": "Pausar temporizador",
+    "turnTimerReset": "Reiniciar temporizador",
+    "turnTimerDuration": "Duración del turno"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
