@@ -77,6 +77,10 @@ public class Creature
     [NotMapped]
     public IReadOnlyCollection<DamageType> DamageImmunities => _damageImmunities;
 
+    /// <summary>Cantidad de ataques por turno (Extra Attack / Multiattack, por defecto 1).</summary>
+    [NotMapped]
+    public int AttacksPerTurn { get; private set; } = 1;
+
     /// <summary>
     /// Calcula la Clase de Armadura efectiva integrando dinámicamente Destreza, Armadura (Ligera/Media/Pesada) y Escudo.
     /// </summary>
@@ -431,6 +435,17 @@ public class Creature
 
     /// <summary>Agrega una inmunidad a un tipo de daño (anula el daño por completo).</summary>
     public void AddDamageImmunity(DamageType damageType) => _damageImmunities.Add(damageType);
+
+    /// <summary>Establece la cantidad de ataques por turno (Extra Attack / Multiattack, entre 1 y 6).</summary>
+    public void SetAttacksPerTurn(int attacksPerTurn)
+    {
+        if (attacksPerTurn is < 1 or > 6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(attacksPerTurn), "La cantidad de ataques por turno debe estar entre 1 y 6.");
+        }
+
+        AttacksPerTurn = attacksPerTurn;
+    }
 
     /// <summary>
     /// Aplica inmunidades, resistencias y vulnerabilidades de D&amp;D 5e (2024) sobre un daño base.

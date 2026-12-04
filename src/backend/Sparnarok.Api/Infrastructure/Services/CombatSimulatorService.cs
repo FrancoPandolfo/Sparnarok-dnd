@@ -74,19 +74,23 @@ public class CombatSimulatorService : ICombatSimulatorService
                 if (!attacker.IsAlive) continue;
                 attacker.IsProne = false;
 
-                // Verificar si el equipo enemigo ya fue completamente aniquilado antes del turno
-                var livingEnemies = (attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters)
-                    .Where(e => e.IsAlive)
-                    .ToList();
+                var attacksCount = GetAttacksPerTurn(attacker);
+                for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                {
+                    // Verificar si el equipo enemigo ya fue completamente aniquilado antes de cada ataque
+                    var livingEnemies = (attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters)
+                        .Where(e => e.IsAlive)
+                        .ToList();
 
-                if (livingEnemies.Count == 0) break;
+                    if (livingEnemies.Count == 0) break;
 
-                // Selección de objetivo mediante IA de Targeting
-                var target = strategy.SelectTarget(attacker, livingEnemies, _random);
-                if (target == null) break;
+                    // Selección de objetivo mediante IA de Targeting
+                    var target = strategy.SelectTarget(attacker, livingEnemies, _random);
+                    if (target == null) break;
 
-                // Ejecución del ataque
-                ExecuteAttack(currentRound, attacker, target, logs);
+                    // Ejecución del ataque
+                    ExecuteAttack(currentRound, attacker, target, logs);
+                }
 
                 // Fin inmediato si el equipo opuesto cayó por completo
                 if (attacker.Team == TeamSide.TeamA && !teamBFighters.Any(f => f.IsAlive)) break;
@@ -176,14 +180,18 @@ public class CombatSimulatorService : ICombatSimulatorService
                 attacker.IsProne = false;
 
                 var opponents = attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters;
-                if (!opponents.Any(o => o.IsAlive)) break;
+                var attacksCount = GetAttacksPerTurn(attacker);
+                for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                {
+                    if (!opponents.Any(o => o.IsAlive)) break;
 
-                var target = strategy.SelectTarget(attacker, opponents, _random);
-                if (target == null) break;
+                    var target = strategy.SelectTarget(attacker, opponents, _random);
+                    if (target == null) break;
 
-                var dmg = ExecuteFastAttack(attacker, target);
-                if (attacker.Team == TeamSide.TeamA) totalDamageA += dmg;
-                else totalDamageB += dmg;
+                    var dmg = ExecuteFastAttack(attacker, target);
+                    if (attacker.Team == TeamSide.TeamA) totalDamageA += dmg;
+                    else totalDamageB += dmg;
+                }
 
                 if (attacker.Team == TeamSide.TeamA && !teamBFighters.Any(f => f.IsAlive)) break;
                 if (attacker.Team == TeamSide.TeamB && !teamAFighters.Any(f => f.IsAlive)) break;
@@ -506,6 +514,14 @@ public class CombatSimulatorService : ICombatSimulatorService
                 throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr ni acciones de ataque.");
             }
         }
+    }
+
+    private static int GetAttacksPerTurn(CombatFighter attacker)
+    {
+        if (attacker.Creature.IsPlayerCharacter && attacker.Creature.ExpectedDpr.HasValue && attacker.Creature.ExpectedDpr.Value > 0)
+            return 1;
+
+        return Math.Max(1, attacker.Creature.AttacksPerTurn);
     }
 
     private static bool CanAttackWithoutWeapon(Creature creature)
