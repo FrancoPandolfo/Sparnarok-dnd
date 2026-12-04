@@ -147,7 +147,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
   const handleAddSearchedMonsterToTeamB = (creature: CreatureResponseDto) => {
     const newMember: TeamMemberConfig = {
-      id: `member-b-${Date.now()}-${teamB.length}`,
+      id: `member-b-${crypto.randomUUID()}`,
       creatureId: creature.id,
       weaponId: creature.expectedDpr ? undefined : weapons[0]?.id || '',
     };
@@ -158,7 +158,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
   const handleAddSearchedMonsterToTeamA = (creature: CreatureResponseDto) => {
     const newMember: TeamMemberConfig = {
-      id: `member-a-${Date.now()}-${teamA.length}`,
+      id: `member-a-${crypto.randomUUID()}`,
       creatureId: creature.id,
       weaponId: creature.expectedDpr ? undefined : weapons[0]?.id || '',
     };

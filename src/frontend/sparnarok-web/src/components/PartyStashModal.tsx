@@ -60,7 +60,7 @@ export function PartyStashModal({
     } else if (parties && parties.length > 0 && !selectedPartyId) {
       setSelectedPartyId(parties[0].id);
     }
-  }, [propPartyId, parties]);
+  }, [propPartyId, parties, selectedPartyId]);
 
   const activePartyId = selectedPartyId || propPartyId || '';
   const currentPartyObj = parties.find((p) => p.id === activePartyId);
