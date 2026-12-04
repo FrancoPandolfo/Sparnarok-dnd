@@ -87,6 +87,11 @@ public interface ILiveCombatManager
     bool SetCombatantVisibility(Guid partyId, Guid combatantId, bool isVisible);
 
     /// <summary>
+    /// Actualiza las condiciones, concentración y death saves serializados de un combatiente.
+    /// </summary>
+    bool SetCombatantConditions(Guid partyId, Guid combatantId, string? conditions);
+
+    /// <summary>
     /// Finaliza el combate activo.
     /// </summary>
     bool EndCombat(Guid partyId);
