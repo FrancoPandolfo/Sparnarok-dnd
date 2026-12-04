@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using Sparnarok.Api.Domain.Enums;
 using Sparnarok.Api.Domain.Services.Combat;
 using Sparnarok.Api.Domain.ValueObjects;
@@ -12,6 +13,9 @@ public class Creature
 {
     private readonly List<Action> _actions = [];
     private readonly List<WeaponMastery> _knownMasteries = [];
+    private readonly HashSet<DamageType> _damageResistances = [];
+    private readonly HashSet<DamageType> _damageVulnerabilities = [];
+    private readonly HashSet<DamageType> _damageImmunities = [];
 
     /// <summary>Identificador único de la criatura.</summary>
     public Guid Id { get; private set; }
@@ -60,6 +64,18 @@ public class Creature
 
     /// <summary>Colección de propiedades de maestría de armas dominadas por la criatura.</summary>
     public IReadOnlyCollection<WeaponMastery> KnownMasteries => _knownMasteries.AsReadOnly();
+
+    /// <summary>Tipos de daño a los que la criatura es resistente (mitad de daño).</summary>
+    [NotMapped]
+    public IReadOnlyCollection<DamageType> DamageResistances => _damageResistances;
+
+    /// <summary>Tipos de daño a los que la criatura es vulnerable (doble de daño).</summary>
+    [NotMapped]
+    public IReadOnlyCollection<DamageType> DamageVulnerabilities => _damageVulnerabilities;
+
+    /// <summary>Tipos de daño a los que la criatura es inmune (0 daño).</summary>
+    [NotMapped]
+    public IReadOnlyCollection<DamageType> DamageImmunities => _damageImmunities;
 
     /// <summary>
     /// Calcula la Clase de Armadura efectiva integrando dinámicamente Destreza, Armadura (Ligera/Media/Pesada) y Escudo.
@@ -405,5 +421,42 @@ public class Creature
     {
         EquippedShield = null;
         EquippedShieldId = null;
+    }
+
+    /// <summary>Agrega una resistencia a un tipo de daño (mitad de daño, redondeo hacia abajo).</summary>
+    public void AddDamageResistance(DamageType damageType) => _damageResistances.Add(damageType);
+
+    /// <summary>Agrega una vulnerabilidad a un tipo de daño (doble de daño).</summary>
+    public void AddDamageVulnerability(DamageType damageType) => _damageVulnerabilities.Add(damageType);
+
+    /// <summary>Agrega una inmunidad a un tipo de daño (anula el daño por completo).</summary>
+    public void AddDamageImmunity(DamageType damageType) => _damageImmunities.Add(damageType);
+
+    /// <summary>
+    /// Aplica inmunidades, resistencias y vulnerabilidades de D&amp;D 5e (2024) sobre un daño base.
+    /// </summary>
+    public (int FinalDamage, string ModifierTag) ApplyDamageModifiers(int rawDamage, DamageType? damageType)
+    {
+        var sanitized = Math.Max(0, rawDamage);
+        if (sanitized == 0 || !damageType.HasValue)
+            return (sanitized, string.Empty);
+
+        var type = damageType.Value;
+        if (_damageImmunities.Contains(type))
+            return (0, $" [Inmune a {type}]");
+
+        var hasResistance = _damageResistances.Contains(type);
+        var hasVulnerability = _damageVulnerabilities.Contains(type);
+
+        if (hasResistance && hasVulnerability)
+            return (sanitized, string.Empty);
+
+        if (hasResistance)
+            return (sanitized / 2, $" [Resistente a {type}]");
+
+        if (hasVulnerability)
+            return (sanitized * 2, $" [Vulnerable a {type}]");
+
+        return (sanitized, string.Empty);
     }
 }

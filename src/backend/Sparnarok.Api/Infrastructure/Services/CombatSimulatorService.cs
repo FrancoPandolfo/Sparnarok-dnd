@@ -314,7 +314,7 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (attackProfile == null)
             return 0;
 
-        var (weaponName, damageFormula, abilityMod, mastery) = attackProfile.Value;
+        var (weaponName, damageFormula, abilityMod, mastery, damageType) = attackProfile.Value;
         _ = weaponName;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
@@ -331,7 +331,7 @@ public class CombatSimulatorService : ICombatSimulatorService
                 additionalModifier: abilityMod,
                 isCritical: isNatural20);
 
-            var damage = damageResult.Total;
+            var (damage, _) = defender.Creature.ApplyDamageModifiers(damageResult.Total, damageType);
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - damage);
             ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
             return damage;
@@ -339,8 +339,9 @@ public class CombatSimulatorService : ICombatSimulatorService
 
         if (mastery == MasteryProperty.Graze && abilityMod > 0)
         {
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - abilityMod);
-            return abilityMod;
+            var (grazeDamage, _) = defender.Creature.ApplyDamageModifiers(abilityMod, damageType);
+            defender.CurrentHp = Math.Max(0, defender.CurrentHp - grazeDamage);
+            return grazeDamage;
         }
 
         return 0;
@@ -388,7 +389,7 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (attackProfile == null)
             throw new InvalidOperationException($"El combatiente {attacker.Creature.Name} no tiene un arma equipada, acción de ataque ni ExpectedDpr configurado.");
 
-        var (weaponName, damageFormula, abilityMod, mastery) = attackProfile.Value;
+        var (weaponName, damageFormula, abilityMod, mastery, damageType) = attackProfile.Value;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
         var d20 = RollAttackD20(attacker, defender);
@@ -422,25 +423,27 @@ public class CombatSimulatorService : ICombatSimulatorService
                 additionalModifier: abilityMod,
                 isCritical: isNatural20);
 
-            damageDealt = damageResult.Total;
+            var (modifiedDamage, modifierTag) = defender.Creature.ApplyDamageModifiers(damageResult.Total, damageType);
+            damageDealt = modifiedDamage;
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
 
             var masteryNote = ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
 
             if (isNatural20)
             {
-                description = $"{attacker.Creature.Name} obtiene un ¡20 NATURAL! Impacto crítico con {weaponName} infligiendo {damageDealt} de daño a {defender.Creature.Name}.{masteryNote} (HP restantes: {defender.CurrentHp})";
+                description = $"{attacker.Creature.Name} obtiene un ¡20 NATURAL! Impacto crítico con {weaponName} infligiendo {damageDealt} de daño{modifierTag} a {defender.Creature.Name}.{masteryNote} (HP restantes: {defender.CurrentHp})";
             }
             else
             {
-                description = $"{attacker.Creature.Name} ataca con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): IMPACTO. Inflige {damageDealt} de daño.{masteryNote} (HP restantes: {defender.CurrentHp})";
+                description = $"{attacker.Creature.Name} ataca con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}): IMPACTO. Inflige {damageDealt} de daño{modifierTag}.{masteryNote} (HP restantes: {defender.CurrentHp})";
             }
         }
         else if (mastery == MasteryProperty.Graze && abilityMod > 0)
         {
-            damageDealt = abilityMod;
+            var (modifiedGraze, modifierTag) = defender.Creature.ApplyDamageModifiers(abilityMod, damageType);
+            damageDealt = modifiedGraze;
             defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
-            description = $"{attacker.Creature.Name} falla con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}), pero Maestría Graze inflige {damageDealt} de daño a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
+            description = $"{attacker.Creature.Name} falla con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}), pero Maestría Graze inflige {damageDealt} de daño{modifierTag} a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
         }
         else
         {
@@ -513,7 +516,7 @@ public class CombatSimulatorService : ICombatSimulatorService
         return creature.Actions.Any(a => a.IsAttack && !string.IsNullOrWhiteSpace(a.DamageFormula));
     }
 
-    private static (string WeaponName, string DamageFormula, int AbilityMod, MasteryProperty? Mastery)? ResolveAttackProfile(CombatFighter attacker)
+    private static (string WeaponName, string DamageFormula, int AbilityMod, MasteryProperty? Mastery, DamageType? DamageType)? ResolveAttackProfile(CombatFighter attacker)
     {
         if (attacker.Weapon != null)
         {
@@ -522,7 +525,7 @@ public class CombatSimulatorService : ICombatSimulatorService
                 .FirstOrDefault(m =>
                     !string.IsNullOrWhiteSpace(m.PrerequisiteWeapon) &&
                     attacker.Weapon.Name.Contains(m.PrerequisiteWeapon, StringComparison.OrdinalIgnoreCase));
-            return (attacker.Weapon.Name, attacker.Weapon.Damage, abilityMod, matchedMastery?.Property);
+            return (attacker.Weapon.Name, attacker.Weapon.Damage, abilityMod, matchedMastery?.Property, attacker.Weapon.DamageType);
         }
 
         var action = attacker.Creature.Actions
@@ -533,7 +536,7 @@ public class CombatSimulatorService : ICombatSimulatorService
 
         var abilityType = action.AttackModifierAbility ?? AbilityScoreType.Strength;
         var actionAbilityMod = attacker.Creature.AbilityScores.GetModifier(abilityType);
-        return (action.Name, action.DamageFormula!, actionAbilityMod, action.AssociatedMastery?.Property);
+        return (action.Name, action.DamageFormula!, actionAbilityMod, action.AssociatedMastery?.Property, action.DamageType);
     }
 
     private int RollAttackD20(CombatFighter attacker, CombatFighter defender)
