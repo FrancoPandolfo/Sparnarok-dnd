@@ -206,6 +206,87 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
 
         <div className="stat-block-divider" />
 
+        {/* Sección de Defensas de Daño y Multiattack (D&D 2024) */}
+        {((creature.damageResistances && creature.damageResistances.length > 0) ||
+          (creature.damageVulnerabilities && creature.damageVulnerabilities.length > 0) ||
+          (creature.damageImmunities && creature.damageImmunities.length > 0) ||
+          (creature.attacksPerTurn && creature.attacksPerTurn > 1)) && (
+          <>
+            <section
+              className="stat-defenses-section"
+              id="creature-damage-defenses"
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+            >
+              <h4 className="section-title">
+                {t('bestiary.details.defensesTitle', 'Defensas de Daño y Multiattack')}
+              </h4>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {creature.attacksPerTurn && creature.attacksPerTurn > 1 && (
+                  <span
+                    className="badge badge-info"
+                    style={{
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '999px',
+                      fontSize: '0.78rem',
+                      background: 'rgba(59, 130, 246, 0.2)',
+                      border: '1px solid rgba(96, 165, 250, 0.45)',
+                      color: '#bfdbfe',
+                    }}
+                  >
+                    ⚔️ {t('bestiary.details.attacksPerTurn', { count: creature.attacksPerTurn, defaultValue: 'Multiattack: {{count}} ataques/turno' })}
+                  </span>
+                )}
+                {creature.damageImmunities?.map((dmg) => (
+                  <span
+                    key={`imm-${dmg}`}
+                    style={{
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '999px',
+                      fontSize: '0.78rem',
+                      background: 'rgba(139, 92, 246, 0.2)',
+                      border: '1px solid rgba(167, 139, 250, 0.45)',
+                      color: '#ddd6fe',
+                    }}
+                  >
+                    ⛔ {t('bestiary.details.immuneTo', 'Inmune')}: {dmg}
+                  </span>
+                ))}
+                {creature.damageResistances?.map((dmg) => (
+                  <span
+                    key={`res-${dmg}`}
+                    style={{
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '999px',
+                      fontSize: '0.78rem',
+                      background: 'rgba(16, 185, 129, 0.2)',
+                      border: '1px solid rgba(52, 211, 153, 0.45)',
+                      color: '#a7f3d0',
+                    }}
+                  >
+                    🛡️ {t('bestiary.details.resistantTo', 'Resistente')}: {dmg}
+                  </span>
+                ))}
+                {creature.damageVulnerabilities?.map((dmg) => (
+                  <span
+                    key={`vuln-${dmg}`}
+                    style={{
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '999px',
+                      fontSize: '0.78rem',
+                      background: 'rgba(239, 68, 68, 0.2)',
+                      border: '1px solid rgba(248, 113, 113, 0.45)',
+                      color: '#fecaca',
+                    }}
+                  >
+                    🔥 {t('bestiary.details.vulnerableTo', 'Vulnerable')}: {dmg}
+                  </span>
+                ))}
+              </div>
+            </section>
+            <div className="stat-block-divider" />
+          </>
+        )}
+
         {/* Sección de Acciones Tácticas */}
         <section className="stat-actions-section">
           <div className="section-header-row">

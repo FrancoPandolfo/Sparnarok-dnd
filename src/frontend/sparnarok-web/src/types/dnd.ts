@@ -168,6 +168,10 @@ export interface CreatureResponseDto {
   level?: number | null;
   expectedDpr?: number | null;
   archetype?: string | null;
+  damageResistances?: string[];
+  damageVulnerabilities?: string[];
+  damageImmunities?: string[];
+  attacksPerTurn?: number;
 }
 
 /**
