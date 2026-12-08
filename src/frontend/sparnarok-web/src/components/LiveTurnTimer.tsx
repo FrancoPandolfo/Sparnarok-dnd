@@ -38,6 +38,15 @@ export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
     return () => window.clearInterval(timerId);
   }, [isRunning, remainingSeconds]);
 
+  useEffect(() => {
+    const handleToggleEvent = () => {
+      setRemainingSeconds((prev) => (prev === 0 ? durationSeconds : prev));
+      setIsRunning((prev) => !prev);
+    };
+    window.addEventListener('sparnarok:toggle-turn-timer', handleToggleEvent);
+    return () => window.removeEventListener('sparnarok:toggle-turn-timer', handleToggleEvent);
+  }, [durationSeconds]);
+
   const handleSelectDuration = (nextDuration: number) => {
     setDurationSeconds(nextDuration);
     setRemainingSeconds(nextDuration);
