@@ -12,6 +12,10 @@ import { CustomHeroModal } from './CustomHeroModal';
 import { PartyStashModal } from './PartyStashModal';
 import { LiveSessionModal } from './LiveSessionModal';
 import { PartyOnboardingModal } from './PartyOnboardingModal';
+import {
+  SimulationHistoryPanel,
+  type SimulationHistoryEntry,
+} from './SimulationHistoryPanel';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useDebounce } from '../hooks/useDebounce';
@@ -100,6 +104,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<MontecarloResultDto | null>(null);
+  const [simulationHistory, setSimulationHistory] = useState<SimulationHistoryEntry[]>([]);
 
   // Estados para búsqueda dinámica de criaturas y Lazy Ingestion desde Open5e en el Simulador
   const [ingestedMonsters, setIngestedMonsters] = useState<CreatureResponseDto[]>([]);
@@ -387,6 +392,17 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     try {
       const response = await onRunSimulation(payload);
       setResult(response);
+      const now = new Date();
+      const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      setSimulationHistory((prev) => [
+        {
+          id: crypto.randomUUID(),
+          timestamp,
+          label: `${response.combatantAName} vs ${response.combatantBName}`,
+          result: response,
+        },
+        ...prev.slice(0, 9),
+      ]);
       onSimulationCompleted?.(response);
     } catch {
       setErrorMessage(t('simulation.errorSimulating'));
@@ -1491,6 +1507,14 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         currentUserId={auth.user?.id}
         onPartyChange={(newPartyId) => setSelectedPartyId(newPartyId)}
         onClose={() => setIsLiveSessionModalOpen(false)}
+      />
+
+      {/* Historial de Simulaciones de la Sesión */}
+      <SimulationHistoryPanel
+        entries={simulationHistory}
+        activeResult={result}
+        onSelectEntry={(entry) => setResult(entry.result)}
+        onClearHistory={() => setSimulationHistory([])}
       />
 
       {/* Modal de Onboarding a Party por Token */}

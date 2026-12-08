@@ -426,5 +426,16 @@
     "save": "Save",
     "close": "Close",
     "loading": "Loading..."
+  },
+  "simulator": {
+    "historyTitle": "Session Simulation History",
+    "historyClear": "Clear history",
+    "historyColTime": "Time",
+    "historyColMatchup": "Matchup",
+    "historyColWinRate": "Party Win Rate",
+    "historyColRounds": "Rounds",
+    "historyColDpr": "DPR A / B",
+    "historyActive": "Active",
+    "historyInspect": "Inspect"
   }
 }

@@ -426,5 +426,16 @@
     "save": "Guardar",
     "close": "Cerrar",
     "loading": "Cargando..."
+  },
+  "simulator": {
+    "historyTitle": "Historial de Simulaciones (Sesión)",
+    "historyClear": "Limpiar historial",
+    "historyColTime": "Hora",
+    "historyColMatchup": "Encuentro",
+    "historyColWinRate": "Win Rate Party",
+    "historyColRounds": "Rondas",
+    "historyColDpr": "DPR A / B",
+    "historyActive": "Activo",
+    "historyInspect": "Ver"
   }
 }
