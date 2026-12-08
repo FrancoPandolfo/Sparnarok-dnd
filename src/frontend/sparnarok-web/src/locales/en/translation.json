@@ -393,7 +393,16 @@
     "turnTimerStart": "Start timer",
     "turnTimerPause": "Pause timer",
     "turnTimerReset": "Reset timer",
-    "turnTimerDuration": "Turn duration"
+    "turnTimerDuration": "Turn duration",
+    "logTitle": "Combat Log",
+    "logExportMd": "Export Markdown",
+    "logClear": "Clear",
+    "logEmpty": "No events recorded in this combat yet.",
+    "logCombatStarted": "Combat started.",
+    "logNextTurn": "Advanced to next turn.",
+    "logPreviousTurn": "Reverted to previous turn.",
+    "logCombatEnded": "Combat ended.",
+    "logConditionsCleared": "no active conditions"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
