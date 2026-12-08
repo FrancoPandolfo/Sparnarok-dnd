@@ -69,6 +69,8 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedType, setSelectedType] = useState<string>('');
+  const [selectedCrRange, setSelectedCrRange] = useState<string>('');
+  const [sortBy, setSortBy] = useState<string>('name-asc');
 
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -161,7 +163,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
 
     const baseList = searchResults !== null ? searchResults : creatures;
 
-    return baseList.filter((c) => {
+    const filtered = baseList.filter((c) => {
       const nameMatch = normalize(c.name).includes(term);
       const typeTextMatch = normalize(c.type).includes(term);
       const alignmentMatch = normalize(c.alignment).includes(term);
@@ -171,14 +173,38 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
       const matchesSize = !targetSize || normalize(c.size) === targetSize;
       const matchesType = !targetType || normalize(c.type) === targetType;
 
-      return matchesSearch && matchesSize && matchesType;
+      let matchesCr = true;
+      if (selectedCrRange === '0-1') matchesCr = c.challengeRating <= 1;
+      else if (selectedCrRange === '2-4') matchesCr = c.challengeRating >= 2 && c.challengeRating <= 4;
+      else if (selectedCrRange === '5-10') matchesCr = c.challengeRating >= 5 && c.challengeRating <= 10;
+      else if (selectedCrRange === '11+') matchesCr = c.challengeRating >= 11;
+
+      return matchesSearch && matchesSize && matchesType && matchesCr;
     });
-  }, [creatures, searchResults, searchTerm, selectedSize, selectedType]);
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'cr-asc':
+          return a.challengeRating - b.challengeRating || a.name.localeCompare(b.name);
+        case 'cr-desc':
+          return b.challengeRating - a.challengeRating || a.name.localeCompare(b.name);
+        case 'hp-desc':
+          return b.hitPoints.max - a.hitPoints.max || a.name.localeCompare(b.name);
+        case 'ac-desc':
+          return b.effectiveArmorClass - a.effectiveArmorClass || a.name.localeCompare(b.name);
+        case 'name-asc':
+        default:
+          return a.name.localeCompare(b.name);
+      }
+    });
+  }, [creatures, searchResults, searchTerm, selectedSize, selectedType, selectedCrRange, sortBy]);
 
   const handleClearFilters = () => {
     setSearchTerm('');
     setSelectedSize('');
     setSelectedType('');
+    setSelectedCrRange('');
+    setSortBy('name-asc');
   };
 
   const handleDeleteWithConfirm = async (id: string, name: string) => {
@@ -262,7 +288,35 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             ))}
           </select>
 
-          {(searchTerm || selectedSize || selectedType) && (
+          <select
+            id="filter-cr-select"
+            className="filter-select"
+            aria-label={t('bestiary.filterCr', 'Todos los CR')}
+            value={selectedCrRange}
+            onChange={(e) => setSelectedCrRange(e.target.value)}
+          >
+            <option value="">{t('bestiary.filterCr', 'Todos los CR')}</option>
+            <option value="0-1">CR 0 – 1</option>
+            <option value="2-4">CR 2 – 4</option>
+            <option value="5-10">CR 5 – 10</option>
+            <option value="11+">CR 11+</option>
+          </select>
+
+          <select
+            id="sort-creatures-select"
+            className="filter-select"
+            aria-label={t('bestiary.sortBy', 'Ordenar por')}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+          >
+            <option value="name-asc">{t('bestiary.sortNameAsc', 'Nombre (A–Z)')}</option>
+            <option value="cr-asc">{t('bestiary.sortCrAsc', 'CR (Menor a Mayor)')}</option>
+            <option value="cr-desc">{t('bestiary.sortCrDesc', 'CR (Mayor a Menor)')}</option>
+            <option value="hp-desc">{t('bestiary.sortHpDesc', 'HP (Mayor a Menor)')}</option>
+            <option value="ac-desc">{t('bestiary.sortAcDesc', 'CA (Mayor a Menor)')}</option>
+          </select>
+
+          {(searchTerm || selectedSize || selectedType || selectedCrRange || sortBy !== 'name-asc') && (
             <button
               type="button"
               id="clear-filters-btn"
