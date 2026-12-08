@@ -37,6 +37,7 @@ import {
   type LiveCombatLogEntry,
   type LiveCombatLogType,
 } from './LiveCombatLogPanel';
+import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
 import {
   calculateConcentrationDc,
   parseCombatantStatus,
@@ -671,6 +672,19 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     appendLog('info', t('liveCombat.logCombatEnded', 'Combate finalizado.'));
     await liveCombatHubService.endCombat(effectivePartyId);
   };
+
+  useDmCombatHotkeys({
+    enabled: isDm && combatState?.status === 'InProgress',
+    onNextTurn: () => {
+      void handleNextTurn();
+    },
+    onPreviousTurn: () => {
+      void handlePreviousTurn();
+    },
+    onToggleTimer: () => {
+      window.dispatchEvent(new CustomEvent('sparnarok:toggle-turn-timer'));
+    },
+  });
 
   const [concentrationAlert, setConcentrationAlert] = useState<{
     combatantName: string;
@@ -1443,7 +1457,21 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       {isDm && (
         <>
           <div className="dm-master-controls-bar" id="dm-master-controls">
-            <div className="dm-controls-title">👑 {t('liveCombat.roleDm', 'Dungeon Master')}</div>
+            <div className="dm-controls-title">
+              👑 {t('liveCombat.roleDm', 'Dungeon Master')}
+              {status === 'InProgress' && (
+                <span
+                  style={{
+                    marginLeft: '0.6rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 400,
+                    color: '#94a3b8',
+                  }}
+                >
+                  ⌨️ {t('liveCombat.dmHotkeysHint', 'N/→ Siguiente • P/← Anterior • T Timer')}
+                </span>
+              )}
+            </div>
             <div className="dm-buttons-group">
               <button
                 type="button"

@@ -402,7 +402,8 @@
     "logNextTurn": "Avance al siguiente turno.",
     "logPreviousTurn": "Retroceso al turno anterior.",
     "logCombatEnded": "Combate finalizado.",
-    "logConditionsCleared": "sin estados activos"
+    "logConditionsCleared": "sin estados activos",
+    "dmHotkeysHint": "N/→ Siguiente • P/← Anterior • T Timer"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

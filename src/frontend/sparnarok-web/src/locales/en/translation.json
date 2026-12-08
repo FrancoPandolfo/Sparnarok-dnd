@@ -402,7 +402,8 @@
     "logNextTurn": "Advanced to next turn.",
     "logPreviousTurn": "Reverted to previous turn.",
     "logCombatEnded": "Combat ended.",
-    "logConditionsCleared": "no active conditions"
+    "logConditionsCleared": "no active conditions",
+    "dmHotkeysHint": "N/→ Next • P/← Prev • T Timer"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
