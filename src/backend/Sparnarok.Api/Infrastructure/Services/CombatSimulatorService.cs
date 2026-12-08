@@ -74,22 +74,45 @@ public class CombatSimulatorService : ICombatSimulatorService
                 if (!attacker.IsAlive) continue;
                 attacker.IsProne = false;
 
-                var attacksCount = GetAttacksPerTurn(attacker);
-                for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                var savingThrowAction = ResolveSavingThrowAction(attacker);
+                if (savingThrowAction != null)
                 {
-                    // Verificar si el equipo enemigo ya fue completamente aniquilado antes de cada ataque
                     var livingEnemies = (attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters)
                         .Where(e => e.IsAlive)
                         .ToList();
 
                     if (livingEnemies.Count == 0) break;
 
-                    // Selección de objetivo mediante IA de Targeting
-                    var target = strategy.SelectTarget(attacker, livingEnemies, _random);
-                    if (target == null) break;
+                    var targets = savingThrowAction.IsAreaOfEffect
+                        ? livingEnemies
+                        : strategy.SelectTarget(attacker, livingEnemies, _random) is { } singleTarget
+                            ? [singleTarget]
+                            : [];
 
-                    // Ejecución del ataque
-                    ExecuteAttack(currentRound, attacker, target, logs);
+                    if (targets.Count > 0)
+                    {
+                        ExecuteSavingThrowAction(currentRound, attacker, savingThrowAction, targets, logs);
+                    }
+                }
+                else
+                {
+                    var attacksCount = GetAttacksPerTurn(attacker);
+                    for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                    {
+                        // Verificar si el equipo enemigo ya fue completamente aniquilado antes de cada ataque
+                        var livingEnemies = (attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters)
+                            .Where(e => e.IsAlive)
+                            .ToList();
+
+                        if (livingEnemies.Count == 0) break;
+
+                        // Selección de objetivo mediante IA de Targeting
+                        var target = strategy.SelectTarget(attacker, livingEnemies, _random);
+                        if (target == null) break;
+
+                        // Ejecución del ataque
+                        ExecuteAttack(currentRound, attacker, target, logs);
+                    }
                 }
 
                 // Fin inmediato si el equipo opuesto cayó por completo
@@ -180,17 +203,39 @@ public class CombatSimulatorService : ICombatSimulatorService
                 attacker.IsProne = false;
 
                 var opponents = attacker.Team == TeamSide.TeamA ? teamBFighters : teamAFighters;
-                var attacksCount = GetAttacksPerTurn(attacker);
-                for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                var savingThrowAction = ResolveSavingThrowAction(attacker);
+                if (savingThrowAction != null)
                 {
-                    if (!opponents.Any(o => o.IsAlive)) break;
+                    var livingEnemies = opponents.Where(o => o.IsAlive).ToList();
+                    if (livingEnemies.Count == 0) break;
 
-                    var target = strategy.SelectTarget(attacker, opponents, _random);
-                    if (target == null) break;
+                    var targets = savingThrowAction.IsAreaOfEffect
+                        ? livingEnemies
+                        : strategy.SelectTarget(attacker, livingEnemies, _random) is { } singleTarget
+                            ? [singleTarget]
+                            : [];
 
-                    var dmg = ExecuteFastAttack(attacker, target);
-                    if (attacker.Team == TeamSide.TeamA) totalDamageA += dmg;
-                    else totalDamageB += dmg;
+                    if (targets.Count > 0)
+                    {
+                        var dmg = ExecuteFastSavingThrowAction(savingThrowAction, targets);
+                        if (attacker.Team == TeamSide.TeamA) totalDamageA += dmg;
+                        else totalDamageB += dmg;
+                    }
+                }
+                else
+                {
+                    var attacksCount = GetAttacksPerTurn(attacker);
+                    for (int attackIndex = 0; attackIndex < attacksCount; attackIndex++)
+                    {
+                        if (!opponents.Any(o => o.IsAlive)) break;
+
+                        var target = strategy.SelectTarget(attacker, opponents, _random);
+                        if (target == null) break;
+
+                        var dmg = ExecuteFastAttack(attacker, target);
+                        if (attacker.Team == TeamSide.TeamA) totalDamageA += dmg;
+                        else totalDamageB += dmg;
+                    }
                 }
 
                 if (attacker.Team == TeamSide.TeamA && !teamBFighters.Any(f => f.IsAlive)) break;
@@ -529,7 +574,87 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (creature.IsPlayerCharacter && creature.ExpectedDpr.HasValue && creature.ExpectedDpr.Value > 0)
             return true;
 
-        return creature.Actions.Any(a => a.IsAttack && !string.IsNullOrWhiteSpace(a.DamageFormula));
+        return creature.Actions.Any(a =>
+            !string.IsNullOrWhiteSpace(a.DamageFormula) &&
+            (a.IsAttack || (a.SaveAbility.HasValue && a.SaveDc.HasValue)));
+    }
+
+    private static Domain.Entities.Action? ResolveSavingThrowAction(CombatFighter attacker)
+    {
+        if (attacker.Weapon != null)
+            return null;
+
+        if (attacker.Creature.IsPlayerCharacter && attacker.Creature.ExpectedDpr.HasValue && attacker.Creature.ExpectedDpr.Value > 0)
+            return null;
+
+        return attacker.Creature.Actions.FirstOrDefault(a =>
+            a.SaveAbility.HasValue &&
+            a.SaveDc.HasValue &&
+            !string.IsNullOrWhiteSpace(a.DamageFormula));
+    }
+
+    private int ExecuteFastSavingThrowAction(Domain.Entities.Action action, IReadOnlyList<CombatFighter> targets)
+    {
+        var rawDamage = _diceRoller.Roll(action.DamageFormula, additionalModifier: 0, isCritical: false).Total;
+        var saveAbility = action.SaveAbility!.Value;
+        var saveDc = action.SaveDc!.Value;
+        var totalDealt = 0;
+
+        foreach (var defender in targets)
+        {
+            if (!defender.IsAlive) continue;
+            var saveRoll = _random.Next(1, 21) + defender.Creature.AbilityScores.GetModifier(saveAbility);
+            var saved = saveRoll >= saveDc;
+            var damageAfterSave = saved ? (action.HalfDamageOnSave ? rawDamage / 2 : 0) : rawDamage;
+            var (finalDamage, _) = defender.Creature.ApplyDamageModifiers(damageAfterSave, action.DamageType);
+            defender.CurrentHp = Math.Max(0, defender.CurrentHp - finalDamage);
+            totalDealt += finalDamage;
+        }
+
+        return totalDealt;
+    }
+
+    private void ExecuteSavingThrowAction(
+        int round,
+        CombatFighter attacker,
+        Domain.Entities.Action action,
+        IReadOnlyList<CombatFighter> targets,
+        List<CombatEventLog> logs)
+    {
+        var rawDamage = _diceRoller.Roll(action.DamageFormula, additionalModifier: 0, isCritical: false).Total;
+        var saveAbility = action.SaveAbility!.Value;
+        var saveDc = action.SaveDc!.Value;
+
+        foreach (var defender in targets)
+        {
+            if (!defender.IsAlive) continue;
+            var d20 = _random.Next(1, 21);
+            var saveMod = defender.Creature.AbilityScores.GetModifier(saveAbility);
+            var totalSave = d20 + saveMod;
+            var saved = totalSave >= saveDc;
+            var damageAfterSave = saved ? (action.HalfDamageOnSave ? rawDamage / 2 : 0) : rawDamage;
+            var (finalDamage, modifierTag) = defender.Creature.ApplyDamageModifiers(damageAfterSave, action.DamageType);
+            defender.CurrentHp = Math.Max(0, defender.CurrentHp - finalDamage);
+
+            var outcome = saved ? "ÉXITO (mitad de daño)" : "FALLO";
+            var description = $"{attacker.Creature.Name} usa {action.Name} (Salvación {saveAbility} CD {saveDc}) sobre {defender.Creature.Name}: tirada {d20} + {saveMod} = {totalSave} → {outcome}. Inflige {finalDamage} de daño{modifierTag}. (HP restantes: {defender.CurrentHp})";
+
+            logs.Add(new CombatEventLog(
+                Round: round,
+                AttackerName: attacker.Creature.Name,
+                DefenderName: defender.Creature.Name,
+                WeaponName: action.Name,
+                D20Roll: d20,
+                AttackModifier: saveMod,
+                TotalAttackRoll: totalSave,
+                TargetArmorClass: saveDc,
+                IsNatural20: d20 == 20,
+                IsNatural1: d20 == 1,
+                IsHit: !saved || finalDamage > 0,
+                DamageDealt: finalDamage,
+                DefenderRemainingHp: defender.CurrentHp,
+                Description: description));
+        }
     }
 
     private static (string WeaponName, string DamageFormula, int AbilityMod, MasteryProperty? Mastery, DamageType? DamageType)? ResolveAttackProfile(CombatFighter attacker)

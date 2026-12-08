@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using Sparnarok.Api.Domain.Enums;
 
 namespace Sparnarok.Api.Domain.Entities;
@@ -42,6 +43,22 @@ public class Action
 
     /// <summary>Referencia de navegación a la maestría de armas asociada.</summary>
     public WeaponMastery? AssociatedMastery { get; private set; }
+
+    /// <summary>Característica requerida para la tirada de salvación (ej. Destreza para Fireball).</summary>
+    [NotMapped]
+    public AbilityScoreType? SaveAbility { get; private set; }
+
+    /// <summary>Clase de Dificultad (CD) de la tirada de salvación (1 a 30).</summary>
+    [NotMapped]
+    public int? SaveDc { get; private set; }
+
+    /// <summary>Indica si una tirada de salvación exitosa reduce el daño a la mitad (en lugar de 0).</summary>
+    [NotMapped]
+    public bool HalfDamageOnSave { get; private set; } = true;
+
+    /// <summary>Indica si la acción afecta a todos los enemigos vivos en área (AoE).</summary>
+    [NotMapped]
+    public bool IsAreaOfEffect { get; private set; }
 
     /// <summary>Constructor protegido para EF Core.</summary>
     protected Action() { }
@@ -108,5 +125,25 @@ public class Action
     {
         AssociatedMastery = null;
         AssociatedMasteryId = null;
+    }
+
+    /// <summary>
+    /// Configura esta acción como efecto de Tirada de Salvación (Saving Throw / AoE).
+    /// </summary>
+    public void ConfigureSavingThrow(
+        AbilityScoreType saveAbility,
+        int saveDc,
+        bool halfDamageOnSave = true,
+        bool isAreaOfEffect = false)
+    {
+        if (saveDc is < 1 or > 30)
+        {
+            throw new ArgumentOutOfRangeException(nameof(saveDc), "La CD de salvación debe estar entre 1 y 30.");
+        }
+
+        SaveAbility = saveAbility;
+        SaveDc = saveDc;
+        HalfDamageOnSave = halfDamageOnSave;
+        IsAreaOfEffect = isAreaOfEffect;
     }
 }
