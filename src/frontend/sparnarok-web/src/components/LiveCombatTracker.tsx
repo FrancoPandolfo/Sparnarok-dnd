@@ -33,6 +33,11 @@ import { LiveCombatAnalyticsPanel } from './LiveCombatAnalyticsPanel';
 import { CombatantStatusBar } from './CombatantStatusBar';
 import { LiveTurnTimer } from './LiveTurnTimer';
 import {
+  LiveCombatLogPanel,
+  type LiveCombatLogEntry,
+  type LiveCombatLogType,
+} from './LiveCombatLogPanel';
+import {
   calculateConcentrationDc,
   parseCombatantStatus,
 } from '../utils/liveCombatConditions';
@@ -636,19 +641,34 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     }
   };
 
+  const [combatLog, setCombatLog] = useState<LiveCombatLogEntry[]>([]);
+
+  const appendLog = (type: LiveCombatLogType, message: string) => {
+    const now = new Date();
+    const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    setCombatLog((prev) => [
+      { id: crypto.randomUUID(), timestamp, round: currentRound, type, message },
+      ...prev.slice(0, 99),
+    ]);
+  };
+
   const handleStartCombat = async () => {
+    appendLog('turn', t('liveCombat.logCombatStarted', 'Combate iniciado.'));
     await liveCombatHubService.startCombat(effectivePartyId);
   };
 
   const handleNextTurn = async () => {
+    appendLog('turn', t('liveCombat.logNextTurn', 'Avance al siguiente turno.'));
     await liveCombatHubService.nextTurn(effectivePartyId);
   };
 
   const handlePreviousTurn = async () => {
+    appendLog('turn', t('liveCombat.logPreviousTurn', 'Retroceso al turno anterior.'));
     await liveCombatHubService.previousTurn(effectivePartyId);
   };
 
   const handleEndCombat = async () => {
+    appendLog('info', t('liveCombat.logCombatEnded', 'Combate finalizado.'));
     await liveCombatHubService.endCombat(effectivePartyId);
   };
 
@@ -659,21 +679,33 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   } | null>(null);
 
   const handleModifyHp = async (combatantId: string, delta: number) => {
-    if (delta < 0) {
-      const target = localCombatants.find((c) => c.id === combatantId);
-      if (target && parseCombatantStatus(target.conditions).isConcentrating) {
+    const target = localCombatants.find((c) => c.id === combatantId);
+    if (target) {
+      if (delta < 0) {
         const damage = Math.abs(delta);
-        setConcentrationAlert({
-          combatantName: target.name,
-          dc: calculateConcentrationDc(damage),
-          damage,
-        });
+        appendLog('damage', `${target.name} -${damage} HP`);
+        if (parseCombatantStatus(target.conditions).isConcentrating) {
+          setConcentrationAlert({
+            combatantName: target.name,
+            dc: calculateConcentrationDc(damage),
+            damage,
+          });
+        }
+      } else if (delta > 0) {
+        appendLog('heal', `${target.name} +${delta} HP`);
       }
     }
     await liveCombatHubService.modifyHp(effectivePartyId, combatantId, delta);
   };
 
   const handleUpdateConditions = async (combatantId: string, nextConditions: string | null) => {
+    const target = localCombatants.find((c) => c.id === combatantId);
+    if (target) {
+      appendLog(
+        'condition',
+        `${target.name}: ${nextConditions || t('liveCombat.logConditionsCleared', 'sin estados activos')}`
+      );
+    }
     setLocalCombatants((prev) =>
       prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
     );
@@ -1667,6 +1699,14 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
             </SortableContext>
           </table>
         </DndContext>
+
+        {isDm && (
+          <LiveCombatLogPanel
+            entries={combatLog}
+            partyName={party?.name || 'Party'}
+            onClearLog={() => setCombatLog([])}
+          />
+        )}
       </div>
       {renderPlayerJoinModal()}
       {renderQuickCombatantModal()}

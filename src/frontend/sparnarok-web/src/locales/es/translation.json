@@ -393,7 +393,16 @@
     "turnTimerStart": "Iniciar temporizador",
     "turnTimerPause": "Pausar temporizador",
     "turnTimerReset": "Reiniciar temporizador",
-    "turnTimerDuration": "Duración del turno"
+    "turnTimerDuration": "Duración del turno",
+    "logTitle": "Registro de Combate",
+    "logExportMd": "Exportar Markdown",
+    "logClear": "Limpiar",
+    "logEmpty": "Aún no hay eventos registrados en este combate.",
+    "logCombatStarted": "Combate iniciado.",
+    "logNextTurn": "Avance al siguiente turno.",
+    "logPreviousTurn": "Retroceso al turno anterior.",
+    "logCombatEnded": "Combate finalizado.",
+    "logConditionsCleared": "sin estados activos"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
