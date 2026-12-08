@@ -16,6 +16,7 @@ import {
   SimulationHistoryPanel,
   type SimulationHistoryEntry,
 } from './SimulationHistoryPanel';
+import { calculateEncounterDifficulty } from '../utils/encounterDifficulty';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useDebounce } from '../hooks/useDebounce';
@@ -105,6 +106,16 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<MontecarloResultDto | null>(null);
   const [simulationHistory, setSimulationHistory] = useState<SimulationHistoryEntry[]>([]);
+
+  const encounterDifficulty = React.useMemo(() => {
+    const partyList = teamA
+      .map((m) => creatures.find((c) => c.id === m.creatureId))
+      .filter((c): c is CreatureResponseDto => Boolean(c));
+    const enemyList = teamB
+      .map((m) => creatures.find((c) => c.id === m.creatureId))
+      .filter((c): c is CreatureResponseDto => Boolean(c));
+    return calculateEncounterDifficulty(partyList, enemyList);
+  }, [teamA, teamB, creatures]);
 
   // Estados para búsqueda dinámica de criaturas y Lazy Ingestion desde Open5e en el Simulador
   const [ingestedMonsters, setIngestedMonsters] = useState<CreatureResponseDto[]>([]);
@@ -1101,6 +1112,55 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
             <option value={20000}>20,000 duelos (Stress test)</option>
           </select>
         </div>
+
+        {encounterDifficulty && (
+          <div
+            id="encounter-difficulty-banner"
+            data-testid="encounter-difficulty-banner"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+              width: '100%',
+              padding: '0.55rem 0.9rem',
+              borderRadius: '10px',
+              background: 'rgba(15, 23, 42, 0.72)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              fontSize: '0.82rem',
+            }}
+          >
+            <span style={{ color: '#cbd5e1' }}>
+              ⚖️{' '}
+              <strong>{t('simulator.difficultyTitle', 'Dificultad D&D 2024')}:</strong>{' '}
+              <span
+                style={{
+                  fontWeight: 700,
+                  color:
+                    encounterDifficulty.tier === 'Deadly'
+                      ? '#f87171'
+                      : encounterDifficulty.tier === 'High'
+                      ? '#fb923c'
+                      : encounterDifficulty.tier === 'Moderate'
+                      ? '#facc15'
+                      : '#4ade80',
+                }}
+              >
+                {t(`simulator.difficulty.${encounterDifficulty.tier}`, encounterDifficulty.tier)}
+              </span>
+            </span>
+            <span style={{ color: '#94a3b8' }}>
+              {t('simulator.difficultyXpSummary', {
+                xp: encounterDifficulty.totalEnemyXp.toLocaleString(),
+                low: encounterDifficulty.lowBudget.toLocaleString(),
+                mod: encounterDifficulty.moderateBudget.toLocaleString(),
+                high: encounterDifficulty.highBudget.toLocaleString(),
+                defaultValue: 'XP Encuentro: {{xp}} (Presupuesto Bajo {{low}} / Mod {{mod}} / Alto {{high}})',
+              })}
+            </span>
+          </div>
+        )}
 
         <button
           type="button"
