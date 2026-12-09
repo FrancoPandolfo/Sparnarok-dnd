@@ -383,6 +383,28 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
         armors={armors}
         onClose={() => setSelectedCreature(null)}
         onOpenAddAction={handleOpenAddActionFromDetail}
+        onDuplicateCreature={async (source) => {
+          await onCreateCreature({
+            name: `${source.name} (${t('bestiary.copySuffix', 'Copia')})`,
+            size: source.size,
+            type: source.type,
+            alignment: source.alignment,
+            challengeRating: source.challengeRating,
+            speedFeet: source.speedFeet,
+            maxHitPoints: source.hitPoints.max,
+            armorClassBase: source.armorClass.base,
+            shieldBonus: source.armorClass.shieldBonus,
+            allowsDexterityModifier: source.armorClass.allowsDexterityModifier,
+            maxDexterityModifier: source.armorClass.maxDexterityModifier,
+            strength: source.abilityScores.strength,
+            dexterity: source.abilityScores.dexterity,
+            constitution: source.abilityScores.constitution,
+            intelligence: source.abilityScores.intelligence,
+            wisdom: source.abilityScores.wisdom,
+            charisma: source.abilityScores.charisma,
+          });
+          setSelectedCreature(null);
+        }}
         onLearnMastery={handleLearnMasteryAndSync}
         onEquipCreature={handleEquipCreature}
       />
