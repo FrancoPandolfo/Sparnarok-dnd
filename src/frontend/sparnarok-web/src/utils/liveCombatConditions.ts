@@ -37,20 +37,23 @@ export interface CombatantStatusState {
   conditions: string[];
   isConcentrating: boolean;
   deathSaves: DeathSavesState;
+  tempHp: number;
 }
 
 const CONCENTRATION_TOKEN = 'Concentrating';
 const DEATH_SAVE_PREFIX = 'DS:';
+const TEMP_HP_PREFIX = 'THP:';
 
 /**
  * Parsea el string `conditions` del DTO en un estado estructurado.
- * Soporta tokens CSV como "Poisoned,Prone,Concentrating,DS:2/1".
+ * Soporta tokens CSV como "Poisoned,Prone,Concentrating,DS:2/1,THP:10".
  */
 export function parseCombatantStatus(raw?: string | null): CombatantStatusState {
   const result: CombatantStatusState = {
     conditions: [],
     isConcentrating: false,
     deathSaves: { successes: 0, failures: 0 },
+    tempHp: 0,
   };
 
   if (!raw || !raw.trim()) {
@@ -70,6 +73,9 @@ export function parseCombatantStatus(raw?: string | null): CombatantStatusState 
       const successes = Math.min(3, Math.max(0, Number.parseInt(parts[0] ?? '0', 10) || 0));
       const failures = Math.min(3, Math.max(0, Number.parseInt(parts[1] ?? '0', 10) || 0));
       result.deathSaves = { successes, failures };
+    } else if (token.startsWith(TEMP_HP_PREFIX)) {
+      const parsed = Number.parseInt(token.slice(TEMP_HP_PREFIX.length), 10) || 0;
+      result.tempHp = Math.max(0, parsed);
     } else if (!result.conditions.includes(token)) {
       result.conditions.push(token);
     }
@@ -94,7 +100,29 @@ export function serializeCombatantStatus(state: CombatantStatusState): string | 
     tokens.push(`${DEATH_SAVE_PREFIX}${successes}/${failures}`);
   }
 
+  const safeTempHp = Math.max(0, Math.floor(state.tempHp || 0));
+  if (safeTempHp > 0) {
+    tokens.push(`${TEMP_HP_PREFIX}${safeTempHp}`);
+  }
+
   return tokens.length > 0 ? tokens.join(',') : null;
+}
+
+/**
+ * Aplica daño absorbiendo primero con Temp HP según las reglas de D&D 2024.
+ */
+export function applyDamageWithTempHp(
+  currentTempHp: number,
+  damage: number
+): { nextTempHp: number; remainingDamageToHp: number; absorbed: number } {
+  const safeTemp = Math.max(0, Math.floor(currentTempHp));
+  const safeDmg = Math.max(0, Math.floor(damage));
+  const absorbed = Math.min(safeTemp, safeDmg);
+  return {
+    nextTempHp: safeTemp - absorbed,
+    remainingDamageToHp: safeDmg - absorbed,
+    absorbed,
+  };
 }
 
 /**

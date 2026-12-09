@@ -4,6 +4,7 @@ import {
   serializeCombatantStatus,
   calculateConcentrationDc,
   toggleCondition,
+  applyDamageWithTempHp,
   DND_2024_CONDITIONS,
 } from './liveCombatConditions';
 
@@ -39,5 +40,23 @@ describe('liveCombatConditions (D&D 2024)', () => {
     expect(added.conditions).toEqual(['Blinded', 'Prone']);
     const removed = toggleCondition(added, 'Blinded');
     expect(removed.conditions).toEqual(['Prone']);
+  });
+
+  it('parses, serializes, and absorbs damage with Temp HP (D&D 2024)', () => {
+    const parsed = parseCombatantStatus('Concentrating,THP:12');
+    expect(parsed.tempHp).toBe(12);
+    expect(serializeCombatantStatus(parsed)).toBe('Concentrating,THP:12');
+
+    expect(applyDamageWithTempHp(12, 5)).toEqual({
+      nextTempHp: 7,
+      remainingDamageToHp: 0,
+      absorbed: 5,
+    });
+
+    expect(applyDamageWithTempHp(7, 10)).toEqual({
+      nextTempHp: 0,
+      remainingDamageToHp: 3,
+      absorbed: 7,
+    });
   });
 });
