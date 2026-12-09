@@ -58,7 +58,13 @@ export const CombatantStatusBar: React.FC<CombatantStatusBarProps> = ({
     onUpdateConditions(combatantId, serializeCombatantStatus(next));
   };
 
-  const hasAnyBadge = status.conditions.length > 0 || status.isConcentrating || showDeathSaves;
+  const handleSetTempHp = (nextTempHp: number) => {
+    const next = { ...status, tempHp: Math.max(0, nextTempHp) };
+    onUpdateConditions(combatantId, serializeCombatantStatus(next));
+  };
+
+  const hasAnyBadge =
+    status.conditions.length > 0 || status.isConcentrating || status.tempHp > 0 || showDeathSaves;
   if (!hasAnyBadge && !canEdit) {
     return null;
   }
@@ -75,6 +81,22 @@ export const CombatantStatusBar: React.FC<CombatantStatusBarProps> = ({
       }}
     >
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', alignItems: 'center' }}>
+        {status.tempHp > 0 && (
+          <span
+            style={{
+              fontSize: '0.72rem',
+              padding: '0.15rem 0.45rem',
+              borderRadius: '999px',
+              background: 'rgba(56, 189, 248, 0.22)',
+              border: '1px solid rgba(56, 189, 248, 0.5)',
+              color: '#bae6fd',
+              fontWeight: 600,
+            }}
+          >
+            🛡️ +{status.tempHp} Temp HP
+          </span>
+        )}
+
         {status.isConcentrating && (
           <span
             className="badge badge-info"
@@ -225,6 +247,32 @@ export const CombatantStatusBar: React.FC<CombatantStatusBarProps> = ({
           >
             🧠 {t('liveCombat.concentrating', 'Concentración')}
           </button>
+          <button
+            type="button"
+            className="btn btn-xs btn-secondary"
+            onClick={() => handleSetTempHp(Math.max(status.tempHp, 5))}
+            style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+          >
+            🛡️ +5 THP
+          </button>
+          <button
+            type="button"
+            className="btn btn-xs btn-secondary"
+            onClick={() => handleSetTempHp(Math.max(status.tempHp, 10))}
+            style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+          >
+            🛡️ +10 THP
+          </button>
+          {status.tempHp > 0 && (
+            <button
+              type="button"
+              className="btn btn-xs btn-secondary"
+              onClick={() => handleSetTempHp(0)}
+              style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
+            >
+              🛡️ 0 THP
+            </button>
+          )}
           {DND_2024_CONDITIONS.map((cond) => {
             const active = status.conditions.includes(cond.id);
             const label = isEs ? cond.labelEs : cond.labelEn;

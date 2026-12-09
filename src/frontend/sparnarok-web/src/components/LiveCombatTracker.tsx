@@ -40,8 +40,10 @@ import {
 import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
 import { QuickDiceRoller } from './QuickDiceRoller';
 import {
+  applyDamageWithTempHp,
   calculateConcentrationDc,
   parseCombatantStatus,
+  serializeCombatantStatus,
 } from '../utils/liveCombatConditions';
 
 export interface LiveCombatTrackerProps {
@@ -709,11 +711,40 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 
   const handleModifyHp = async (combatantId: string, delta: number) => {
     const target = localCombatants.find((c) => c.id === combatantId);
+    let effectiveDelta = delta;
+
     if (target) {
       if (delta < 0) {
         const damage = Math.abs(delta);
-        appendLog('damage', `${target.name} -${damage} HP`);
-        if (parseCombatantStatus(target.conditions).isConcentrating) {
+        const parsedStatus = parseCombatantStatus(target.conditions);
+
+        if (parsedStatus.tempHp > 0) {
+          const { nextTempHp, remainingDamageToHp, absorbed } = applyDamageWithTempHp(
+            parsedStatus.tempHp,
+            damage
+          );
+          const nextConditions = serializeCombatantStatus({
+            ...parsedStatus,
+            tempHp: nextTempHp,
+          });
+          setLocalCombatants((prev) =>
+            prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
+          );
+          await liveCombatHubService.updateCombatantConditions(
+            effectivePartyId,
+            combatantId,
+            nextConditions
+          );
+          appendLog(
+            'damage',
+            `${target.name} -${damage} HP (🛡️ ${absorbed} Temp HP absorbido, -${remainingDamageToHp} HP real)`
+          );
+          effectiveDelta = -remainingDamageToHp;
+        } else {
+          appendLog('damage', `${target.name} -${damage} HP`);
+        }
+
+        if (parsedStatus.isConcentrating) {
           setConcentrationAlert({
             combatantName: target.name,
             dc: calculateConcentrationDc(damage),
@@ -724,7 +755,10 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         appendLog('heal', `${target.name} +${delta} HP`);
       }
     }
-    await liveCombatHubService.modifyHp(effectivePartyId, combatantId, delta);
+
+    if (effectiveDelta !== 0) {
+      await liveCombatHubService.modifyHp(effectivePartyId, combatantId, effectiveDelta);
+    }
   };
 
   const handleUpdateConditions = async (combatantId: string, nextConditions: string | null) => {
