@@ -802,6 +802,49 @@ class LiveCombatHubService {
     this.broadcastFallbackUpdate(partyId);
   }
 
+  /**
+   * Aplica un Descanso Corto (recupera 50% de HP máximo) o Descanso Largo (100% HP y limpia condiciones)
+   * únicamente a los héroes de la Party (DM).
+   */
+  async applyPartyRest(partyId: string, restType: 'short' | 'long'): Promise<void> {
+    const state = this.getRawState(partyId);
+    if (!state) return;
+
+    const isConnected = this.connection && this.connection.state === HubConnectionState.Connected;
+
+    for (const c of state.combatants) {
+      if (!c.isPlayerCharacter) continue;
+
+      const healAmount =
+        restType === 'long'
+          ? Math.max(0, c.maxHp - c.currentHp)
+          : Math.min(Math.max(0, c.maxHp - c.currentHp), Math.ceil(c.maxHp * 0.5));
+
+      c.currentHp = Math.min(c.maxHp, c.currentHp + healAmount);
+      if (restType === 'long') {
+        c.conditions = null;
+      }
+
+      if (isConnected && this.connection) {
+        try {
+          if (healAmount > 0) {
+            await this.connection.invoke('ModifyCombatantHp', partyId, c.id, healAmount);
+          }
+          if (restType === 'long') {
+            await this.connection.invoke('UpdateCombatantConditions', partyId, c.id, null);
+          }
+        } catch {
+          // Fallback local si el servidor no responde
+        }
+      }
+    }
+
+    if (!isConnected) {
+      this.saveRawState(partyId, state);
+      this.broadcastFallbackUpdate(partyId);
+    }
+  }
+
   // --- Fallback & Proyección en Memoria / LocalStorage ---
 
   private getRawState(partyId: string): RawCombatState | null {
