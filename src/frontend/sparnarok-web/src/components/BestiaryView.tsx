@@ -14,6 +14,7 @@ import { CreatureCard } from './CreatureCard';
 import { CreatureDetailModal } from './CreatureDetailModal';
 import { CreatureFormModal } from './CreatureFormModal';
 import { ActionFormModal } from './ActionFormModal';
+import { CreatureCompareModal } from './CreatureCompareModal';
 import { useDebounce } from '../hooks/useDebounce';
 import { apiClient } from '../services/apiClient';
 
@@ -71,6 +72,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const [selectedType, setSelectedType] = useState<string>('');
   const [selectedCrRange, setSelectedCrRange] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('name-asc');
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
 
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -316,6 +318,17 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             <option value="ac-desc">{t('bestiary.sortAcDesc', 'CA (Mayor a Menor)')}</option>
           </select>
 
+          {creatures.length >= 2 && (
+            <button
+              type="button"
+              id="open-compare-creatures-btn"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setIsCompareModalOpen(true)}
+            >
+              ⚖️ {t('bestiary.compareBtn', 'Comparar')}
+            </button>
+          )}
+
           {(searchTerm || selectedSize || selectedType || selectedCrRange || sortBy !== 'name-asc') && (
             <button
               type="button"
@@ -388,6 +401,13 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
         isOpen={actionModalCreature !== null}
         onClose={() => setActionModalCreature(null)}
         onSubmit={handleActionSubmit}
+      />
+
+      {/* Modal Comparador de Criaturas */}
+      <CreatureCompareModal
+        isOpen={isCompareModalOpen}
+        creatures={creatures}
+        onClose={() => setIsCompareModalOpen(false)}
       />
     </section>
   );
