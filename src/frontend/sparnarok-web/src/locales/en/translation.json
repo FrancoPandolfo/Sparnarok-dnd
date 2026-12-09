@@ -433,7 +433,10 @@
     "logShortRest": "Short Rest applied to Party (+50% max HP).",
     "logLongRest": "Long Rest applied to Party (100% HP & conditions cleared).",
     "searchNotesPlaceholder": "🔍 Search notes...",
-    "exportNoteMdBtn": "Export .md"
+    "exportNoteMdBtn": "Export .md",
+    "filterAll": "All",
+    "filterAlive": "Alive Only",
+    "filterEnemies": "Enemies Only"
   },
   "parties": {
     "myPartiesBtn": "My Parties",

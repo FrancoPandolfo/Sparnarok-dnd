@@ -433,7 +433,10 @@
     "logShortRest": "Descanso Corto aplicado a la Party (+50% HP máx).",
     "logLongRest": "Descanso Largo aplicado a la Party (100% HP y estados limpiados).",
     "searchNotesPlaceholder": "🔍 Buscar notas...",
-    "exportNoteMdBtn": "Exportar .md"
+    "exportNoteMdBtn": "Exportar .md",
+    "filterAll": "Todos",
+    "filterAlive": "Solo Vivos",
+    "filterEnemies": "Solo Enemigos"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

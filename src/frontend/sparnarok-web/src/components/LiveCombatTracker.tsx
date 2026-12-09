@@ -646,6 +646,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   };
 
   const [combatLog, setCombatLog] = useState<LiveCombatLogEntry[]>([]);
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'alive' | 'enemies'>('all');
 
   const appendLog = (type: LiveCombatLogType, message: string) => {
     const now = new Date();
@@ -1784,6 +1785,40 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 
       {/* Tabla de Combatientes en el Orden de Turnos con Drag & Drop */}
       <div className="combatants-table-container">
+        {localCombatants.length > 0 && (
+          <div
+            id="live-combat-roster-filter"
+            style={{
+              display: 'flex',
+              gap: '0.35rem',
+              marginBottom: '0.55rem',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              className={`btn btn-xs ${rosterFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setRosterFilter('all')}
+            >
+              {t('liveCombat.filterAll', 'Todos')} ({localCombatants.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${rosterFilter === 'alive' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setRosterFilter('alive')}
+            >
+              💚 {t('liveCombat.filterAlive', 'Solo Vivos')}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${rosterFilter === 'enemies' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setRosterFilter('enemies')}
+            >
+              🐉 {t('liveCombat.filterEnemies', 'Solo Enemigos')}
+            </button>
+          </div>
+        )}
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -1806,26 +1841,41 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
               strategy={verticalListSortingStrategy}
             >
               <tbody>
-                {localCombatants.map((c, index) => (
-                  <SortableCombatantRow
-                    key={c.id}
-                    combatant={c}
-                    index={index}
-                    isActive={c.id === activeCombatantId}
-                    isDm={isDm}
-                    isOwnCharacter={isOwnCombatant(c)}
-                    handleUpdateInitiative={handleUpdateInitiative}
-                    handleRemoveCombatant={handleRemoveCombatant}
-                    overrideCombatantId={overrideCombatantId}
-                    overrideValue={overrideValue}
-                    setOverrideCombatantId={setOverrideCombatantId}
-                    setOverrideValue={setOverrideValue}
-                    handleDmOverrideInitiative={handleDmOverrideInitiative}
-                    handleModifyHp={handleModifyHp}
-                    handleToggleVisibility={handleToggleVisibility}
-                    handleUpdateConditions={handleUpdateConditions}
-                  />
-                ))}
+                {localCombatants
+                  .map((c, index) => ({ c, index }))
+                  .filter(({ c }) => {
+                    if (rosterFilter === 'enemies') return !c.isPlayerCharacter;
+                    if (rosterFilter === 'alive') {
+                      if ('currentHp' in c && typeof c.currentHp === 'number') {
+                        return c.currentHp > 0;
+                      }
+                      if ('healthStatus' in c) {
+                        const st = (c.healthStatus || '').toLowerCase();
+                        return !st.includes('muerto') && !st.includes('dead') && !st.includes('inconsciente') && !st.includes('down');
+                      }
+                    }
+                    return true;
+                  })
+                  .map(({ c, index }) => (
+                    <SortableCombatantRow
+                      key={c.id}
+                      combatant={c}
+                      index={index}
+                      isActive={c.id === activeCombatantId}
+                      isDm={isDm}
+                      isOwnCharacter={isOwnCombatant(c)}
+                      handleUpdateInitiative={handleUpdateInitiative}
+                      handleRemoveCombatant={handleRemoveCombatant}
+                      overrideCombatantId={overrideCombatantId}
+                      overrideValue={overrideValue}
+                      setOverrideCombatantId={setOverrideCombatantId}
+                      setOverrideValue={setOverrideValue}
+                      handleDmOverrideInitiative={handleDmOverrideInitiative}
+                      handleModifyHp={handleModifyHp}
+                      handleToggleVisibility={handleToggleVisibility}
+                      handleUpdateConditions={handleUpdateConditions}
+                    />
+                  ))}
               </tbody>
             </SortableContext>
           </table>
