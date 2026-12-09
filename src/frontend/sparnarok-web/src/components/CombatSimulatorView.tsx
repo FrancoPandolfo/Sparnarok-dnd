@@ -17,6 +17,15 @@ import {
   type SimulationHistoryEntry,
 } from './SimulationHistoryPanel';
 import { calculateEncounterDifficulty } from '../utils/encounterDifficulty';
+
+const SIM_HISTORY_STORAGE_KEY = 'sparnarok_sim_history';
+
+const generateSafeId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useDebounce } from '../hooks/useDebounce';
@@ -105,17 +114,28 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<MontecarloResultDto | null>(null);
-  const [simulationHistory, setSimulationHistory] = useState<SimulationHistoryEntry[]>([]);
+  const [simulationHistory, setSimulationHistory] = useState<SimulationHistoryEntry[]>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(SIM_HISTORY_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as SimulationHistoryEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  const encounterDifficulty = React.useMemo(() => {
-    const partyList = teamA
-      .map((m) => creatures.find((c) => c.id === m.creatureId))
-      .filter((c): c is CreatureResponseDto => Boolean(c));
-    const enemyList = teamB
-      .map((m) => creatures.find((c) => c.id === m.creatureId))
-      .filter((c): c is CreatureResponseDto => Boolean(c));
-    return calculateEncounterDifficulty(partyList, enemyList);
-  }, [teamA, teamB, creatures]);
+  const updateSimulationHistory = (
+    updater: (prev: SimulationHistoryEntry[]) => SimulationHistoryEntry[]
+  ) => {
+    setSimulationHistory((prev) => {
+      const next = updater(prev);
+      try {
+        window.sessionStorage.setItem(SIM_HISTORY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignorar errores de cuota
+      }
+      return next;
+    });
+  };
 
   // Estados para búsqueda dinámica de criaturas y Lazy Ingestion desde Open5e en el Simulador
   const [ingestedMonsters, setIngestedMonsters] = useState<CreatureResponseDto[]>([]);
@@ -163,7 +183,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
   const handleAddSearchedMonsterToTeamB = (creature: CreatureResponseDto) => {
     const newMember: TeamMemberConfig = {
-      id: `member-b-${crypto.randomUUID()}`,
+      id: `member-b-${generateSafeId()}`,
       creatureId: creature.id,
       weaponId: creature.expectedDpr ? undefined : weapons[0]?.id || '',
     };
@@ -174,7 +194,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
   const handleAddSearchedMonsterToTeamA = (creature: CreatureResponseDto) => {
     const newMember: TeamMemberConfig = {
-      id: `member-a-${crypto.randomUUID()}`,
+      id: `member-a-${generateSafeId()}`,
       creatureId: creature.id,
       weaponId: creature.expectedDpr ? undefined : weapons[0]?.id || '',
     };
@@ -232,20 +252,35 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   // Catálogo unificado que incluye criaturas del bestiario, importadas por búsqueda y miembros de partys/encuentros
   const allCreatures = React.useMemo(() => {
     const map = new Map<string, CreatureResponseDto>();
-    creatures.forEach((c) => map.set(c.id, c));
-    ingestedMonsters.forEach((c) => map.set(c.id, c));
+    creatures.forEach((c) => {
+      if (c?.id) map.set(c.id, c);
+    });
+    ingestedMonsters.forEach((c) => {
+      if (c?.id) map.set(c.id, c);
+    });
     parties.forEach((p) => {
       p.members?.forEach((m) => {
-        if (!map.has(m.id)) map.set(m.id, m);
+        if (m?.id && m.hitPoints && !map.has(m.id)) map.set(m.id, m);
       });
     });
     encounters.forEach((e) => {
       e.creatures?.forEach((c) => {
-        if (!map.has(c.id)) map.set(c.id, c);
+        if (c?.id && c.hitPoints && !map.has(c.id)) map.set(c.id, c);
       });
     });
     return Array.from(map.values());
   }, [creatures, ingestedMonsters, parties, encounters]);
+
+  // Calcular dificultad D&D 2024 usando el catálogo unificado (incluye monstruos Open5e y Partys)
+  const encounterDifficulty = React.useMemo(() => {
+    const partyList = teamA
+      .map((m) => allCreatures.find((c) => c.id === m.creatureId))
+      .filter((c): c is CreatureResponseDto => Boolean(c));
+    const enemyList = teamB
+      .map((m) => allCreatures.find((c) => c.id === m.creatureId))
+      .filter((c): c is CreatureResponseDto => Boolean(c));
+    return calculateEncounterDifficulty(partyList, enemyList);
+  }, [teamA, teamB, allCreatures]);
 
   // Sincronizar selección inicial cuando las criaturas o armas cargan asíncronamente
   React.useEffect(() => {
@@ -405,9 +440,9 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       setResult(response);
       const now = new Date();
       const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      setSimulationHistory((prev) => [
+      updateSimulationHistory((prev) => [
         {
-          id: crypto.randomUUID(),
+          id: generateSafeId(),
           timestamp,
           label: `${response.combatantAName} vs ${response.combatantBName}`,
           result: response,
@@ -1574,7 +1609,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         entries={simulationHistory}
         activeResult={result}
         onSelectEntry={(entry) => setResult(entry.result)}
-        onClearHistory={() => setSimulationHistory([])}
+        onClearHistory={() => updateSimulationHistory(() => [])}
       />
 
       {/* Modal de Onboarding a Party por Token */}

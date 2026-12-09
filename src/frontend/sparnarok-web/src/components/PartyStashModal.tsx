@@ -95,9 +95,9 @@ export function PartyStashModal({
     copperPieces: 0,
     silverPieces: 0,
     electrumPieces: 0,
-    goldPieces: 100,
+    goldPieces: 0,
     platinumPieces: 0,
-    totalGoldEquivalent: 100,
+    totalGoldEquivalent: 0,
   });
   const [isEditingFunds, setIsEditingFunds] = useState<boolean>(false);
   const [editCp, setEditCp] = useState<number>(0);
@@ -521,7 +521,7 @@ export function PartyStashModal({
                 'application/json;charset=utf-8'
               );
             }}
-            style={{ marginLeft: '0.4rem', fontSize: '0.72rem' }}
+            style={{ fontSize: '0.72rem' }}
           >
             ⬇ JSON
           </button>
@@ -537,7 +537,7 @@ export function PartyStashModal({
                 'text/markdown;charset=utf-8'
               );
             }}
-            style={{ marginLeft: '0.25rem', fontSize: '0.72rem' }}
+            style={{ fontSize: '0.72rem' }}
           >
             ⬇ MD
           </button>

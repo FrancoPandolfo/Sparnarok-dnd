@@ -17,7 +17,7 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
   rollFn = defaultRoll,
 }) => {
   const { t } = useTranslation();
-  const [modifier, setModifier] = useState<number>(0);
+  const [modifierInput, setModifierInput] = useState<string>('0');
   const [mode, setMode] = useState<RollMode>('normal');
   const [lastResult, setLastResult] = useState<{
     total: number;
@@ -27,6 +27,8 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
   } | null>(null);
 
   const handleRoll = (sides: number) => {
+    const parsedMod = Number.parseInt(modifierInput, 10);
+    const modifier = Number.isNaN(parsedMod) ? 0 : Math.min(20, Math.max(-10, parsedMod));
     const isD20Advantage = sides === 20 && mode !== 'normal';
     const r1 = rollFn(sides);
     const r2 = isD20Advantage ? rollFn(sides) : null;
@@ -92,10 +94,14 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
           <input
             type="number"
             aria-label={t('liveCombat.diceMod', 'Mod')}
-            value={modifier}
+            value={modifierInput}
             min={-10}
             max={20}
-            onChange={(e) => setModifier(Number(e.target.value) || 0)}
+            onChange={(e) => setModifierInput(e.target.value)}
+            onBlur={() => {
+              const parsed = Number.parseInt(modifierInput, 10);
+              setModifierInput(Number.isNaN(parsed) ? '0' : String(Math.min(20, Math.max(-10, parsed))));
+            }}
             style={{
               width: '52px',
               padding: '0.12rem 0.3rem',

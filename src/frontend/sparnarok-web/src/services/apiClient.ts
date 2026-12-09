@@ -2280,6 +2280,14 @@ export const apiClient = {
       });
       if (response.ok) {
         inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              `sparnarok_stash_items_${partyId}`,
+              JSON.stringify(inMemoryStashItems.filter((i) => i.partyId === partyId))
+            );
+          } catch { }
+        }
         return;
       }
       await throwIfHttpError(response, 'Error al eliminar ítem del Stash');
@@ -2288,6 +2296,14 @@ export const apiClient = {
     }
 
     inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `sparnarok_stash_items_${partyId}`,
+          JSON.stringify(inMemoryStashItems.filter((i) => i.partyId === partyId))
+        );
+      } catch { }
+    }
     if (item) {
       inMemoryActivityLogs = [
         {
@@ -2639,21 +2655,23 @@ export const apiClient = {
       // Fallback local
     }
 
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
-        if (raw) {
-          const storedNotes: SessionNoteResponseDto[] = JSON.parse(raw);
-          return storedNotes;
-        }
-      } catch { }
-    }
-
     const authStr = typeof window !== 'undefined' ? window.localStorage.getItem('sparnarok_auth') : null;
     let currentUserId: string | null = null;
     if (authStr) {
       try {
         currentUserId = JSON.parse(authStr).id;
+      } catch { }
+    }
+
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
+        if (raw) {
+          const storedNotes: SessionNoteResponseDto[] = JSON.parse(raw);
+          return storedNotes.filter(
+            (n) => !currentUserId || !n.ownerUserId || n.ownerUserId === currentUserId
+          );
+        }
       } catch { }
     }
 

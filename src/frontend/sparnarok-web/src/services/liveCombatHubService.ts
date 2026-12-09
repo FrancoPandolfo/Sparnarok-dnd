@@ -141,6 +141,30 @@ class LiveCombatHubService {
     connection.on(
       'CombatStateUpdated',
       (state: LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto) => {
+        // Sincronizar caché local en vista DM para que acciones compuestas (Reset / Rest / F5) tengan el estado real del servidor
+        if (this.currentRole === 'DungeonMaster' && state?.partyId && Array.isArray(state.combatants)) {
+          const dmState = state as LiveCombatDmProjectionDto;
+          this.saveRawState(state.partyId, {
+            partyId: dmState.partyId,
+            partyName: dmState.partyName,
+            status: dmState.status,
+            currentRound: dmState.currentRound,
+            currentTurnIndex: dmState.currentTurnIndex,
+            combatants: dmState.combatants.map((c, idx) => ({
+              id: c.id,
+              name: c.name,
+              initiative: c.initiative,
+              maxHp: c.maxHp,
+              currentHp: c.currentHp,
+              armorClass: c.armorClass,
+              isPlayerCharacter: c.isPlayerCharacter,
+              isVisibleToPlayers: c.isVisibleToPlayers,
+              assignedPlayerUserId: c.assignedPlayerUserId ?? null,
+              conditions: c.conditions ?? null,
+              sortOrder: c.sortOrder ?? idx,
+            })),
+          });
+        }
         this.callbacks?.onCombatStateUpdated?.(state);
       }
     );
@@ -777,6 +801,8 @@ class LiveCombatHubService {
       conditions: null,
     }));
 
+    this.saveRawState(partyId, state);
+
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       try {
         await this.connection.invoke('InitializeCombat', partyId, {
@@ -798,7 +824,6 @@ class LiveCombatHubService {
       }
     }
 
-    this.saveRawState(partyId, state);
     this.broadcastFallbackUpdate(partyId);
   }
 
@@ -826,21 +851,25 @@ class LiveCombatHubService {
       }
 
       if (isConnected && this.connection) {
-        try {
-          if (healAmount > 0) {
-            await this.connection.invoke('ModifyCombatantHp', partyId, c.id, healAmount);
+        if (healAmount > 0) {
+          try {
+            await this.connection.invoke('ModifyHp', partyId, c.id, healAmount);
+          } catch {
+            // Continuar con el resto de héroes / limpieza de condiciones
           }
-          if (restType === 'long') {
+        }
+        if (restType === 'long') {
+          try {
             await this.connection.invoke('UpdateCombatantConditions', partyId, c.id, null);
+          } catch {
+            // Fallback local si el servidor no responde
           }
-        } catch {
-          // Fallback local si el servidor no responde
         }
       }
     }
 
+    this.saveRawState(partyId, state);
     if (!isConnected) {
-      this.saveRawState(partyId, state);
       this.broadcastFallbackUpdate(partyId);
     }
   }

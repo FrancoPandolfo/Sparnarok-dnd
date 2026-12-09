@@ -138,6 +138,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
       .catch((err) => {
         if (err?.name !== 'AbortError') {
           console.error('Error buscando criaturas:', err);
+          setSearchResults(null);
         }
       })
       .finally(() => {
@@ -431,6 +432,10 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             wisdom: source.abilityScores.wisdom,
             charisma: source.abilityScores.charisma,
           });
+          if (searchResults !== null) {
+            setSearchTerm('');
+            setSearchResults(null);
+          }
           setSelectedCreature(null);
         }}
         onLearnMastery={handleLearnMasteryAndSync}
@@ -456,7 +461,11 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
       {/* Modal Comparador de Criaturas */}
       <CreatureCompareModal
         isOpen={isCompareModalOpen}
-        creatures={creatures}
+        creatures={
+          searchResults !== null
+            ? Array.from(new Map([...creatures, ...searchResults].map((c) => [c.id, c])).values())
+            : creatures
+        }
         onClose={() => setIsCompareModalOpen(false)}
       />
     </section>

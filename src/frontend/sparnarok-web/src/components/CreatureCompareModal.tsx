@@ -21,13 +21,14 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const [leftId, setLeftId] = useState<string>(() => creatures[0]?.id ?? '');
-  const [rightId, setRightId] = useState<string>(() => creatures[1]?.id ?? creatures[0]?.id ?? '');
+  const [leftId, setLeftId] = useState<string>('');
+  const [rightId, setRightId] = useState<string>('');
 
   if (!isOpen) return null;
 
   const creatureA = creatures.find((c) => c.id === leftId) ?? creatures[0] ?? null;
-  const creatureB = creatures.find((c) => c.id === rightId) ?? creatures[1] ?? creatures[0] ?? null;
+  const fallbackRight = creatures.find((c) => c.id !== creatureA?.id) ?? creatures[0] ?? null;
+  const creatureB = creatures.find((c) => c.id === rightId) ?? fallbackRight;
 
   const rows: ComparisonRow[] =
     creatureA && creatureB
@@ -51,10 +52,12 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
       className="modal-backdrop"
       id="creature-compare-modal-backdrop"
       data-testid="creature-compare-modal"
+      role="dialog"
+      aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="modal-card"
+        className="modal-content creature-compare-modal fade-in"
         style={{ maxWidth: '680px', width: '95%' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -66,10 +69,18 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div
+            className="compare-selectors-grid"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '0.75rem',
+            }}
+          >
             <select
               aria-label={t('bestiary.compareCreatureA', 'Criatura A')}
               className="filter-select"
+              style={{ width: '100%', minWidth: 0 }}
               value={creatureA?.id ?? ''}
               onChange={(e) => setLeftId(e.target.value)}
             >
@@ -83,6 +94,7 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
             <select
               aria-label={t('bestiary.compareCreatureB', 'Criatura B')}
               className="filter-select"
+              style={{ width: '100%', minWidth: 0 }}
               value={creatureB?.id ?? ''}
               onChange={(e) => setRightId(e.target.value)}
             >
@@ -95,50 +107,52 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
           </div>
 
           {creatureA && creatureB && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.14)', color: '#94a3b8' }}>
-                  <th style={{ padding: '0.45rem', textAlign: 'left' }}>{t('bestiary.compareStat', 'Atributo')}</th>
-                  <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc' }}>{creatureA.name}</th>
-                  <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc' }}>{creatureB.name}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const aWins = row.valA > row.valB;
-                  const bWins = row.valB > row.valA;
-                  return (
-                    <tr key={row.label} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                      <td style={{ padding: '0.4rem 0.5rem', color: '#cbd5e1', fontWeight: 600 }}>
-                        {row.label}
-                      </td>
-                      <td
-                        style={{
-                          padding: '0.4rem 0.5rem',
-                          textAlign: 'center',
-                          fontWeight: aWins ? 700 : 400,
-                          color: aWins ? '#4ade80' : '#e2e8f0',
-                        }}
-                      >
-                        {row.valA}
-                        {row.suffix ?? ''}
-                      </td>
-                      <td
-                        style={{
-                          padding: '0.4rem 0.5rem',
-                          textAlign: 'center',
-                          fontWeight: bWins ? 700 : 400,
-                          color: bWins ? '#4ade80' : '#e2e8f0',
-                        }}
-                      >
-                        {row.valB}
-                        {row.suffix ?? ''}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="table-responsive">
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.14)', color: '#94a3b8' }}>
+                    <th style={{ padding: '0.45rem', textAlign: 'left' }}>{t('bestiary.compareStat', 'Atributo')}</th>
+                    <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc', overflowWrap: 'anywhere' }}>{creatureA.name}</th>
+                    <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc', overflowWrap: 'anywhere' }}>{creatureB.name}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const aWins = row.valA > row.valB;
+                    const bWins = row.valB > row.valA;
+                    return (
+                      <tr key={row.label} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                        <td style={{ padding: '0.4rem 0.5rem', color: '#cbd5e1', fontWeight: 600 }}>
+                          {row.label}
+                        </td>
+                        <td
+                          style={{
+                            padding: '0.4rem 0.5rem',
+                            textAlign: 'center',
+                            fontWeight: aWins ? 700 : 400,
+                            color: aWins ? '#4ade80' : '#e2e8f0',
+                          }}
+                        >
+                          {row.valA}
+                          {row.suffix ?? ''}
+                        </td>
+                        <td
+                          style={{
+                            padding: '0.4rem 0.5rem',
+                            textAlign: 'center',
+                            fontWeight: bWins ? 700 : 400,
+                            color: bWins ? '#4ade80' : '#e2e8f0',
+                          }}
+                        >
+                          {row.valB}
+                          {row.suffix ?? ''}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
