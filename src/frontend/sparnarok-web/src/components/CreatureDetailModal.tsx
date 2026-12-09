@@ -15,6 +15,7 @@ export interface CreatureDetailModalProps {
   onOpenAddAction: (creature: CreatureResponseDto) => void;
   onLearnMastery: (creatureId: string, masteryId: string) => void;
   onEquipCreature?: (creatureId: string, request: EquipItemsRequestDto) => Promise<void>;
+  onDuplicateCreature?: (creature: CreatureResponseDto) => Promise<void>;
 }
 
 const formatModifier = (mod: number): string => (mod >= 0 ? `+${mod}` : `${mod}`);
@@ -30,9 +31,11 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
   onOpenAddAction,
   onLearnMastery,
   onEquipCreature,
+  onDuplicateCreature,
 }) => {
   const { t } = useTranslation();
   const [isEquipping, setIsEquipping] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
   const [equipError, setEquipError] = useState<string | null>(null);
 
   if (!creature) return null;
@@ -68,15 +71,35 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
               {creature.size} {creature.type}, {creature.alignment}
             </p>
           </div>
-          <button
-            type="button"
-            id="close-stat-modal-btn"
-            className="modal-close-btn"
-            onClick={onClose}
-            aria-label={t('bestiary.form.cancel')}
-          >
-            ✕
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {onDuplicateCreature && (
+              <button
+                type="button"
+                id="duplicate-creature-btn"
+                className="btn btn-secondary btn-xs"
+                disabled={isDuplicating}
+                onClick={async () => {
+                  setIsDuplicating(true);
+                  try {
+                    await onDuplicateCreature(creature);
+                  } finally {
+                    setIsDuplicating(false);
+                  }
+                }}
+              >
+                📋 {isDuplicating ? t('common.saving', 'Guardando...') : t('bestiary.duplicateBtn', 'Duplicar')}
+              </button>
+            )}
+            <button
+              type="button"
+              id="close-stat-modal-btn"
+              className="modal-close-btn"
+              onClick={onClose}
+              aria-label={t('bestiary.form.cancel')}
+            >
+              ✕
+            </button>
+          </div>
         </header>
 
         <div className="stat-block-divider" />

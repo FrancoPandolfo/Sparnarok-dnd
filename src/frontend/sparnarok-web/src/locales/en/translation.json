@@ -46,6 +46,8 @@
     "compareCreatureB": "Creature B",
     "compareStat": "Stat",
     "compareActions": "Actions",
+    "duplicateBtn": "Duplicate",
+    "copySuffix": "Copy",
     "clearFilters": "Reset filters",
     "totalCount": "Displaying {{count}} creatures",
     "emptyState": "No creatures found matching search criteria.",
