@@ -15,6 +15,11 @@ import type {
 import type { PartyResponseDto } from '../types/partyEncounter';
 import { apiClient } from '../services/apiClient';
 import { stashHubService } from '../services/stashHubService';
+import {
+  downloadStashFile,
+  formatPartyStashJson,
+  formatPartyStashMarkdown,
+} from '../utils/partyStashExport';
 import { AuthContext } from '../context/AuthContext';
 
 export interface PartyStashModalProps {
@@ -504,6 +509,38 @@ export function PartyStashModal({
           <span className="stash-weight-pill" id="stash-total-weight">
             ⚖️ {totalWeight.toFixed(1)} lbs
           </span>
+          <button
+            type="button"
+            id="export-stash-json-btn"
+            className="btn btn-xs btn-secondary"
+            onClick={() => {
+              const slug = activePartyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              downloadStashFile(
+                `sparnarok-stash-${slug}.json`,
+                formatPartyStashJson(activePartyName, items, funds, totalWeight),
+                'application/json;charset=utf-8'
+              );
+            }}
+            style={{ marginLeft: '0.4rem', fontSize: '0.72rem' }}
+          >
+            ⬇ JSON
+          </button>
+          <button
+            type="button"
+            id="export-stash-md-btn"
+            className="btn btn-xs btn-secondary"
+            onClick={() => {
+              const slug = activePartyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              downloadStashFile(
+                `sparnarok-stash-${slug}.md`,
+                formatPartyStashMarkdown(activePartyName, items, funds, totalWeight),
+                'text/markdown;charset=utf-8'
+              );
+            }}
+            style={{ marginLeft: '0.25rem', fontSize: '0.72rem' }}
+          >
+            ⬇ MD
+          </button>
         </div>
 
         {!isEmbedded && (
