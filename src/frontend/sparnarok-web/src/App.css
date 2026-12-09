@@ -4734,6 +4734,177 @@ button:disabled {
   }
 }
 
+/* ==========================================================================
+   QA Responsive & Visual Polish Hardening (Desktop / Tablet / Mobile)
+   ========================================================================== */
+
+.modal-card {
+  background: var(--bg-surface-elevated, #181c24);
+  border: 1px solid var(--border-gold, rgb(200 170 110 / 45%));
+  border-radius: var(--radius-md, 8px);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 75%);
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: var(--text-primary, #f1f5f9);
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.modal-header-left,
+.modal-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.modal-tabs-bar {
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* Live Combat: headers, banners, and DM toolbar wrapping */
+.active-turn-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.dm-master-controls-bar {
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.dm-buttons-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+/* Simulator: wrapping controls and preventing grid overflow */
+.sim-controls-bar {
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.sim-setup-grid {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.combatant-config-card {
+  min-width: 0;
+}
+
+.creature-preview-strip {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Party Stash: flexible headers, tabs, funds, and crafting bars */
+.stash-header-info,
+.stash-weight-badge-container,
+.stash-nav-tabs,
+.funds-summary-row,
+.funds-title-area,
+.crafting-actions-bar {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Bestiary & Creature Modals: safe text wrapping */
+.stat-block-header,
+.section-header-row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.card-identity {
+  min-width: 0;
+}
+
+.card-name,
+.stat-creature-name {
+  overflow-wrap: anywhere;
+}
+
+.card-cr-badge {
+  flex-shrink: 0;
+}
+
+/* Session Notes: toolbar wrap & markdown overflow safety */
+.session-notes-workspace {
+  min-width: 0;
+}
+
+.notes-workspace-toolbar,
+.notes-toolbar-actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.markdown-preview-box {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .session-notes-container {
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+
+  .session-notes-sidebar {
+    width: 100%;
+    max-height: 220px;
+    border-right: none;
+    border-bottom: 1px solid rgb(255 255 255 / 12%);
+  }
+
+  .sim-setup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-card {
+    max-width: 100%;
+    max-height: 95vh;
+    padding: 1.15rem;
+  }
+
+  .form-row-dual {
+    grid-template-columns: 1fr !important;
+  }
+
+  .targeting-control,
+  .iterations-control {
+    max-width: none;
+    width: 100%;
+  }
+}
+
 
 
 

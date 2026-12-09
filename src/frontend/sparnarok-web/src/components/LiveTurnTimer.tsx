@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface LiveTurnTimerProps {
   defaultDurationSeconds?: number;
+  turnKey?: string;
 }
 
 const PRESET_DURATIONS = [30, 60, 90, 120] as const;
@@ -16,14 +17,26 @@ function formatSeconds(totalSeconds: number): string {
 
 export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
   defaultDurationSeconds = 60,
+  turnKey,
 }) => {
   const { t } = useTranslation();
   const [durationSeconds, setDurationSeconds] = useState<number>(defaultDurationSeconds);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(defaultDurationSeconds);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const prevTurnKeyRef = useRef<string | undefined>(turnKey);
 
+  // Reiniciar el conteo cuando cambia de turno/ronda conservando la duración elegida por el DM
   useEffect(() => {
-    if (!isRunning || remainingSeconds <= 0) return;
+    if (prevTurnKeyRef.current !== turnKey) {
+      prevTurnKeyRef.current = turnKey;
+      setRemainingSeconds(durationSeconds);
+      setIsRunning(false);
+    }
+  }, [turnKey, durationSeconds]);
+
+  // Intervalo estable de 1s que solo depende de isRunning (sin recrearse cada segundo)
+  useEffect(() => {
+    if (!isRunning) return;
 
     const timerId = window.setInterval(() => {
       setRemainingSeconds((prev) => {
@@ -36,7 +49,7 @@ export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
     }, 1000);
 
     return () => window.clearInterval(timerId);
-  }, [isRunning, remainingSeconds]);
+  }, [isRunning]);
 
   useEffect(() => {
     const handleToggleEvent = () => {
@@ -84,6 +97,7 @@ export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
         background: 'rgba(15, 23, 42, 0.72)',
         border: `1px solid ${accentColor}`,
         fontSize: '0.82rem',
+        maxWidth: '100%',
       }}
     >
       <span style={{ fontWeight: 700, color: accentColor, fontVariantNumeric: 'tabular-nums' }}>

@@ -39,6 +39,13 @@ import {
 } from './LiveCombatLogPanel';
 import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
 import { QuickDiceRoller } from './QuickDiceRoller';
+
+const generateSafeId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
 import {
   applyDamageWithTempHp,
   calculateConcentrationDc,
@@ -576,7 +583,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         : 10;
 
     const playerDto: LiveCombatantPlayerDto = {
-      id: effectiveUserId || `player-${crypto.randomUUID()}`,
+      id: effectiveUserId || `player-${generateSafeId()}`,
       name: heroName,
       initiative: finalInit,
       healthStatus: 'Sano',
@@ -645,14 +652,43 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     }
   };
 
-  const [combatLog, setCombatLog] = useState<LiveCombatLogEntry[]>([]);
+  const combatLogStorageKey = `sparnarok_combat_log_${effectivePartyId}`;
+  const [combatLog, setCombatLog] = useState<LiveCombatLogEntry[]>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(`sparnarok_combat_log_${effectivePartyId}`);
+      return raw ? (JSON.parse(raw) as LiveCombatLogEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [rosterFilter, setRosterFilter] = useState<'all' | 'alive' | 'enemies'>('all');
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(combatLogStorageKey);
+      setCombatLog(raw ? (JSON.parse(raw) as LiveCombatLogEntry[]) : []);
+    } catch {
+      setCombatLog([]);
+    }
+  }, [combatLogStorageKey]);
+
+  const updateCombatLog = (updater: (prev: LiveCombatLogEntry[]) => LiveCombatLogEntry[]) => {
+    setCombatLog((prev) => {
+      const next = updater(prev);
+      try {
+        window.sessionStorage.setItem(combatLogStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignorar errores de cuota de sessionStorage
+      }
+      return next;
+    });
+  };
 
   const appendLog = (type: LiveCombatLogType, message: string) => {
     const now = new Date();
     const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-    setCombatLog((prev) => [
-      { id: crypto.randomUUID(), timestamp, round: currentRound, type, message },
+    updateCombatLog((prev) => [
+      { id: generateSafeId(), timestamp, round: currentRound, type, message },
       ...prev.slice(0, 99),
     ]);
   };
@@ -1479,7 +1515,9 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                 name: activeCombatantName || t('liveCombat.enemyTurn', 'Turno del Enemigo'),
               })}
             </span>
-            <LiveTurnTimer key={`${activeCombatantId ?? 'none'}-${currentRound}`} />
+            <LiveTurnTimer
+              turnKey={`${activeCombatantId ?? 'hidden'}-${currentRound}-${combatState?.currentTurnIndex ?? 0}`}
+            />
           </div>
         )}
       </div>
@@ -1498,6 +1536,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
           role="alert"
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '0.75rem',
@@ -1507,6 +1546,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
             background: 'rgba(139, 92, 246, 0.2)',
             border: '1px solid rgba(167, 139, 250, 0.55)',
             color: '#ede9fe',
+            overflowWrap: 'anywhere',
           }}
         >
           <span>
@@ -1596,7 +1636,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                       borderRadius: '4px',
                       boxShadow: '0 4px 14px rgba(0, 0, 0, 0.6)',
                       zIndex: 1200,
-                      minWidth: '270px',
+                      minWidth: '240px',
+                      maxWidth: 'calc(100vw - 2rem)',
                       display: 'flex',
                       flexDirection: 'column',
                       padding: '4px 0',
@@ -1783,114 +1824,132 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         </div>
       )}
 
-      {/* Tabla de Combatientes en el Orden de Turnos con Drag & Drop */}
-      <div className="combatants-table-container">
-        {localCombatants.length > 0 && (
-          <div
-            id="live-combat-roster-filter"
-            style={{
-              display: 'flex',
-              gap: '0.35rem',
-              marginBottom: '0.55rem',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
-            <button
-              type="button"
-              className={`btn btn-xs ${rosterFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setRosterFilter('all')}
-            >
-              {t('liveCombat.filterAll', 'Todos')} ({localCombatants.length})
-            </button>
-            <button
-              type="button"
-              className={`btn btn-xs ${rosterFilter === 'alive' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setRosterFilter('alive')}
-            >
-              💚 {t('liveCombat.filterAlive', 'Solo Vivos')}
-            </button>
-            <button
-              type="button"
-              className={`btn btn-xs ${rosterFilter === 'enemies' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setRosterFilter('enemies')}
-            >
-              🐉 {t('liveCombat.filterEnemies', 'Solo Enemigos')}
-            </button>
-          </div>
-        )}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
+      {/* Filtro de Vista de la Tabla de Iniciativa (fuera del scroll horizontal) */}
+      {localCombatants.length > 0 && (
+        <div
+          id="live-combat-roster-filter"
+          style={{
+            display: 'flex',
+            gap: '0.35rem',
+            marginBottom: '0.55rem',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
         >
-          <table className="combatants-table" id="initiative-order-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>{t('liveCombat.colName', 'Combatiente')}</th>
-                <th>{t('liveCombat.colInitiative', 'Iniciativa')}</th>
-                <th>{t('liveCombat.colHp', 'PG / Salud')}</th>
-                {isDm && <th>{t('liveCombat.colAc', 'CA')}</th>}
-                {isDm && <th>{t('liveCombat.colVisibility', 'Visibilidad')}</th>}
-                {isDm && <th>{t('liveCombat.colActions', 'Acciones')}</th>}
-              </tr>
-            </thead>
-            <SortableContext
-              items={localCombatants.map((c) => c.id)}
-              strategy={verticalListSortingStrategy}
+          <button
+            type="button"
+            className={`btn btn-xs ${rosterFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setRosterFilter('all')}
+          >
+            {t('liveCombat.filterAll', 'Todos')} ({localCombatants.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-xs ${rosterFilter === 'alive' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setRosterFilter('alive')}
+          >
+            💚 {t('liveCombat.filterAlive', 'Solo Vivos')}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-xs ${rosterFilter === 'enemies' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setRosterFilter('enemies')}
+          >
+            🐉 {t('liveCombat.filterEnemies', 'Solo Enemigos')}
+          </button>
+        </div>
+      )}
+
+      {/* Tabla de Combatientes en el Orden de Turnos con Drag & Drop */}
+      {(() => {
+        const filteredRoster = localCombatants
+          .map((c, index) => ({ c, index }))
+          .filter(({ c }) => {
+            if (rosterFilter === 'enemies') return !c.isPlayerCharacter;
+            if (rosterFilter === 'alive') {
+              if ('currentHp' in c && typeof c.currentHp === 'number') {
+                return c.currentHp > 0;
+              }
+              if ('healthStatus' in c) {
+                const st = (c.healthStatus || '').toLowerCase();
+                return !st.includes('muerto') && !st.includes('dead') && !st.includes('inconsciente') && !st.includes('down');
+              }
+            }
+            return true;
+          });
+
+        return (
+          <div className="combatants-table-container">
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
             >
-              <tbody>
-                {localCombatants
-                  .map((c, index) => ({ c, index }))
-                  .filter(({ c }) => {
-                    if (rosterFilter === 'enemies') return !c.isPlayerCharacter;
-                    if (rosterFilter === 'alive') {
-                      if ('currentHp' in c && typeof c.currentHp === 'number') {
-                        return c.currentHp > 0;
-                      }
-                      if ('healthStatus' in c) {
-                        const st = (c.healthStatus || '').toLowerCase();
-                        return !st.includes('muerto') && !st.includes('dead') && !st.includes('inconsciente') && !st.includes('down');
-                      }
-                    }
-                    return true;
-                  })
-                  .map(({ c, index }) => (
-                    <SortableCombatantRow
-                      key={c.id}
-                      combatant={c}
-                      index={index}
-                      isActive={c.id === activeCombatantId}
-                      isDm={isDm}
-                      isOwnCharacter={isOwnCombatant(c)}
-                      handleUpdateInitiative={handleUpdateInitiative}
-                      handleRemoveCombatant={handleRemoveCombatant}
-                      overrideCombatantId={overrideCombatantId}
-                      overrideValue={overrideValue}
-                      setOverrideCombatantId={setOverrideCombatantId}
-                      setOverrideValue={setOverrideValue}
-                      handleDmOverrideInitiative={handleDmOverrideInitiative}
-                      handleModifyHp={handleModifyHp}
-                      handleToggleVisibility={handleToggleVisibility}
-                      handleUpdateConditions={handleUpdateConditions}
-                    />
-                  ))}
-              </tbody>
-            </SortableContext>
-          </table>
-        </DndContext>
+              <table className="combatants-table" id="initiative-order-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{t('liveCombat.colName', 'Combatiente')}</th>
+                    <th>{t('liveCombat.colInitiative', 'Iniciativa')}</th>
+                    <th>{t('liveCombat.colHp', 'PG / Salud')}</th>
+                    {isDm && <th>{t('liveCombat.colAc', 'CA')}</th>}
+                    {isDm && <th>{t('liveCombat.colVisibility', 'Visibilidad')}</th>}
+                    {isDm && <th>{t('liveCombat.colActions', 'Acciones')}</th>}
+                  </tr>
+                </thead>
+                <SortableContext
+                  items={filteredRoster.map(({ c }) => c.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <tbody>
+                    {filteredRoster.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={isDm ? 7 : 4}
+                          style={{ textAlign: 'center', padding: '1rem', color: '#94a3b8' }}
+                        >
+                          {t('liveCombat.filterEmpty', 'No hay combatientes que coincidan con este filtro.')}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredRoster.map(({ c, index }) => (
+                        <SortableCombatantRow
+                          key={c.id}
+                          combatant={c}
+                          index={index}
+                          isActive={c.id === activeCombatantId}
+                          isDm={isDm}
+                          isOwnCharacter={isOwnCombatant(c)}
+                          handleUpdateInitiative={handleUpdateInitiative}
+                          handleRemoveCombatant={handleRemoveCombatant}
+                          overrideCombatantId={overrideCombatantId}
+                          overrideValue={overrideValue}
+                          setOverrideCombatantId={setOverrideCombatantId}
+                          setOverrideValue={setOverrideValue}
+                          handleDmOverrideInitiative={handleDmOverrideInitiative}
+                          handleModifyHp={handleModifyHp}
+                          handleToggleVisibility={handleToggleVisibility}
+                          handleUpdateConditions={handleUpdateConditions}
+                        />
+                      ))
+                    )}
+                  </tbody>
+                </SortableContext>
+              </table>
+            </DndContext>
+          </div>
+        );
+      })()}
 
-        <QuickDiceRoller onRoll={isDm ? (msg) => appendLog('info', msg) : undefined} />
+      <QuickDiceRoller onRoll={isDm ? (msg) => appendLog('info', msg) : undefined} />
 
-        {isDm && (
-          <LiveCombatLogPanel
-            entries={combatLog}
-            partyName={party?.name || 'Party'}
-            onClearLog={() => setCombatLog([])}
-          />
-        )}
-      </div>
+      {isDm && (
+        <LiveCombatLogPanel
+          entries={combatLog}
+          partyName={party?.name || 'Party'}
+          onClearLog={() => updateCombatLog(() => [])}
+        />
+      )}
       {renderPlayerJoinModal()}
       {renderQuickCombatantModal()}
     </div>

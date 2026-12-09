@@ -140,11 +140,11 @@ export const LiveCombatLogPanel: React.FC<LiveCombatLogPanelProps> = ({
                   paddingBottom: '0.2rem',
                 }}
               >
-                <span style={{ color: '#94a3b8', fontSize: '0.74rem', whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#94a3b8', fontSize: '0.74rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
                   [{entry.timestamp}] R{entry.round}
                 </span>
-                <span>{TYPE_ICONS[entry.type]}</span>
-                <span>{entry.message}</span>
+                <span style={{ flexShrink: 0 }}>{TYPE_ICONS[entry.type]}</span>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{entry.message}</span>
               </div>
             ))
           )}

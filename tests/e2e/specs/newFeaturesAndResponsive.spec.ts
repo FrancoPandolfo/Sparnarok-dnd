@@ -1,0 +1,676 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const DM_USER_ID = '11111111-1111-1111-1111-111111111111';
+const PLAYER_USER_ID = '22222222-2222-2222-2222-222222222222';
+const PARTY_ID = 'party-qa-audit-e2e';
+
+const mockCreatures = [
+  {
+    id: 'c0000001-0000-0000-0000-000000000001',
+    name: 'Goblin Scout',
+    size: 'Small',
+    type: 'Humanoid',
+    alignment: 'Neutral Evil',
+    challengeRating: 0.25,
+    speedFeet: 30,
+    proficiencyBonus: 2,
+    effectiveArmorClass: 15,
+    abilityScores: {
+      strength: 8, strengthModifier: -1,
+      dexterity: 14, dexterityModifier: 2,
+      constitution: 10, constitutionModifier: 0,
+      intelligence: 10, intelligenceModifier: 0,
+      wisdom: 8, wisdomModifier: -1,
+      charisma: 8, charismaModifier: -1,
+    },
+    hitPoints: { max: 7, current: 7, temporary: 0 },
+    armorClass: { base: 13, shieldBonus: 2, allowsDexterityModifier: true, maxDexterityModifier: null },
+    actions: [
+      {
+        id: 'act-1',
+        name: 'Scimitar',
+        description: 'Melee Weapon Attack',
+        attackBonus: 4,
+        damageDice: '1d6+2',
+        damageType: 'Slashing',
+        isSpell: false,
+      },
+    ],
+    knownMasteries: [],
+    isPlayerCharacter: false,
+  },
+  {
+    id: 'c0000001-0000-0000-0000-000000000002',
+    name: 'Owlbear Matriarch',
+    size: 'Large',
+    type: 'Monstrosity',
+    alignment: 'Unaligned',
+    challengeRating: 3,
+    speedFeet: 40,
+    proficiencyBonus: 2,
+    effectiveArmorClass: 13,
+    abilityScores: {
+      strength: 20, strengthModifier: 5,
+      dexterity: 12, dexterityModifier: 1,
+      constitution: 17, constitutionModifier: 3,
+      intelligence: 3, intelligenceModifier: -4,
+      wisdom: 12, wisdomModifier: 1,
+      charisma: 7, charismaModifier: -2,
+    },
+    hitPoints: { max: 59, current: 59, temporary: 0 },
+    armorClass: { base: 13, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+    actions: [],
+    knownMasteries: [],
+    isPlayerCharacter: false,
+  },
+  {
+    id: 'c0000001-0000-0000-0000-000000000003',
+    name: 'Young Red Dragon',
+    size: 'Large',
+    type: 'Dragon',
+    alignment: 'Chaotic Evil',
+    challengeRating: 10,
+    speedFeet: 40,
+    proficiencyBonus: 4,
+    effectiveArmorClass: 18,
+    abilityScores: {
+      strength: 23, strengthModifier: 6,
+      dexterity: 10, dexterityModifier: 0,
+      constitution: 21, constitutionModifier: 5,
+      intelligence: 14, intelligenceModifier: 2,
+      wisdom: 11, wisdomModifier: 0,
+      charisma: 19, charismaModifier: 4,
+    },
+    hitPoints: { max: 178, current: 178, temporary: 0 },
+    armorClass: { base: 18, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+    actions: [],
+    knownMasteries: [],
+    isPlayerCharacter: false,
+  },
+];
+
+const mockWeapons = [
+  {
+    id: 'w0000001-0000-0000-0000-000000000001',
+    name: 'Longsword',
+    damage: '1d8',
+    damageType: 'Slashing',
+    properties: ['Versatile'],
+    mastery: 'Sap',
+  },
+];
+
+const mockParty = {
+  id: PARTY_ID,
+  name: 'Compañía de Auditoría QA',
+  ownerUserId: DM_USER_ID,
+  inviteToken: 'QA-INVITE-TOKEN',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  members: [mockCreatures[1]],
+  partyMembers: [
+    {
+      id: 'pm-dm-qa',
+      partyId: PARTY_ID,
+      userId: DM_USER_ID,
+      role: 'DungeonMaster',
+      inGameName: 'DM Auditor',
+      joinedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'pm-player-qa',
+      partyId: PARTY_ID,
+      userId: PLAYER_USER_ID,
+      role: 'Player',
+      inGameName: 'Valeros',
+      joinedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
+};
+
+const initialCombatState = {
+  partyId: PARTY_ID,
+  partyName: mockParty.name,
+  status: 'InProgress',
+  currentRound: 1,
+  currentTurnIndex: 0,
+  activeCombatantId: 'hero-valeros',
+  activeCombatantName: 'Valeros',
+  combatants: [
+    {
+      id: 'hero-valeros',
+      name: 'Valeros',
+      initiative: 18,
+      maxHp: 30,
+      currentHp: 30,
+      armorClass: 17,
+      isPlayerCharacter: true,
+      isVisibleToPlayers: true,
+      assignedPlayerUserId: PLAYER_USER_ID,
+      conditions: null,
+      sortOrder: 0,
+    },
+    {
+      id: 'enemy-skeleton',
+      name: 'Esqueleto Guardián',
+      initiative: 12,
+      maxHp: 15,
+      currentHp: 15,
+      armorClass: 13,
+      isPlayerCharacter: false,
+      isVisibleToPlayers: true,
+      assignedPlayerUserId: null,
+      conditions: null,
+      sortOrder: 1,
+    },
+    {
+      id: 'enemy-fallen-goblin',
+      name: 'Goblin Caído',
+      initiative: 5,
+      maxHp: 12,
+      currentHp: 0,
+      armorClass: 12,
+      isPlayerCharacter: false,
+      isVisibleToPlayers: true,
+      assignedPlayerUserId: null,
+      conditions: null,
+      sortOrder: 2,
+    },
+  ],
+};
+
+const mockSessionNotes = [
+  {
+    id: 'note-1',
+    partyId: PARTY_ID,
+    ownerUserId: DM_USER_ID,
+    title: 'Emboscada en el Puente',
+    content: '# Detalles\nLos goblins atacan desde los árboles.',
+    createdAt: '2026-01-02T10:00:00.000Z',
+    updatedAt: '2026-01-02T10:00:00.000Z',
+  },
+  {
+    id: 'note-2',
+    partyId: PARTY_ID,
+    ownerUserId: DM_USER_ID,
+    title: 'Tesoro del Dragón Rojo',
+    content: '500 PO y una espada mágica +1.',
+    createdAt: '2026-01-03T10:00:00.000Z',
+    updatedAt: '2026-01-03T10:00:00.000Z',
+  },
+];
+
+async function setupCommonRoutes(page: Page, creaturesRef: typeof mockCreatures) {
+  await page.route('**/api/v1/creatures*', async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON();
+      const created = {
+        ...creaturesRef[0],
+        id: `c-dup-${Date.now()}`,
+        name: body?.name || 'Duplicated Creature',
+        size: body?.size || 'Medium',
+        type: body?.type || 'Humanoid',
+        alignment: body?.alignment || 'Unaligned',
+        challengeRating: body?.challengeRating ?? 1,
+        speedFeet: body?.speedFeet ?? 30,
+        effectiveArmorClass: body?.baseArmorClass ?? 13,
+        hitPoints: { max: body?.maxHitPoints ?? 20, current: body?.maxHitPoints ?? 20, temporary: 0 },
+      };
+      creaturesRef.push(created);
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(created),
+      });
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(creaturesRef),
+    });
+  });
+
+  await page.route('**/api/v1/weapons*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mockWeapons),
+    });
+  });
+
+  await page.route('**/api/ingestion/weapons*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mockWeapons),
+    });
+  });
+
+  await page.route('**/api/ingestion/armors*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+  });
+
+  await page.route('**/api/v1/armors*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+  });
+
+  await page.route('**/api/v1/weaponmasteries*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+  });
+
+  await page.route('**/api/v1/masteries*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+  });
+
+  await page.route('**/api/v1/parties**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/notes')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockSessionNotes),
+      });
+      return;
+    }
+    if (url.includes('/stash') && url.includes('/logs')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+      return;
+    }
+    if (url.includes('/stash')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          partyId: PARTY_ID,
+          items: [
+            {
+              id: 'item-1',
+              name: 'Poción de Curación Mayor',
+              quantity: 3,
+              weight: 0.5,
+              description: 'Recupera 4d4+4 PG.',
+              rarity: 'Uncommon',
+              itemType: 'Potion',
+              isOfficialSrd: true,
+              addedByUserId: DM_USER_ID,
+              addedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          totalWeight: 1.5,
+          funds: {
+            partyId: PARTY_ID,
+            copperPieces: 15,
+            silverPieces: 40,
+            electrumPieces: 0,
+            goldPieces: 250,
+            platinumPieces: 5,
+            totalGoldEquivalent: 304.15,
+          },
+          craftingQueue: [],
+        }),
+      });
+      return;
+    }
+    if (url.includes('/encounters')) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+      return;
+    }
+    if (url.endsWith(`/parties/${PARTY_ID}`)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockParty),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([mockParty]),
+    });
+  });
+
+  await page.route('**/api/v1/encounters*', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+  });
+
+  await page.route('**/api/simulation/montecarlo*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        combatantAName: 'Owlbear Matriarch',
+        combatantBName: 'Goblin Scout',
+        weaponAName: 'Longsword',
+        weaponBName: 'Longsword',
+        totalIterations: 1000,
+        combatantAWins: 870,
+        combatantBWins: 110,
+        draws: 20,
+        combatantAWinRate: 87.0,
+        combatantBWinRate: 11.0,
+        drawRate: 2.0,
+        averageRounds: 3.4,
+        combatantAAverageDpr: 18.6,
+        combatantBAverageDpr: 5.2,
+        executionTimeMs: 42,
+      }),
+    });
+  });
+}
+
+async function assertNoHorizontalPageOverflow(page: Page, contextLabel: string) {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    metrics.scrollWidth,
+    `Horizontal overflow detected in "${contextLabel}": scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`
+  ).toBeLessThanOrEqual(metrics.innerWidth + 2);
+}
+
+async function assertWithinViewport(page: Page, selector: string, contextLabel: string) {
+  const box = await page.locator(selector).first().boundingBox();
+  const viewportWidth = page.viewportSize()?.width ?? 1280;
+  expect(box, `Element "${selector}" must have a bounding box in "${contextLabel}"`).not.toBeNull();
+  if (box) {
+    expect(
+      box.x,
+      `Element "${selector}" clips past left edge in "${contextLabel}": x=${box.x}`
+    ).toBeGreaterThanOrEqual(-2);
+    expect(
+      box.x + box.width,
+      `Element "${selector}" clips past right edge in "${contextLabel}": right=${box.x + box.width} > viewport=${viewportWidth}`
+    ).toBeLessThanOrEqual(viewportWidth + 2);
+  }
+}
+
+test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite', () => {
+  test('Live Combat flow: Turn Timer preset retention, negative dice mod, Temp HP absorption, roster filter, log persistence across tabs & F5, Short Rest & Reset', async ({
+    page,
+  }) => {
+    const creatures = [...mockCreatures];
+    await setupCommonRoutes(page, creatures);
+
+    // Sembrar solo en la primera carga (para poder validar persistencia real tras page.reload())
+    await page.addInitScript(
+      ({ partyData, combatState, dmUserId }) => {
+        if (!window.sessionStorage.getItem('__qa_seeded')) {
+          window.localStorage.setItem(
+            'sparnarok_auth',
+            JSON.stringify({
+              id: dmUserId,
+              email: 'dm@qa-audit.dnd',
+              displayName: 'DM Auditor',
+              token: 'jwt-qa-dm-token',
+            })
+          );
+          window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyData]));
+          window.localStorage.setItem(`sparnarok_combat_${partyData.id}`, JSON.stringify(combatState));
+          window.sessionStorage.setItem('__qa_seeded', '1');
+        }
+      },
+      { partyData: mockParty, combatState: initialCombatState, dmUserId: DM_USER_ID }
+    );
+
+    await page.goto('/');
+    await page.locator('#tab-simulation-btn').click();
+    await page.locator('#open-live-session-btn').click();
+
+    await expect(page.locator('#live-session-modal-backdrop')).toBeVisible();
+    await page.locator('#live-session-party-select').selectOption({ label: mockParty.name });
+    await expect(page.locator('#live-combat-tracker')).toBeVisible();
+
+    // 1. LiveTurnTimer: elegir preset 30s, avanzar turno y confirmar que conserva 00:30 (no vuelve a 01:00)
+    const timerBox = page.locator('#live-turn-timer');
+    await expect(timerBox).toBeVisible();
+    await timerBox.locator('select').selectOption('30');
+    await expect(timerBox).toContainText('00:30');
+    await page.locator('#next-turn-btn').click();
+    await expect(page.locator('#active-turn-banner')).toContainText('Esqueleto Guardián');
+    await expect(timerBox).toContainText('00:30');
+
+    // 2. QuickDiceRoller: modificador negativo (-2) y registro en LiveCombatLogPanel
+    const diceRoller = page.locator('#quick-dice-roller');
+    await expect(diceRoller).toBeVisible();
+    const modInput = diceRoller.locator('input[type="number"]');
+    await modInput.fill('-2');
+    await diceRoller.getByRole('button', { name: 'd20', exact: true }).click();
+    await expect(page.locator('[data-testid="quick-dice-result"]')).toContainText('- 2');
+    await expect(page.locator('#live-combat-log-panel')).toContainText('1d20 - 2');
+
+    // 3. Temp HP absorption: dar +10 THP a Valeros, aplicar -5 HP -> queda +5 Temp HP y 30 / 30 PG reales
+    const valerosRow = page.locator('#combatant-row-hero-valeros');
+    await valerosRow.getByRole('button', { name: /Estados/i }).click();
+    await valerosRow.getByRole('button', { name: /\+10 THP/i }).click();
+    await expect(valerosRow).toContainText('+10 Temp HP');
+
+    await valerosRow.locator('button[title="-5 HP"]').click();
+    await expect(valerosRow).toContainText('+5 Temp HP');
+    await expect(valerosRow.locator('.hp-value')).toHaveText('30 / 30');
+
+    // Aplicar dos golpes más de -5 HP para agotar los 5 THP y bajar 5 PG reales (25 / 30)
+    await valerosRow.locator('button[title="-5 HP"]').click();
+    await valerosRow.locator('button[title="-5 HP"]').click();
+    await expect(valerosRow.locator('.hp-value')).toHaveText('25 / 30');
+
+    // 4. Roster filter: Todos (3) -> Solo Vivos (2) -> Solo Enemigos (2) -> Todos (3)
+    const filterBar = page.locator('#live-combat-roster-filter');
+    await expect(page.locator('#initiative-order-table tbody tr')).toHaveCount(3);
+    await filterBar.getByRole('button', { name: /Solo Vivos/i }).click();
+    await expect(page.locator('#initiative-order-table tbody tr')).toHaveCount(2);
+    await expect(page.locator('#combatant-row-enemy-fallen-goblin')).toHaveCount(0);
+
+    await filterBar.getByRole('button', { name: /Solo Enemigos/i }).click();
+    await expect(page.locator('#initiative-order-table tbody tr')).toHaveCount(2);
+    await expect(page.locator('#combatant-row-hero-valeros')).toHaveCount(0);
+
+    await filterBar.getByRole('button', { name: /Todos/i }).click();
+    await expect(page.locator('#initiative-order-table tbody tr')).toHaveCount(3);
+
+    // 5. Cambiar a pestaña Notas de Sesión: probar buscador y botón exportar .md
+    await page.locator('#tab-session-notes').click();
+    await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
+    await expect(page.locator('#session-notes-search-input')).toBeVisible();
+    await page.locator('#session-notes-search-input').fill('Dragón');
+    await expect(page.locator('.note-list-item')).toHaveCount(1);
+    await expect(page.locator('.note-list-item').first()).toContainText('Tesoro del Dragón Rojo');
+    await expect(page.locator('#export-note-md-btn')).toBeVisible();
+
+    // 6. Volver a Tracker y confirmar que el Registro de Combate persistió tras cambiar de pestaña
+    await page.locator('#tab-live-combat').click();
+    await expect(page.locator('#live-combat-log-panel')).toContainText('1d20 - 2');
+
+    // 7. Short Rest (+50% max HP a héroes -> Valeros pasa de 25/30 a 30/30) y Reset Encounter
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.locator('#short-rest-btn').click();
+    await expect(page.locator('#combatant-row-hero-valeros .hp-value')).toHaveText('30 / 30');
+
+    await page.locator('#reset-encounter-btn').click();
+    await expect(page.locator('#combat-status-badge')).toContainText(/Esperando Iniciativas|Waiting/i);
+
+    // 8. Recargar la página (F5) y verificar persistencia de estado de combate y combat log
+    await page.reload();
+    await page.locator('#tab-simulation-btn').click();
+    await page.locator('#open-live-session-btn').click();
+    await page.locator('#live-session-party-select').selectOption({ label: mockParty.name });
+    await expect(page.locator('#combat-status-badge')).toContainText(/Esperando Iniciativas|Waiting/i);
+    await expect(page.locator('#combatant-row-hero-valeros .hp-value')).toHaveText('30 / 30');
+    await expect(page.locator('#live-combat-log-panel')).toContainText('1d20 - 2');
+  });
+
+  test('Bestiary filters, compare modal, duplicate & JSON export + Simulator difficulty banner & session history persistence across tab switch & F5', async ({
+    page,
+  }) => {
+    const creatures = [...mockCreatures];
+    await setupCommonRoutes(page, creatures);
+
+    await page.addInitScript(
+      ({ partyData, dmUserId }) => {
+        window.localStorage.setItem(
+          'sparnarok_auth',
+          JSON.stringify({
+            id: dmUserId,
+            email: 'dm@qa-audit.dnd',
+            displayName: 'DM Auditor',
+            token: 'jwt-qa-dm-token',
+          })
+        );
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyData]));
+      },
+      { partyData: mockParty, dmUserId: DM_USER_ID }
+    );
+
+    await page.goto('/');
+    await expect(page.locator('.creature-card')).toHaveCount(3);
+
+    // 1. Filtro CR y ordenamiento
+    await page.locator('#filter-cr-select').selectOption('2-4');
+    await expect(page.locator('.creature-card')).toHaveCount(1);
+    await expect(page.locator('.creature-card').first()).toContainText('Owlbear Matriarch');
+    await page.locator('#clear-filters-btn').click();
+    await expect(page.locator('.creature-card')).toHaveCount(3);
+
+    await page.locator('#sort-creatures-select').selectOption('hp-desc');
+    await expect(page.locator('.creature-card').first()).toContainText('Young Red Dragon');
+
+    // 2. Comparador de criaturas (verificar fondo opaco y tabla visible)
+    await page.locator('#open-compare-creatures-btn').click();
+    const compareModal = page.locator('[data-testid="creature-compare-modal"]');
+    await expect(compareModal).toBeVisible();
+    await expect(compareModal).toContainText('Young Red Dragon');
+    const modalContentBg = await compareModal
+      .locator('.modal-content')
+      .evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    expect(modalContentBg).not.toBe('rgba(0, 0, 0, 0)');
+    await compareModal.locator('.modal-close-btn').click();
+    await expect(compareModal).toHaveCount(0);
+
+    // 3. Exportar JSON visible y Duplicar criatura
+    await expect(page.locator('#export-bestiary-json-btn')).toBeVisible();
+    await page
+      .locator('.creature-card', { hasText: 'Owlbear Matriarch' })
+      .getByRole('button', { name: /Ver Ficha Táctica|View Stat Block/i })
+      .click();
+    await expect(page.locator('#duplicate-creature-btn')).toBeVisible();
+    await page.locator('#duplicate-creature-btn').click();
+    await expect(page.locator('.creature-card')).toHaveCount(4);
+    await expect(page.locator('.creatures-grid')).toContainText('Owlbear Matriarch (Copia)');
+
+    // 4. Simulador: Banner Dificultad D&D 2024 + Historial persistido al cambiar de tab y tras F5
+    await page.locator('#tab-simulation-btn').click();
+    await expect(page.locator('#encounter-difficulty-banner')).toBeVisible();
+    await expect(page.locator('#encounter-difficulty-banner')).toContainText(/XP/i);
+
+    await page.locator('#run-montecarlo-btn').click();
+    await expect(page.locator('#montecarlo-results-panel')).toBeVisible();
+    await expect(page.locator('#simulation-history-panel')).toBeVisible();
+    await expect(page.locator('#simulation-history-panel')).toContainText('87.0%');
+
+    // Cambiar a Bestiario y volver al Simulador -> el historial debe seguir allí
+    await page.locator('#tab-bestiary-btn').click();
+    await expect(page.locator('.creatures-grid')).toBeVisible();
+    await page.locator('#tab-simulation-btn').click();
+    await expect(page.locator('#simulation-history-panel')).toBeVisible();
+    await expect(page.locator('#simulation-history-panel')).toContainText('87.0%');
+
+    // Recargar (F5) y volver al Simulador -> el historial persiste en sessionStorage
+    await page.reload();
+    await page.locator('#tab-simulation-btn').click();
+    await expect(page.locator('#simulation-history-panel')).toBeVisible();
+    await expect(page.locator('#simulation-history-panel')).toContainText('87.0%');
+  });
+
+  test('Responsive audit: Desktop (1280x800), Tablet (768x1024) & Mobile (390x844) have zero horizontal page overflow across all major views and modals', async ({
+    page,
+  }) => {
+    const creatures = [...mockCreatures];
+    await setupCommonRoutes(page, creatures);
+
+    await page.addInitScript(
+      ({ partyData, combatState, dmUserId }) => {
+        window.localStorage.setItem(
+          'sparnarok_auth',
+          JSON.stringify({
+            id: dmUserId,
+            email: 'dm@qa-audit.dnd',
+            displayName: 'DM Auditor',
+            token: 'jwt-qa-dm-token',
+          })
+        );
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyData]));
+        window.localStorage.setItem(`sparnarok_combat_${partyData.id}`, JSON.stringify(combatState));
+      },
+      { partyData: mockParty, combatState: initialCombatState, dmUserId: DM_USER_ID }
+    );
+
+    const viewports = [
+      { name: 'Desktop', width: 1280, height: 800 },
+      { name: 'Tablet', width: 768, height: 1024 },
+      { name: 'Mobile', width: 390, height: 844 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+
+      // Bestiary view
+      await expect(page.locator('.creatures-grid')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Bestiary`);
+
+      // Compare modal
+      await page.locator('#open-compare-creatures-btn').click();
+      await expect(page.locator('[data-testid="creature-compare-modal"]')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Creature Compare Modal`);
+      await assertWithinViewport(page, '.creature-compare-modal', `${vp.name} - Creature Compare Modal`);
+      await page.locator('[data-testid="creature-compare-modal"] .modal-close-btn').click();
+
+      // Simulator view
+      await page.locator('#tab-simulation-btn').click();
+      await expect(page.locator('#run-montecarlo-btn')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Simulator`);
+      await assertWithinViewport(page, '#run-montecarlo-btn', `${vp.name} - Simulator Run Button`);
+      await assertWithinViewport(page, '#encounter-difficulty-banner', `${vp.name} - Difficulty Banner`);
+
+      // Save Party modal (.modal-card styling check)
+      await page.locator('#save-party-btn').click();
+      const savePartyCard = page.locator('#save-party-modal .modal-card');
+      await expect(savePartyCard).toBeVisible();
+      const savePartyBg = await savePartyCard.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+      expect(savePartyBg, `Save Party modal-card must have an opaque background in ${vp.name}`).not.toBe(
+        'rgba(0, 0, 0, 0)'
+      );
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Save Party Modal`);
+      await assertWithinViewport(page, '#save-party-modal .modal-card', `${vp.name} - Save Party Modal`);
+      await page.locator('#close-save-party-modal').click();
+
+      // Live Session Modal — Tracker, Notes & Stash tabs
+      await page.locator('#open-live-session-btn').click();
+      await expect(page.locator('#live-session-modal-backdrop')).toBeVisible();
+      await page.locator('#live-session-party-select').selectOption({ label: mockParty.name });
+      await expect(page.locator('#live-combat-tracker')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Live Combat Tracker`);
+      await assertWithinViewport(page, '.live-session-modal-dialog', `${vp.name} - Live Session Modal`);
+      await assertWithinViewport(page, '#live-turn-timer', `${vp.name} - Turn Timer`);
+      await assertWithinViewport(page, '#live-combat-roster-filter', `${vp.name} - Roster Filter`);
+      await assertWithinViewport(page, '#quick-dice-roller', `${vp.name} - Quick Dice Roller`);
+
+      await page.locator('#tab-session-notes').click();
+      await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Session Notes Tab`);
+
+      await page.locator('#tab-session-stash').click();
+      await expect(page.locator('#pane-session-stash')).toBeVisible();
+      await assertNoHorizontalPageOverflow(page, `${vp.name} - Party Stash Tab`);
+
+      await page.locator('#close-live-session-modal-btn').click();
+    }
+  });
+});
