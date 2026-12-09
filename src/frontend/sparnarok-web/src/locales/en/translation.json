@@ -422,7 +422,15 @@
     "diceDisShort": "DIS",
     "resetEncounterBtn": "Reset",
     "confirmResetEncounter": "Reset encounter? All combatants will be restored to max HP, conditions cleared, and round reset to 1.",
-    "logEncounterReset": "Encounter reset (max HP restored and conditions cleared)."
+    "logEncounterReset": "Encounter reset (max HP restored and conditions cleared).",
+    "shortRestBtn": "Short Rest",
+    "longRestBtn": "Long Rest",
+    "shortRestTooltip": "Short Rest (+50% max HP to Party)",
+    "longRestTooltip": "Long Rest (100% HP & clear conditions for Party)",
+    "confirmShortRest": "Apply Short Rest to Party? Heroes will recover up to 50% of their max HP.",
+    "confirmLongRest": "Apply Long Rest to Party? All heroes will recover 100% HP and clear all conditions.",
+    "logShortRest": "Short Rest applied to Party (+50% max HP).",
+    "logLongRest": "Long Rest applied to Party (100% HP & conditions cleared)."
   },
   "parties": {
     "myPartiesBtn": "My Parties",

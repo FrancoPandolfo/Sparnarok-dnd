@@ -690,6 +690,32 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     await liveCombatHubService.resetEncounter(effectivePartyId);
   };
 
+  const handlePartyRest = async (restType: 'short' | 'long') => {
+    const msg =
+      restType === 'long'
+        ? t(
+            'liveCombat.confirmLongRest',
+            '¿Aplicar Descanso Largo a la Party? Todos los héroes recuperarán 100% HP y se limpiarán sus estados.'
+          )
+        : t(
+            'liveCombat.confirmShortRest',
+            '¿Aplicar Descanso Corto a la Party? Los héroes recuperarán hasta un 50% de su HP máximo.'
+          );
+
+    if (!window.confirm(msg)) return;
+
+    if (restType === 'long') {
+      setConcentrationAlert(null);
+    }
+    appendLog(
+      'heal',
+      restType === 'long'
+        ? t('liveCombat.logLongRest', 'Descanso Largo aplicado a la Party (100% HP y estados limpiados).')
+        : t('liveCombat.logShortRest', 'Descanso Corto aplicado a la Party (+50% HP máx).')
+    );
+    await liveCombatHubService.applyPartyRest(effectivePartyId, restType);
+  };
+
   useDmCombatHotkeys({
     enabled: isDm && combatState?.status === 'InProgress',
     onNextTurn: () => {
@@ -1681,6 +1707,24 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                   ↺ {t('liveCombat.resetEncounterBtn', 'Reiniciar')}
                 </button>
               )}
+              <button
+                type="button"
+                id="short-rest-btn"
+                className="btn btn-secondary btn-sm"
+                onClick={() => handlePartyRest('short')}
+                title={t('liveCombat.shortRestTooltip', 'Descanso Corto (+50% HP máx a la Party)')}
+              >
+                🏕️ {t('liveCombat.shortRestBtn', 'Desc. Corto')}
+              </button>
+              <button
+                type="button"
+                id="long-rest-btn"
+                className="btn btn-secondary btn-sm"
+                onClick={() => handlePartyRest('long')}
+                title={t('liveCombat.longRestTooltip', 'Descanso Largo (100% HP y limpiar estados a la Party)')}
+              >
+                🌙 {t('liveCombat.longRestBtn', 'Desc. Largo')}
+              </button>
             </div>
           </div>
           {renderDmPartyMembersPanel()}

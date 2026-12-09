@@ -422,7 +422,15 @@
     "diceDisShort": "DESV",
     "resetEncounterBtn": "Reiniciar",
     "confirmResetEncounter": "¿Reiniciar el encuentro? Se restaurarán los HP al máximo, se limpiarán las condiciones y volverá a la Ronda 1.",
-    "logEncounterReset": "Encuentro reiniciado (HP al máximo y condiciones limpiadas)."
+    "logEncounterReset": "Encuentro reiniciado (HP al máximo y condiciones limpiadas).",
+    "shortRestBtn": "Desc. Corto",
+    "longRestBtn": "Desc. Largo",
+    "shortRestTooltip": "Descanso Corto (+50% HP máx a la Party)",
+    "longRestTooltip": "Descanso Largo (100% HP y limpiar estados a la Party)",
+    "confirmShortRest": "¿Aplicar Descanso Corto a la Party? Los héroes recuperarán hasta un 50% de su HP máximo.",
+    "confirmLongRest": "¿Aplicar Descanso Largo a la Party? Todos los héroes recuperarán 100% HP y se limpiarán sus estados.",
+    "logShortRest": "Descanso Corto aplicado a la Party (+50% HP máx).",
+    "logLongRest": "Descanso Largo aplicado a la Party (100% HP y estados limpiados)."
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
