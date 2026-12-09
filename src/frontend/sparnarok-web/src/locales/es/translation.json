@@ -417,7 +417,10 @@
     "diceAdvantage": "Ventaja (2d20↑)",
     "diceDisadvantage": "Desventaja (2d20↓)",
     "diceAdvShort": "VENT",
-    "diceDisShort": "DESV"
+    "diceDisShort": "DESV",
+    "resetEncounterBtn": "Reiniciar",
+    "confirmResetEncounter": "¿Reiniciar el encuentro? Se restaurarán los HP al máximo, se limpiarán las condiciones y volverá a la Ronda 1.",
+    "logEncounterReset": "Encuentro reiniciado (HP al máximo y condiciones limpiadas)."
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

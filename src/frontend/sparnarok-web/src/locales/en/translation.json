@@ -417,7 +417,10 @@
     "diceAdvantage": "Advantage (2d20↑)",
     "diceDisadvantage": "Disadvantage (2d20↓)",
     "diceAdvShort": "ADV",
-    "diceDisShort": "DIS"
+    "diceDisShort": "DIS",
+    "resetEncounterBtn": "Reset",
+    "confirmResetEncounter": "Reset encounter? All combatants will be restored to max HP, conditions cleared, and round reset to 1.",
+    "logEncounterReset": "Encounter reset (max HP restored and conditions cleared)."
   },
   "parties": {
     "myPartiesBtn": "My Parties",

@@ -674,6 +674,20 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     await liveCombatHubService.endCombat(effectivePartyId);
   };
 
+  const handleResetEncounter = async () => {
+    const confirmed = window.confirm(
+      t(
+        'liveCombat.confirmResetEncounter',
+        '¿Reiniciar el encuentro? Se restaurarán los HP al máximo, se limpiarán las condiciones y volverá a la Ronda 1.'
+      )
+    );
+    if (!confirmed) return;
+
+    setConcentrationAlert(null);
+    appendLog('info', t('liveCombat.logEncounterReset', 'Encuentro reiniciado (HP al máximo y condiciones limpiadas).'));
+    await liveCombatHubService.resetEncounter(effectivePartyId);
+  };
+
   useDmCombatHotkeys({
     enabled: isDm && combatState?.status === 'InProgress',
     onNextTurn: () => {
@@ -1622,6 +1636,16 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
                     {t('liveCombat.endCombatBtn', '🛑 Finalizar')}
                   </button>
                 </>
+              )}
+              {(status === 'InProgress' || status === 'Ended') && (
+                <button
+                  type="button"
+                  id="reset-encounter-btn"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleResetEncounter}
+                >
+                  ↺ {t('liveCombat.resetEncounterBtn', 'Reiniciar')}
+                </button>
               )}
             </div>
           </div>
