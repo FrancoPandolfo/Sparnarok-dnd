@@ -38,6 +38,7 @@ import {
   type LiveCombatLogType,
 } from './LiveCombatLogPanel';
 import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
+import { QuickDiceRoller } from './QuickDiceRoller';
 import {
   calculateConcentrationDc,
   parseCombatantStatus,
@@ -1727,6 +1728,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
             </SortableContext>
           </table>
         </DndContext>
+
+        <QuickDiceRoller onRoll={isDm ? (msg) => appendLog('info', msg) : undefined} />
 
         {isDm && (
           <LiveCombatLogPanel

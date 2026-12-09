@@ -409,7 +409,15 @@
     "logPreviousTurn": "Reverted to previous turn.",
     "logCombatEnded": "Combat ended.",
     "logConditionsCleared": "no active conditions",
-    "dmHotkeysHint": "N/→ Next • P/← Prev • T Timer"
+    "dmHotkeysHint": "N/→ Next • P/← Prev • T Timer",
+    "quickDiceTitle": "Quick Dice",
+    "diceMod": "Mod",
+    "diceMode": "d20 Mode",
+    "diceNormal": "Normal",
+    "diceAdvantage": "Advantage (2d20↑)",
+    "diceDisadvantage": "Disadvantage (2d20↓)",
+    "diceAdvShort": "ADV",
+    "diceDisShort": "DIS"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
