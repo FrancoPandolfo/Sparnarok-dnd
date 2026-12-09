@@ -430,7 +430,9 @@
     "confirmShortRest": "¿Aplicar Descanso Corto a la Party? Los héroes recuperarán hasta un 50% de su HP máximo.",
     "confirmLongRest": "¿Aplicar Descanso Largo a la Party? Todos los héroes recuperarán 100% HP y se limpiarán sus estados.",
     "logShortRest": "Descanso Corto aplicado a la Party (+50% HP máx).",
-    "logLongRest": "Descanso Largo aplicado a la Party (100% HP y estados limpiados)."
+    "logLongRest": "Descanso Largo aplicado a la Party (100% HP y estados limpiados).",
+    "searchNotesPlaceholder": "🔍 Buscar notas...",
+    "exportNoteMdBtn": "Exportar .md"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

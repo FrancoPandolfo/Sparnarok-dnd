@@ -430,7 +430,9 @@
     "confirmShortRest": "Apply Short Rest to Party? Heroes will recover up to 50% of their max HP.",
     "confirmLongRest": "Apply Long Rest to Party? All heroes will recover 100% HP and clear all conditions.",
     "logShortRest": "Short Rest applied to Party (+50% max HP).",
-    "logLongRest": "Long Rest applied to Party (100% HP & conditions cleared)."
+    "logLongRest": "Long Rest applied to Party (100% HP & conditions cleared).",
+    "searchNotesPlaceholder": "🔍 Search notes...",
+    "exportNoteMdBtn": "Export .md"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
