@@ -48,6 +48,7 @@
     "compareActions": "Actions",
     "duplicateBtn": "Duplicate",
     "copySuffix": "Copy",
+    "exportJsonBtn": "Export JSON",
     "clearFilters": "Reset filters",
     "totalCount": "Displaying {{count}} creatures",
     "emptyState": "No creatures found matching search criteria.",

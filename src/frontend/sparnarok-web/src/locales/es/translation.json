@@ -48,6 +48,7 @@
     "compareActions": "Acciones",
     "duplicateBtn": "Duplicar",
     "copySuffix": "Copia",
+    "exportJsonBtn": "Exportar JSON",
     "clearFilters": "Restablecer filtros",
     "totalCount": "Mostrando {{count}} criaturas",
     "emptyState": "No se encontraron criaturas que coincidan con los criterios de búsqueda.",

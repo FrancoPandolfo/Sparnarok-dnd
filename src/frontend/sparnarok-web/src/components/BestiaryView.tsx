@@ -329,6 +329,34 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             </button>
           )}
 
+          {filteredCreatures.length > 0 && (
+            <button
+              type="button"
+              id="export-bestiary-json-btn"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const payload = JSON.stringify(
+                  {
+                    exportedAt: new Date().toISOString(),
+                    count: filteredCreatures.length,
+                    creatures: filteredCreatures,
+                  },
+                  null,
+                  2
+                );
+                const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `sparnarok-bestiary-${filteredCreatures.length}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              ⬇ {t('bestiary.exportJsonBtn', 'Exportar JSON')}
+            </button>
+          )}
+
           {(searchTerm || selectedSize || selectedType || selectedCrRange || sortBy !== 'name-asc') && (
             <button
               type="button"
