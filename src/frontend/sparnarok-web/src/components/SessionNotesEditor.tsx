@@ -240,6 +240,26 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
     });
   };
 
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const filteredNotes = notes.filter((n) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
+  });
+
+  const handleExportNoteMarkdown = () => {
+    const safeTitle = (title.trim() || 'nota-sesion').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const md = `# ${title.trim() || 'Nota de Sesión'}\n\n${content}\n`;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sparnarok-${safeTitle}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const isDirty = selectedNoteId
     ? title.trim() !== savedTitle.trim() || content.trim() !== savedContent.trim()
     : title.trim().length > 0 || content.trim().length > 0;
@@ -264,13 +284,27 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
           </button>
         </div>
 
-        {notes.length === 0 ? (
+        {notes.length > 0 && (
+          <div style={{ padding: '0 0.5rem 0.5rem' }}>
+            <input
+              type="text"
+              id="session-notes-search-input"
+              className="form-input"
+              placeholder={t('liveCombat.searchNotesPlaceholder', '🔍 Buscar notas...')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ width: '100%', fontSize: '0.8rem', padding: '0.3rem 0.5rem' }}
+            />
+          </div>
+        )}
+
+        {filteredNotes.length === 0 ? (
           <div className="notes-empty-sidebar">
             <p>{t('liveCombat.noNotes', 'No hay notas registradas.')}</p>
           </div>
         ) : (
           <ul className="notes-list" role="list">
-            {notes.map((note) => (
+            {filteredNotes.map((note) => (
               <li
                 key={note.id}
                 className={`note-list-item ${note.id === selectedNoteId ? 'active' : ''}`}
@@ -323,6 +357,15 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
                 : !isDirty && selectedNoteId
                 ? `✓ ${t('liveCombat.noteSavedBadge', 'Nota guardada')}`
                 : `💾 ${t('liveCombat.saveNoteBtn', 'Guardar')}`}
+            </button>
+            <button
+              type="button"
+              id="export-note-md-btn"
+              className="btn btn-secondary btn-sm"
+              onClick={handleExportNoteMarkdown}
+              disabled={!title.trim() && !content.trim()}
+            >
+              ⬇ {t('liveCombat.exportNoteMdBtn', 'Exportar .md')}
             </button>
             {selectedNoteId && (
               <button
