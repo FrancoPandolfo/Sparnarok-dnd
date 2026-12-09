@@ -142,6 +142,26 @@ En la esquina superior derecha del encabezado, haz clic en **"Cambiar a Inglés"
 
 ---
 
+## ✨ Capacidades D&D 2024 y Modo Partida en Vivo
+
+- **Motor de Combate D&D 2024 (.NET 10):**
+  - Maestrías de Armas (`Graze`, `Vex`, `Sap`, `Topple`) y soporte nativo de `Creature.Actions`.
+  - Resistencias, Vulnerabilidades e Inmunidades de daño (`ApplyDamageModifiers`).
+  - **Multiattack / Extra Attack** (`AttacksPerTurn`) con redirección automática al siguiente objetivo vivo.
+  - **Acciones de Salvación y AoE** (`ConfigureSavingThrow`) con daño mitad en éxito combinado con modificadores de daño.
+- **Simulador Monte Carlo:**
+  - Calculadora en tiempo real de dificultad de encuentros (presupuestos XP oficiales D&D 2024: Bajo / Moderado / Alto / Mortal).
+  - Historial de simulaciones de la sesión para comparar encuentros lado a lado y exportación a **JSON** y **Markdown**.
+- **Modo Partida en Vivo (SignalR + Visibilidad Asimétrica DM/Jugador):**
+  - Panel de analítica en tiempo real (DM ve Pool HP enemigo y monstruos ocultos; Jugadores reciben proyección redactada).
+  - Condiciones D&D 2024 (15 condiciones), alertas automáticas de CD de Concentración al recibir daño, tracker de Death Saves y **Temp HP** con absorción automática de daño, sincronizados en tiempo real vía `UpdateCombatantConditions`.
+  - Temporizador de turno (`LiveTurnTimer`), Dado Rápido integrado (`QuickDiceRoller` con Ventaja/Desventaja), Registro de Combate exportable a Markdown, atajos de teclado para el DM (`N/→`, `P/←`, `T`), Reinicio rápido de encuentro y Descanso Corto / Largo para la Party.
+- **Bestiario, Party Stash y Notas de Sesión:**
+  - Filtros por tipo, tamaño y rango de CR; ordenamiento (Nombre, CR, HP, CA); comparador lado a lado de 2 criaturas; clonación rápida de variantes y exportación a JSON.
+  - Party Stash colaborativo con exportación a **JSON / Markdown** y Notas de Sesión privadas con búsqueda rápida y exportación a `.md`.
+
+---
+
 ## 🧪 Ejecución de Pruebas Automatizadas
 
 Sparnarok cuenta con una suite completa de pruebas unitarias, de integración y end-to-end:
@@ -150,21 +170,21 @@ Sparnarok cuenta con una suite completa de pruebas unitarias, de integración y 
 ```powershell
 dotnet test
 ```
-*(Ejecuta 179 pruebas: 156 unitarias de dominio y cálculo estocástico + 23 de integración con PostgreSQL/SQLite).*
+*(Incluye 276 pruebas unitarias de dominio, motor de combate 2024 y Live Combat + suite de integración con PostgreSQL).*
 
 ### Pruebas Unitarias de Frontend (Vitest)
 ```powershell
 cd src/frontend/sparnarok-web
 npm test -- --run
 ```
-*(Ejecuta 23 pruebas de componentes con Testing Library y jsdom).*
+*(Ejecuta 93 pruebas en 24 archivos con Testing Library y jsdom).*
 
 ### Pruebas End-to-End (Playwright)
 ```powershell
 cd tests/e2e
 npx playwright test
 ```
-*(Ejecuta 8 pruebas E2E en Chromium levantando automáticamente el servidor web y validando los flujos de navegación, simulación e ingesta).*
+*(Ejecuta 21 pruebas E2E en Chromium validando flujos de Bestiario, Simulador, Party Stash y Modo Partida en Vivo).*
 
 ---
 
