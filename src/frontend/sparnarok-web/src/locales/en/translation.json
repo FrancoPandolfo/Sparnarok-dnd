@@ -446,6 +446,15 @@
     "historyColRounds": "Rounds",
     "historyColDpr": "DPR A / B",
     "historyActive": "Active",
-    "historyInspect": "Inspect"
+    "historyInspect": "Inspect",
+    "difficultyTitle": "D&D 2024 Difficulty",
+    "difficultyXpSummary": "Encounter XP: {{xp}} (Budget Low {{low}} / Mod {{mod}} / High {{high}})",
+    "difficulty": {
+      "Trivial": "Trivial",
+      "Low": "Low",
+      "Moderate": "Moderate",
+      "High": "High",
+      "Deadly": "Deadly"
+    }
   }
 }
