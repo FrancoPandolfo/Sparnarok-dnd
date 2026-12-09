@@ -761,6 +761,47 @@ class LiveCombatHubService {
     this.broadcastFallbackUpdate(partyId);
   }
 
+  /**
+   * Reinicia el encuentro actual: restaura HP al máximo, limpia condiciones y vuelve a Ronda 1 (DM).
+   */
+  async resetEncounter(partyId: string): Promise<void> {
+    const state = this.getRawState(partyId);
+    if (!state) return;
+
+    state.status = 'WaitingForInitiative';
+    state.currentRound = 1;
+    state.currentTurnIndex = 0;
+    state.combatants = state.combatants.map((c) => ({
+      ...c,
+      currentHp: c.maxHp,
+      conditions: null,
+    }));
+
+    if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      try {
+        await this.connection.invoke('InitializeCombat', partyId, {
+          partyName: state.partyName,
+          combatants: state.combatants.map((c) => ({
+            id: c.id,
+            name: c.name,
+            maxHp: c.maxHp,
+            armorClass: c.armorClass,
+            isPlayerCharacter: c.isPlayerCharacter,
+            isVisibleToPlayers: c.isVisibleToPlayers,
+            assignedPlayerUserId: c.assignedPlayerUserId ?? null,
+            initiative: c.initiative,
+          })),
+        });
+        return;
+      } catch {
+        // Fallback local si el servidor no responde
+      }
+    }
+
+    this.saveRawState(partyId, state);
+    this.broadcastFallbackUpdate(partyId);
+  }
+
   // --- Fallback & Proyección en Memoria / LocalStorage ---
 
   private getRawState(partyId: string): RawCombatState | null {
