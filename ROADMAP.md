@@ -458,5 +458,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 - **Generador Rápido de NPCs para DM (`QuickNpcGeneratorPanel.tsx` / `npcGenerator.ts`)**: Genera NPCs improvisados bilingües (especies oficiales D&D 2024, rol, rasgo y motivación) y permite guardarlos en un elenco persistente por Party en `localStorage`.
 - **Reloj de Campaña y Clima (`CampaignClockPanel.tsx` / `campaignClock.ts`)**: Seguimiento de Día, Hora/Minutos con rollover automático (`+10m`, `+1h`, `+8h`), momento del día, selector/tirada de clima y persistencia por Party en `localStorage`.
 
+---
+
+## Fase 7: Portabilidad y Resiliencia de Campaña [Completado]
+
+- **Respaldo Portable de Campaña en JSON (`campaignBackup.ts`)**: Botón en la cabecera de `LiveSessionModal` para exportar y validar/restaurar todo el estado local de la Party (Espacios de Conjuro, XP/Nivel, NPCs guardados y Reloj de Campaña/Clima) en un archivo `.json` portable.
+
 
 

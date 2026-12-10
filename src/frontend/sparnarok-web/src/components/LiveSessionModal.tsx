@@ -5,6 +5,7 @@ import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
 import { liveCombatHubService } from '../services/liveCombatHubService';
 import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
+import { buildCampaignBackupJson } from '../utils/campaignBackup';
 import { loadSpellSlotsState } from '../utils/spellSlots';
 import type { LiveCombatLogEntry } from './LiveCombatLogPanel';
 import type { PartyResponseDto, EncounterResponseDto } from '../types/partyEncounter';
@@ -327,6 +328,27 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
               title={t('liveCombat.exportSessionSummaryTooltip', 'Exportar resumen de la sesión en Markdown')}
             >
               📄 {t('liveCombat.exportSessionSummaryBtn', 'Resumen .md')}
+            </button>
+
+            <button
+              type="button"
+              id="export-campaign-backup-btn"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                const effectivePartyId = selectedPartyId || 'quick-session';
+                const partyName = currentParty?.name || 'Party';
+                const json = buildCampaignBackupJson(effectivePartyId, partyName);
+                const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `sparnarok-backup-${partyName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              title={t('liveCombat.exportCampaignBackupTooltip', 'Exportar respaldo JSON completo de la campaña')}
+            >
+              💾 {t('liveCombat.exportCampaignBackupBtn', 'Respaldo .json')}
             </button>
 
             <button

@@ -735,6 +735,7 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Live Combat Tracker`);
       await assertWithinViewport(page, '.live-session-modal-dialog', `${vp.name} - Live Session Modal`);
       await assertWithinViewport(page, '#export-session-summary-btn', `${vp.name} - Export Session Summary Button`);
+      await assertWithinViewport(page, '#export-campaign-backup-btn', `${vp.name} - Export Campaign Backup Button`);
       await assertWithinViewport(page, '#live-turn-timer', `${vp.name} - Turn Timer`);
       await assertWithinViewport(page, '#live-combat-roster-filter', `${vp.name} - Roster Filter`);
       await assertWithinViewport(page, '#quick-dice-roller', `${vp.name} - Quick Dice Roller`);

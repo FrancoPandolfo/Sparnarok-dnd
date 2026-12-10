@@ -471,6 +471,8 @@
     "rulesRefEmpty": "No rules found for that search.",
     "exportSessionSummaryBtn": "Summary .md",
     "exportSessionSummaryTooltip": "Export session summary as Markdown",
+    "exportCampaignBackupBtn": "Backup .json",
+    "exportCampaignBackupTooltip": "Export full campaign backup as JSON",
     "partyXpTitle": "Party XP & Level",
     "partyLevelBadge": "Level {{level}}",
     "xpNextLevelHint": "{{remaining}} XP to Lv {{nextLevel}}",
