@@ -479,7 +479,12 @@
     "awardXpReasonPlaceholder": "Reason (e.g. Goblin Ambush)",
     "awardXpBtn": "Award XP",
     "resetXpBtn": "Reset",
-    "xpDefaultReason": "Encounter"
+    "xpDefaultReason": "Encounter",
+    "npcGeneratorTitle": "Quick NPC Generator (DM)",
+    "npcGenerateBtn": "Generate NPC",
+    "npcSaveBtn": "Save",
+    "npcTraitLabel": "Trait",
+    "npcMotivationLabel": "Motivation"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
