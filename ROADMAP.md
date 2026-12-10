@@ -471,5 +471,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 - **Selector de Tema Oscuro / Pergamino (`Navbar.tsx` + `index.css`)**: Alternancia en vivo entre el tema Oscuro Códice y el tema Pergamino Claro (`data-theme="parchment"`) con persistencia automática en `localStorage` (`sparnarok_theme`).
 - **Modal de Atajos de Teclado (`KeyboardShortcutsModal.tsx`)**: Accesible globalmente con la tecla `?` o desde el botón `⌨️` en la `Navbar`, con soporte de cierre por `Escape` y referencia bilingüe de todos los atajos de teclado.
 
+---
+
+## Fase 9: Observabilidad y Hardening de Producción (En Progreso)
+
+- **Endpoint de Salud y Diagnóstico (`GET /api/v1/health`)**: `HealthController` anónimo con verificación segura de conectividad de PostgreSQL (`CanConnectAsync`), respuestas HTTP `200 OK` (`Healthy`) / `503 ServiceUnavailable` (`Degraded`), documentación Swagger/XML y pruebas unitarias en `HealthControllerTests`.
+
 
 
