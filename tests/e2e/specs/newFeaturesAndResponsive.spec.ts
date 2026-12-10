@@ -736,6 +736,20 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '.live-session-modal-dialog', `${vp.name} - Live Session Modal`);
       await assertWithinViewport(page, '#export-session-summary-btn', `${vp.name} - Export Session Summary Button`);
       await assertWithinViewport(page, '#export-campaign-backup-btn', `${vp.name} - Export Campaign Backup Button`);
+      await assertWithinViewport(page, '#import-campaign-backup-btn', `${vp.name} - Import Campaign Backup Button`);
+      await page.locator('#import-campaign-backup-input').setInputFiles({
+        name: 'sparnarok-backup-test.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(
+          JSON.stringify({
+            schemaVersion: 1,
+            partyXp: { totalXp: 350, history: [] },
+            campaignClock: { day: 3, hour: 14, minute: 0, weather: 'cloudy' },
+          }),
+          'utf-8'
+        ),
+      });
+      await expect(page.locator('#campaign-backup-feedback')).toContainText(/2/);
       await assertWithinViewport(page, '#live-turn-timer', `${vp.name} - Turn Timer`);
       await assertWithinViewport(page, '#live-combat-roster-filter', `${vp.name} - Roster Filter`);
       await assertWithinViewport(page, '#quick-dice-roller', `${vp.name} - Quick Dice Roller`);
