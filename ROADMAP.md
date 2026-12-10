@@ -462,7 +462,7 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 
 ## Fase 7: Portabilidad y Resiliencia de Campaña [Completado]
 
-- **Respaldo Portable de Campaña en JSON (`campaignBackup.ts`)**: Botón en la cabecera de `LiveSessionModal` para exportar y validar/restaurar todo el estado local de la Party (Espacios de Conjuro, XP/Nivel, NPCs guardados y Reloj de Campaña/Clima) en un archivo `.json` portable.
+- **Respaldo Portable de Campaña en JSON (`campaignBackup.ts`)**: Botones **Respaldo .json** y **Restaurar .json** en la cabecera de `LiveSessionModal` para exportar e importar con validación y recarga instantánea todo el estado local de la Party (Espacios de Conjuro, XP/Nivel, NPCs guardados y Reloj de Campaña/Clima).
 
 
 

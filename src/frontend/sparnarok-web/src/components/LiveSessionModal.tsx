@@ -5,7 +5,7 @@ import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
 import { liveCombatHubService } from '../services/liveCombatHubService';
 import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
-import { buildCampaignBackupJson } from '../utils/campaignBackup';
+import { buildCampaignBackupJson, restoreCampaignBackupJson } from '../utils/campaignBackup';
 import { loadSpellSlotsState } from '../utils/spellSlots';
 import type { LiveCombatLogEntry } from './LiveCombatLogPanel';
 import type { PartyResponseDto, EncounterResponseDto } from '../types/partyEncounter';
@@ -55,6 +55,9 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
     LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto | null
   >(null);
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
+  const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [backupRefreshVersion, setBackupRefreshVersion] = useState<number>(0);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isQuickMode = selectedPartyId === 'quick-session';
   const currentParty = isQuickMode
@@ -351,6 +354,51 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
               💾 {t('liveCombat.exportCampaignBackupBtn', 'Respaldo .json')}
             </button>
 
+            <input
+              ref={backupFileInputRef}
+              id="import-campaign-backup-input"
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  const text = await file.text();
+                  const effectivePartyId = selectedPartyId || 'quick-session';
+                  const res = restoreCampaignBackupJson(effectivePartyId, text);
+                  if (res.error) {
+                    setBackupFeedback({ type: 'error', message: res.error });
+                    return;
+                  }
+                  setBackupRefreshVersion((v) => v + 1);
+                  setBackupFeedback({
+                    type: 'success',
+                    message: t('liveCombat.importCampaignBackupSuccess', {
+                      count: res.restoredSections.length,
+                      defaultValue: 'Respaldo restaurado ({{count}} secciones actualizadas).',
+                    }),
+                  });
+                  setTimeout(() => setBackupFeedback(null), 5000);
+                } catch {
+                  setBackupFeedback({
+                    type: 'error',
+                    message: t('liveCombat.importCampaignBackupError', 'Error al leer el archivo de respaldo JSON.'),
+                  });
+                }
+              }}
+            />
+            <button
+              type="button"
+              id="import-campaign-backup-btn"
+              className="btn btn-outline btn-xs"
+              onClick={() => backupFileInputRef.current?.click()}
+              title={t('liveCombat.importCampaignBackupTooltip', 'Restaurar respaldo JSON de la campaña')}
+            >
+              ⬆ {t('liveCombat.importCampaignBackupBtn', 'Restaurar .json')}
+            </button>
+
             <button
               type="button"
               id="close-live-session-modal-btn"
@@ -403,6 +451,31 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
         {/* Cuerpo del Modal */}
         <div className="modal-body live-session-modal-body">
+          {backupFeedback && (
+            <div
+              id="campaign-backup-feedback"
+              role="status"
+              style={{
+                marginBottom: '0.75rem',
+                padding: '0.5rem 0.75rem',
+                borderRadius: '8px',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                background:
+                  backupFeedback.type === 'error'
+                    ? 'rgba(239, 68, 68, 0.18)'
+                    : 'rgba(34, 197, 94, 0.18)',
+                border:
+                  backupFeedback.type === 'error'
+                    ? '1px solid rgba(248, 113, 113, 0.5)'
+                    : '1px solid rgba(74, 222, 128, 0.5)',
+                color: backupFeedback.type === 'error' ? '#fecaca' : '#bbf7d0',
+              }}
+            >
+              {backupFeedback.type === 'error' ? '⚠️ ' : '✓ '}
+              {backupFeedback.message}
+            </div>
+          )}
           {!selectedPartyId ? (
             <div className="empty-party-alert">
               <p>{t('liveCombat.noPartySelected', 'Selecciona una Party para comenzar.')}</p>
@@ -424,6 +497,7 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                 </div>
               )}
               <LiveCombatTracker
+                key={`${selectedPartyId}-${backupRefreshVersion}`}
                 partyId={selectedPartyId}
                 party={currentParty}
                 role={role}
