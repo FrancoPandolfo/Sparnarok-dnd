@@ -64,6 +64,25 @@
   -webkit-font-smoothing: antialiased;
 }
 
+:root[data-theme='parchment'] {
+  --bg-space: #f3ece0;
+  --bg-primary: #ece2d0;
+  --bg-surface: #fbf6ec;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f7efe0;
+  --bg-glass: rgba(30, 24, 16, 0.04);
+  --bg-glass-input: #ffffff;
+  --border-subtle: #d5c5ab;
+  --border-gold: rgba(161, 114, 34, 0.55);
+  --text-primary: #1f1a14;
+  --text-secondary: #4a3f33;
+  --text-muted: #6e5f4f;
+  --text-gold: #8a5a10;
+  --dnd-gold: #9a6714;
+  --dnd-gold-light: #7c510d;
+  color-scheme: light;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

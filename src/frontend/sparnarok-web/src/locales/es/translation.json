@@ -4,6 +4,10 @@
     "subtitle": "Motor de Simulación Matemática y Orquestación de Mundo para D&D 5e (Reglas 2024)",
     "counterButton": "Simulaciones ejecutadas: {{count}}",
     "switchLanguage": "Cambiar a Inglés",
+    "switchThemeParchment": "Cambiar a Modo Pergamino",
+    "switchThemeDark": "Cambiar a Modo Oscuro",
+    "themeParchmentShort": "Pergamino",
+    "themeDarkShort": "Oscuro",
     "currentLanguage": "Idioma actual: Español",
     "nav": {
       "bestiary": "Bestiario del Códice",

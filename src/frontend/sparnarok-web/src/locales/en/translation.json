@@ -4,6 +4,10 @@
     "subtitle": "Mathematical Simulation & World Orchestration Engine for D&D 5e (2024 Rules)",
     "counterButton": "Simulations executed: {{count}}",
     "switchLanguage": "Switch to Spanish",
+    "switchThemeParchment": "Switch to Parchment Mode",
+    "switchThemeDark": "Switch to Dark Mode",
+    "themeParchmentShort": "Parchment",
+    "themeDarkShort": "Dark",
     "currentLanguage": "Current language: English",
     "nav": {
       "bestiary": "Codex Bestiary",
