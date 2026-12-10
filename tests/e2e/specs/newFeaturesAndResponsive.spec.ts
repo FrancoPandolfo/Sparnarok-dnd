@@ -711,6 +711,9 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Simulator`);
       await assertWithinViewport(page, '#run-montecarlo-btn', `${vp.name} - Simulator Run Button`);
       await assertWithinViewport(page, '#encounter-difficulty-banner', `${vp.name} - Difficulty Banner`);
+      await assertWithinViewport(page, '#generate-random-encounter-btn', `${vp.name} - Generate Encounter Button`);
+      await page.locator('#generate-random-encounter-btn').click();
+      await expect(page.locator('#status-feedback-banner')).toContainText(/XP/i);
 
       // Save Party modal (.modal-card styling check)
       await page.locator('#save-party-btn').click();

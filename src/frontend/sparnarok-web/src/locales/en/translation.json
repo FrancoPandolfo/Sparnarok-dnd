@@ -514,6 +514,11 @@
     "historyInspect": "Inspect",
     "difficultyTitle": "D&D 2024 Difficulty",
     "difficultyXpSummary": "Encounter XP: {{xp}} (Budget Low {{low}} / Mod {{mod}} / High {{high}})",
+    "generateEncounterBtn": "Generate Encounter",
+    "generateEncounterTooltip": "Generate balanced encounter using D&D 2024 XP budget",
+    "generateEncounterTierLabel": "Target encounter difficulty",
+    "generateEncounterSuccess": "Encounter generated: {{count}} monster(s) ({{xp}} XP).",
+    "generateEncounterError": "Could not generate a balanced encounter.",
     "difficulty": {
       "Trivial": "Trivial",
       "Low": "Low",

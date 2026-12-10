@@ -514,6 +514,11 @@
     "historyInspect": "Ver",
     "difficultyTitle": "Dificultad D&D 2024",
     "difficultyXpSummary": "XP Encuentro: {{xp}} (Presupuesto Bajo {{low}} / Mod {{mod}} / Alto {{high}})",
+    "generateEncounterBtn": "Generar Encuentro",
+    "generateEncounterTooltip": "Generar encuentro balanceado según presupuesto de XP D&D 2024",
+    "generateEncounterTierLabel": "Dificultad del encuentro",
+    "generateEncounterSuccess": "Encuentro generado: {{count}} monstruo(s) ({{xp}} XP).",
+    "generateEncounterError": "No se pudo generar un encuentro balanceado.",
     "difficulty": {
       "Trivial": "Trivial",
       "Low": "Baja",
