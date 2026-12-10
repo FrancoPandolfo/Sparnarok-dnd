@@ -160,7 +160,9 @@ En la esquina superior derecha del encabezado, haz clic en **"Cambiar a Inglés"
 - **Bestiario, Party Stash y Notas de Sesión:**
   - Filtros por tipo, tamaño y rango de CR; ordenamiento (Nombre, CR, HP, CA); comparador lado a lado de 2 criaturas; clonación rápida de variantes y **exportación + importación JSON**.
   - Party Stash colaborativo con **Generador de Botín D&D 2024** (4 Tiers de CR, *Individual* / *Hoard* con depósito en un clic), exportación a **JSON / Markdown** y Notas de Sesión privadas con búsqueda rápida y exportación a `.md`.
-- **Calidad, i18n y Responsive:**
+- **Calidad, Accesibilidad, Observabilidad y Responsive:**
+  - Selector de tema **Oscuro / Pergamino Claro** (`localStorage`), **Modal de Atajos de Teclado** (`?` / `Esc`) e indicador de salud de API (`ServerStatusBadge` conectado a `GET /api/v1/health`).
+  - Middleware HTTP de `X-Correlation-ID` y cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
   - Paridad bilingüe 100% (`es`/`en`) validada automáticamente por `i18nParity.test.ts` y auditoría responsive automatizada en Playwright (Desktop `1280×800`, Tablet `768×1024`, Mobile `390×844`).
 
 ---
@@ -173,14 +175,14 @@ Sparnarok cuenta con una suite completa de pruebas unitarias, de integración y 
 ```powershell
 dotnet test
 ```
-*(Incluye 276 pruebas unitarias de dominio, motor de combate 2024 y Live Combat + suite de integración con PostgreSQL).*
+*(Incluye 279 pruebas unitarias de dominio, motor de combate 2024, Live Combat, observabilidad y seguridad HTTP + suite de integración con PostgreSQL).*
 
 ### Pruebas Unitarias de Frontend (Vitest)
 ```powershell
 cd src/frontend/sparnarok-web
 npm test -- --run
 ```
-*(Ejecuta 121 pruebas en 40 archivos con Testing Library y jsdom, incluyendo paridad i18n).*
+*(Ejecuta 124 pruebas en 42 archivos con Testing Library y jsdom, incluyendo paridad i18n).*
 
 ### Pruebas End-to-End (Playwright)
 ```powershell

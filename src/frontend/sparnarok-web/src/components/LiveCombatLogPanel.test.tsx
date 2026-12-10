@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { LiveCombatLogPanel } from './LiveCombatLogPanel';
 import {
-  LiveCombatLogPanel,
   formatLiveCombatLogMarkdown,
   type LiveCombatLogEntry,
-} from './LiveCombatLogPanel';
+} from '../utils/liveCombatLog';
 
 describe('LiveCombatLogPanel', () => {
   it('formats combat log entries as Markdown', () => {
