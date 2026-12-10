@@ -16,6 +16,12 @@
       "prevTurn": "Previous turn (DM in Live Session)",
       "toggleTimer": "Start / pause turn timer"
     },
+    "serverStatus": {
+      "checking": "Checking API...",
+      "healthy": "API Online",
+      "degraded": "API Degraded",
+      "offline": "Offline / Local Mode"
+    },
     "currentLanguage": "Current language: English",
     "nav": {
       "bestiary": "Codex Bestiary",
