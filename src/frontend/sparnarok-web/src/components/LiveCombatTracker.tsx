@@ -39,6 +39,7 @@ import {
 } from './LiveCombatLogPanel';
 import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
 import { QuickDiceRoller } from './QuickDiceRoller';
+import { SpellSlotsPanel } from './SpellSlotsPanel';
 
 const generateSafeId = (): string => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -1942,6 +1943,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       })()}
 
       <QuickDiceRoller onRoll={isDm ? (msg) => appendLog('info', msg) : undefined} />
+
+      <SpellSlotsPanel partyId={effectivePartyId} />
 
       {isDm && (
         <LiveCombatLogPanel

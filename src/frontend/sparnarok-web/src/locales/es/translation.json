@@ -451,7 +451,16 @@
     "filterAll": "Todos",
     "filterAlive": "Solo Vivos",
     "filterEnemies": "Solo Enemigos",
-    "filterEmpty": "No hay combatientes que coincidan con este filtro."
+    "filterEmpty": "No hay combatientes que coincidan con este filtro.",
+    "spellSlotsTitle": "Espacios de Conjuro (2024)",
+    "spellCasterType": "Tipo de Lanzador",
+    "casterFull": "Full Caster",
+    "casterHalf": "Half Caster (Paladín/Explorador)",
+    "casterPact": "Pact Magic (Brujo)",
+    "spellLevelLabel": "Nv",
+    "restorePactBtn": "Desc. Corto",
+    "restoreAllSlotsBtn": "Restaurar Todos",
+    "spellSlotLevelAbbr": "Nv {{level}}"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

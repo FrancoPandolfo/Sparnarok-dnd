@@ -451,7 +451,16 @@
     "filterAll": "All",
     "filterAlive": "Alive Only",
     "filterEnemies": "Enemies Only",
-    "filterEmpty": "No combatants match this filter."
+    "filterEmpty": "No combatants match this filter.",
+    "spellSlotsTitle": "Spell Slots (2024)",
+    "spellCasterType": "Caster Type",
+    "casterFull": "Full Caster",
+    "casterHalf": "Half Caster (Paladin/Ranger)",
+    "casterPact": "Pact Magic (Warlock)",
+    "spellLevelLabel": "Lv",
+    "restorePactBtn": "Short Rest",
+    "restoreAllSlotsBtn": "Restore All",
+    "spellSlotLevelAbbr": "Lv {{level}}"
   },
   "parties": {
     "myPartiesBtn": "My Parties",
