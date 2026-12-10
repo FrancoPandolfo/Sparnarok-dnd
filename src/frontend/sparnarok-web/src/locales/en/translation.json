@@ -470,7 +470,16 @@
     "rulesRefCatCombat": "Combat",
     "rulesRefEmpty": "No rules found for that search.",
     "exportSessionSummaryBtn": "Summary .md",
-    "exportSessionSummaryTooltip": "Export session summary as Markdown"
+    "exportSessionSummaryTooltip": "Export session summary as Markdown",
+    "partyXpTitle": "Party XP & Level",
+    "partyLevelBadge": "Level {{level}}",
+    "xpNextLevelHint": "{{remaining}} XP to Lv {{nextLevel}}",
+    "partyLevelUpAlert": "Level Up! The Party reached Level {{level}}.",
+    "awardXpAmountLabel": "XP to award",
+    "awardXpReasonPlaceholder": "Reason (e.g. Goblin Ambush)",
+    "awardXpBtn": "Award XP",
+    "resetXpBtn": "Reset",
+    "xpDefaultReason": "Encounter"
   },
   "parties": {
     "myPartiesBtn": "My Parties",

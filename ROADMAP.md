@@ -450,5 +450,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 - **Generador Automático de Encuentros D&D 2024 (`encounterGenerator.ts`)**: Integrado en `CombatSimulatorView` para armar automáticamente un `Team B` balanceado (1–6 monstruos) acorde al presupuesto oficial de XP de la Party actual (`Low` / `Moderate` / `High` / `Deadly`).
 - **Exportador de Resumen de Sesión en Markdown (`sessionSummaryExport.ts`)**: Botón en la cabecera de `LiveSessionModal` que exporta Party, orden de iniciativa (con anti-metagaming para Jugadores), Espacios de Conjuro y Registro de Combate en un archivo `.md`.
 
+---
+
+## Fase 6: Gestión de Campaña D&D 2024 (En Progreso)
+
+- **Rastreador de XP y Subida de Nivel (`PartyXpPanel.tsx` / `partyXpTracker.ts`)**: Tabla oficial de umbrales XP D&D 2024 (niveles 1–20), barra de progreso visual, detección y alerta de subida de nivel, historial de recompensas y persistencia automática por Party en `localStorage`.
+
 
 

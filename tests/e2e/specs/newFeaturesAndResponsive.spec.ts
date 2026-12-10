@@ -755,6 +755,11 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '#dm-rules-reference-panel', `${vp.name} - Rules Reference Expanded`);
       await page.locator('#toggle-rules-reference-btn').click();
 
+      await assertWithinViewport(page, '#party-xp-panel', `${vp.name} - Party XP Panel`);
+      await page.locator('#toggle-party-xp-btn').click();
+      await assertWithinViewport(page, '#party-xp-panel', `${vp.name} - Party XP Panel Expanded`);
+      await page.locator('#toggle-party-xp-btn').click();
+
       await page.locator('#tab-session-notes').click();
       await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Session Notes Tab`);
