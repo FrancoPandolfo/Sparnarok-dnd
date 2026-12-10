@@ -1,30 +1,12 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  formatLiveCombatLogMarkdown,
+  type LiveCombatLogEntry,
+  type LiveCombatLogType,
+} from '../utils/liveCombatLog';
 
-export type LiveCombatLogType = 'damage' | 'heal' | 'condition' | 'turn' | 'info';
-
-export interface LiveCombatLogEntry {
-  id: string;
-  timestamp: string;
-  round: number;
-  type: LiveCombatLogType;
-  message: string;
-}
-
-export function formatLiveCombatLogMarkdown(
-  entries: readonly LiveCombatLogEntry[],
-  partyName: string
-): string {
-  const lines = [
-    `# Registro de Combate en Vivo — ${partyName}`,
-    '',
-    `Total de eventos: ${entries.length}`,
-    '',
-    ...entries.map((e) => `- **[${e.timestamp}] (Ronda ${e.round})** ${e.message}`),
-    '',
-  ];
-  return lines.join('\n');
-}
+export type { LiveCombatLogEntry, LiveCombatLogType };
 
 export interface LiveCombatLogPanelProps {
   entries: LiveCombatLogEntry[];
