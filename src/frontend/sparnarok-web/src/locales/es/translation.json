@@ -470,7 +470,16 @@
     "rulesRefCatCombat": "Combate",
     "rulesRefEmpty": "No se encontraron reglas para esa búsqueda.",
     "exportSessionSummaryBtn": "Resumen .md",
-    "exportSessionSummaryTooltip": "Exportar resumen de la sesión en Markdown"
+    "exportSessionSummaryTooltip": "Exportar resumen de la sesión en Markdown",
+    "partyXpTitle": "XP y Nivel de Party",
+    "partyLevelBadge": "Nivel {{level}}",
+    "xpNextLevelHint": "Faltan {{remaining}} XP para Nv {{nextLevel}}",
+    "partyLevelUpAlert": "¡Subida de Nivel! La Party alcanzó el Nivel {{level}}.",
+    "awardXpAmountLabel": "XP a otorgar",
+    "awardXpReasonPlaceholder": "Motivo (ej. Emboscada Goblin)",
+    "awardXpBtn": "Otorgar XP",
+    "resetXpBtn": "Reiniciar",
+    "xpDefaultReason": "Encuentro"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
