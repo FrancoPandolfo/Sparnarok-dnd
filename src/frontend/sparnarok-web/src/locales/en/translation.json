@@ -460,7 +460,15 @@
     "spellLevelLabel": "Lv",
     "restorePactBtn": "Short Rest",
     "restoreAllSlotsBtn": "Restore All",
-    "spellSlotLevelAbbr": "Lv {{level}}"
+    "spellSlotLevelAbbr": "Lv {{level}}",
+    "rulesRefTitle": "D&D 2024 Quick Rules Reference",
+    "rulesRefSearchPlaceholder": "🔍 Search rule or condition...",
+    "rulesRefCategoryLabel": "Rule category",
+    "rulesRefCatAll": "All",
+    "rulesRefCatConditions": "Conditions",
+    "rulesRefCatActions": "Actions",
+    "rulesRefCatCombat": "Combat",
+    "rulesRefEmpty": "No rules found for that search."
   },
   "parties": {
     "myPartiesBtn": "My Parties",

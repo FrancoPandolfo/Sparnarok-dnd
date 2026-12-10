@@ -744,6 +744,13 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '#spell-slots-panel', `${vp.name} - Spell Slots Panel Expanded`);
       await page.locator('#toggle-spell-slots-btn').click();
 
+      await assertWithinViewport(page, '#dm-rules-reference-panel', `${vp.name} - Rules Reference Panel`);
+      await page.locator('#toggle-rules-reference-btn').click();
+      await page.locator('#rules-ref-search-input').fill('Exhaustion');
+      await expect(page.locator('#dm-rules-reference-panel')).toContainText(/Exhaustion/i);
+      await assertWithinViewport(page, '#dm-rules-reference-panel', `${vp.name} - Rules Reference Expanded`);
+      await page.locator('#toggle-rules-reference-btn').click();
+
       await page.locator('#tab-session-notes').click();
       await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Session Notes Tab`);
