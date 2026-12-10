@@ -734,6 +734,15 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '#live-turn-timer', `${vp.name} - Turn Timer`);
       await assertWithinViewport(page, '#live-combat-roster-filter', `${vp.name} - Roster Filter`);
       await assertWithinViewport(page, '#quick-dice-roller', `${vp.name} - Quick Dice Roller`);
+      await assertWithinViewport(page, '#spell-slots-panel', `${vp.name} - Spell Slots Panel`);
+      await page.locator('#toggle-spell-slots-btn').click();
+      await expect(page.locator('#spell-caster-type-select')).toBeVisible();
+      await page.locator('button[aria-label="Slot 1-1"]').click();
+      await expect(page.locator('#toggle-spell-slots-btn')).toContainText('(8/9)');
+      await page.locator('#restore-all-slots-btn').click();
+      await expect(page.locator('#toggle-spell-slots-btn')).toContainText('(9/9)');
+      await assertWithinViewport(page, '#spell-slots-panel', `${vp.name} - Spell Slots Panel Expanded`);
+      await page.locator('#toggle-spell-slots-btn').click();
 
       await page.locator('#tab-session-notes').click();
       await expect(page.locator('#session-notes-editor-panel')).toBeVisible();

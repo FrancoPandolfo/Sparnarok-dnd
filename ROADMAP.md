@@ -445,6 +445,7 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 ## Fase 5: Herramientas de Mesa D&D 2024 (En Progreso)
 
 - **Generador de Botín / Tesoro D&D 2024 (`lootGenerator.ts`)**: Integrado en `PartyStashModal` para el DM con los 4 Tiers oficiales de CR (`0–4`, `5–10`, `11–16`, `17+`), modo *Individual* o *Guarida (Hoard)*, vista previa de monedas e ítems mágicos/tesoros y depósito en un clic hacia el `PartyFund` y el `Party Stash`.
+- **Rastreador de Espacios de Conjuro D&D 2024 (`SpellSlotsPanel.tsx`)**: Integrado en `LiveCombatTracker` con tablas oficiales de *Full Caster*, *Half Caster* y *Pact Magic (Warlock)* niveles 1–20, gasto/recuperación por nivel, Descanso Corto/Largo y persistencia automática por Party en `localStorage`.
 
 
 
