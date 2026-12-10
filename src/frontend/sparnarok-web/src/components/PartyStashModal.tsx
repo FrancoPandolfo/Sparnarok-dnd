@@ -20,6 +20,12 @@ import {
   formatPartyStashJson,
   formatPartyStashMarkdown,
 } from '../utils/partyStashExport';
+import {
+  generateDnd2024Loot,
+  type GeneratedLootResult,
+  type LootCrTier,
+  type LootMode,
+} from '../utils/lootGenerator';
 import { AuthContext } from '../context/AuthContext';
 
 export interface PartyStashModalProps {
@@ -88,6 +94,72 @@ export function PartyStashModal({
   const [totalWeight, setTotalWeight] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isAddFormOpen, setIsAddFormOpen] = useState<boolean>(false);
+
+  // Loot Generator State (D&D 2024)
+  const [isLootPanelOpen, setIsLootPanelOpen] = useState<boolean>(false);
+  const [lootTier, setLootTier] = useState<LootCrTier>('5-10');
+  const [lootMode, setLootMode] = useState<LootMode>('hoard');
+  const [generatedLoot, setGeneratedLoot] = useState<GeneratedLootResult | null>(null);
+  const [isDepositingLoot, setIsDepositingLoot] = useState<boolean>(false);
+  const [lootFeedback, setLootFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const handleRollLoot = () => {
+    setLootFeedback(null);
+    setGeneratedLoot(generateDnd2024Loot(lootTier, lootMode));
+  };
+
+  const handleDepositLoot = async () => {
+    if (!generatedLoot || !activePartyId) return;
+    setIsDepositingLoot(true);
+    setLootFeedback(null);
+    try {
+      const nextFundsPayload: UpdatePartyFundsRequestDto = {
+        copperPieces: funds.copperPieces + generatedLoot.coins.copperPieces,
+        silverPieces: funds.silverPieces + generatedLoot.coins.silverPieces,
+        electrumPieces: funds.electrumPieces + generatedLoot.coins.electrumPieces,
+        goldPieces: funds.goldPieces + generatedLoot.coins.goldPieces,
+        platinumPieces: funds.platinumPieces + generatedLoot.coins.platinumPieces,
+      };
+      const updatedFunds = await apiClient.updatePartyFunds(activePartyId, nextFundsPayload);
+      setFunds(updatedFunds);
+      setEditCp(updatedFunds.copperPieces);
+      setEditSp(updatedFunds.silverPieces);
+      setEditEp(updatedFunds.electrumPieces);
+      setEditGp(updatedFunds.goldPieces);
+      setEditPp(updatedFunds.platinumPieces);
+
+      const addedItems: StashItemDto[] = [];
+      for (const itemReq of generatedLoot.items) {
+        const created = await apiClient.addStashItem(activePartyId, itemReq);
+        addedItems.push(created);
+      }
+      if (addedItems.length > 0) {
+        setItems((prev) => {
+          const existingIds = new Set(prev.map((i) => i.id));
+          const merged = [...addedItems.filter((i) => !existingIds.has(i.id)), ...prev];
+          setTotalWeight(merged.reduce((acc, cur) => acc + cur.weight * cur.quantity, 0));
+          return merged;
+        });
+      }
+
+      setLootFeedback({
+        type: 'success',
+        message: t('stash.lootDepositedSuccess', {
+          items: addedItems.length,
+          gold: generatedLoot.totalGoldValue,
+          defaultValue: '¡Botín depositado! +{{gold}} PO equiv. y {{items}} objeto(s) añadidos al Stash.',
+        }),
+      });
+      setGeneratedLoot(null);
+    } catch {
+      setLootFeedback({
+        type: 'error',
+        message: t('stash.lootDepositError', 'No se pudo depositar el botín en el Stash.'),
+      });
+    } finally {
+      setIsDepositingLoot(false);
+    }
+  };
 
   // Funds State
   const [funds, setFunds] = useState<PartyFundDto>({
@@ -740,7 +812,134 @@ export function PartyStashModal({
                   ✖️ {t('stash.closeFormBtn', 'Cancelar')}
                 </button>
               )}
+
+              {isDm && (
+                <button
+                  type="button"
+                  className={`btn ${isLootPanelOpen ? 'btn-primary' : 'btn-secondary'}`}
+                  id="open-loot-generator-btn"
+                  onClick={() => setIsLootPanelOpen((prev) => !prev)}
+                >
+                  🎲 {t('stash.lootGeneratorBtn', 'Generar Botín (D&D 2024)')}
+                </button>
+              )}
             </div>
+
+            {isDm && isLootPanelOpen && (
+              <section
+                id="loot-generator-panel"
+                className="fade-in"
+                style={{
+                  marginBottom: '1rem',
+                  padding: '0.9rem 1rem',
+                  borderRadius: '10px',
+                  background: 'rgba(15, 23, 42, 0.78)',
+                  border: '1px solid rgba(212, 175, 55, 0.35)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.75rem',
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
+                  <strong style={{ fontSize: '0.9rem', color: '#f8fafc' }}>
+                    💎 {t('stash.lootGeneratorTitle', 'Generador de Botín D&D 2024')}
+                  </strong>
+                  <select
+                    id="loot-tier-select"
+                    aria-label={t('stash.lootTierLabel', 'Nivel de CR')}
+                    className="form-input form-input-sm"
+                    style={{ width: 'auto', minWidth: '115px' }}
+                    value={lootTier}
+                    onChange={(e) => setLootTier(e.target.value as LootCrTier)}
+                  >
+                    <option value="0-4">CR 0 – 4</option>
+                    <option value="5-10">CR 5 – 10</option>
+                    <option value="11-16">CR 11 – 16</option>
+                    <option value="17+">CR 17+</option>
+                  </select>
+                  <select
+                    id="loot-mode-select"
+                    aria-label={t('stash.lootModeLabel', 'Tipo de Tesoro')}
+                    className="form-input form-input-sm"
+                    style={{ width: 'auto', minWidth: '150px' }}
+                    value={lootMode}
+                    onChange={(e) => setLootMode(e.target.value as LootMode)}
+                  >
+                    <option value="hoard">{t('stash.lootModeHoard', 'Tesoro de Guarida (Hoard)')}</option>
+                    <option value="individual">{t('stash.lootModeIndividual', 'Tesoro Individual')}</option>
+                  </select>
+                  <button
+                    type="button"
+                    id="roll-loot-btn"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleRollLoot}
+                  >
+                    🎲 {t('stash.rollLootBtn', 'Tirar Botín')}
+                  </button>
+                </div>
+
+                {lootFeedback && (
+                  <div
+                    id="loot-generator-feedback"
+                    role="status"
+                    style={{
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      color: lootFeedback.type === 'error' ? '#f87171' : '#4ade80',
+                    }}
+                  >
+                    {lootFeedback.type === 'error' ? '⚠️ ' : '✓ '}
+                    {lootFeedback.message}
+                  </div>
+                )}
+
+                {generatedLoot && (
+                  <div
+                    id="loot-preview-box"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.5rem',
+                      padding: '0.7rem',
+                      borderRadius: '8px',
+                      background: 'rgba(30, 41, 59, 0.72)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      fontSize: '0.84rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', color: '#fde68a' }}>
+                      <span>🪙 <strong>{generatedLoot.totalGoldValue.toLocaleString()} {t('stash.goldAbbr', 'PO')}</strong>:</span>
+                      {generatedLoot.coins.platinumPieces > 0 && <span>{generatedLoot.coins.platinumPieces} {t('stash.platinumAbbr', 'PL')}</span>}
+                      {generatedLoot.coins.goldPieces > 0 && <span>{generatedLoot.coins.goldPieces} {t('stash.goldAbbr', 'PO')}</span>}
+                      {generatedLoot.coins.silverPieces > 0 && <span>{generatedLoot.coins.silverPieces} {t('stash.silverAbbr', 'PP')}</span>}
+                      {generatedLoot.coins.copperPieces > 0 && <span>{generatedLoot.coins.copperPieces} {t('stash.copperAbbr', 'PC')}</span>}
+                    </div>
+
+                    {generatedLoot.items.length > 0 && (
+                      <ul style={{ margin: 0, paddingLeft: '1.2rem', color: '#e2e8f0' }}>
+                        {generatedLoot.items.map((item) => (
+                          <li key={item.name}>
+                            <strong>{item.name}</strong> ({item.rarity} • {item.itemType})
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div>
+                      <button
+                        type="button"
+                        id="deposit-loot-btn"
+                        className="btn btn-success btn-sm"
+                        disabled={isDepositingLoot}
+                        onClick={handleDepositLoot}
+                      >
+                        🪙 {isDepositingLoot ? t('common.saving', 'Guardando...') : t('stash.depositLootBtn', 'Depositar en el Stash')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Formulario de Adición con Autocompletado */}
             {isAddFormOpen && (

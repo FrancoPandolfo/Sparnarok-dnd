@@ -274,6 +274,52 @@ async function setupCommonRoutes(page: Page, creaturesRef: typeof mockCreatures)
       });
       return;
     }
+    if (url.includes('/stash') && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: `loot-item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: body?.name || 'Loot Item',
+          quantity: body?.quantity ?? 1,
+          weight: body?.weight ?? 0.5,
+          description: body?.description || '',
+          rarity: body?.rarity || 'Uncommon',
+          itemType: body?.itemType || 'Treasure',
+          isOfficialSrd: Boolean(body?.isOfficialSrd),
+          addedByUserId: DM_USER_ID,
+          addedAt: new Date().toISOString(),
+        }),
+      });
+      return;
+    }
+    if (url.includes('/funds') && route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      const totalGoldEquivalent = Number(
+        (
+          (body?.copperPieces ?? 0) * 0.01 +
+          (body?.silverPieces ?? 0) * 0.1 +
+          (body?.electrumPieces ?? 0) * 0.5 +
+          (body?.goldPieces ?? 0) +
+          (body?.platinumPieces ?? 0) * 10
+        ).toFixed(2)
+      );
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          partyId: PARTY_ID,
+          copperPieces: body?.copperPieces ?? 0,
+          silverPieces: body?.silverPieces ?? 0,
+          electrumPieces: body?.electrumPieces ?? 0,
+          goldPieces: body?.goldPieces ?? 0,
+          platinumPieces: body?.platinumPieces ?? 0,
+          totalGoldEquivalent,
+        }),
+      });
+      return;
+    }
     if (url.includes('/stash') && url.includes('/logs')) {
       await route.fulfill({
         status: 200,
@@ -696,6 +742,16 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await page.locator('#tab-session-stash').click();
       await expect(page.locator('#pane-session-stash')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Party Stash Tab`);
+
+      // Generador de Botín D&D 2024: generar y depositar en Stash (verificando responsive)
+      await page.locator('#open-loot-generator-btn').click();
+      await expect(page.locator('#loot-generator-panel')).toBeVisible();
+      await assertWithinViewport(page, '#loot-generator-panel', `${vp.name} - Loot Generator Panel`);
+      await page.locator('#roll-loot-btn').click();
+      await expect(page.locator('#loot-preview-box')).toBeVisible();
+      await page.locator('#deposit-loot-btn').click();
+      await expect(page.locator('#loot-generator-feedback')).toContainText(/Botín depositado|Loot deposited/i);
+      await page.locator('#open-loot-generator-btn').click();
 
       await page.locator('#close-live-session-modal-btn').click();
     }
