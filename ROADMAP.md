@@ -464,5 +464,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 
 - **Respaldo Portable de Campaña en JSON (`campaignBackup.ts`)**: Botones **Respaldo .json** y **Restaurar .json** en la cabecera de `LiveSessionModal` para exportar e importar con validación y recarga instantánea todo el estado local de la Party (Espacios de Conjuro, XP/Nivel, NPCs guardados y Reloj de Campaña/Clima).
 
+---
+
+## Fase 8: Personalización y Accesibilidad (En Progreso)
+
+- **Selector de Tema Oscuro / Pergamino (`Navbar.tsx` + `index.css`)**: Alternancia en vivo entre el tema Oscuro Códice y el tema Pergamino Claro (`data-theme="parchment"`) con persistencia automática en `localStorage` (`sparnarok_theme`).
+
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { AuthModal } from './AuthModal';
@@ -31,6 +31,26 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'parchment'>(() => {
+    try {
+      return window.localStorage.getItem('sparnarok_theme') === 'parchment' ? 'parchment' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('sparnarok_theme', theme);
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'parchment' : 'dark'));
+  };
 
   const handleToggleLanguage = () => {
     const nextLang = i18n.language.startsWith('es') ? 'en' : 'es';
@@ -119,6 +139,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             title={t('app.nav.ingestCsv')}
           >
             📥 {t('app.nav.ingestCsv')}
+          </button>
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            className="btn btn-outline btn-sm"
+            onClick={handleToggleTheme}
+            aria-label={
+              theme === 'dark'
+                ? t('app.switchThemeParchment', 'Modo Pergamino')
+                : t('app.switchThemeDark', 'Modo Oscuro')
+            }
+            title={
+              theme === 'dark'
+                ? t('app.switchThemeParchment', 'Modo Pergamino')
+                : t('app.switchThemeDark', 'Modo Oscuro')
+            }
+          >
+            {theme === 'dark' ? '📜' : '🌙'}{' '}
+            {theme === 'dark'
+              ? t('app.themeParchmentShort', 'Pergamino')
+              : t('app.themeDarkShort', 'Oscuro')}
           </button>
           <button
             type="button"

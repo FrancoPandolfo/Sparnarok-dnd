@@ -698,6 +698,12 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await expect(page.locator('.creatures-grid')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Bestiary`);
 
+      // Theme switcher check (dark -> parchment -> dark)
+      await page.locator('#theme-toggle-btn').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'parchment');
+      await page.locator('#theme-toggle-btn').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
       // Compare modal
       await page.locator('#open-compare-creatures-btn').click();
       await expect(page.locator('[data-testid="creature-compare-modal"]')).toBeVisible();
