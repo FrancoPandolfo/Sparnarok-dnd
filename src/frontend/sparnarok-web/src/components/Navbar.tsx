@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { AuthModal } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 
 export interface NavbarProps {
   activeTab: 'bestiary' | 'simulation';
@@ -31,6 +32,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      setIsShortcutsModalOpen((prev) => !prev);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
   const [theme, setTheme] = useState<'dark' | 'parchment'>(() => {
     try {
       return window.localStorage.getItem('sparnarok_theme') === 'parchment' ? 'parchment' : 'dark';
@@ -139,6 +156,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             title={t('app.nav.ingestCsv')}
           >
             📥 {t('app.nav.ingestCsv')}
+          </button>
+          <button
+            type="button"
+            id="open-shortcuts-modal-btn"
+            className="btn btn-outline btn-sm"
+            onClick={() => setIsShortcutsModalOpen(true)}
+            aria-label={t('app.shortcuts.title', 'Atajos de Teclado')}
+            title={`${t('app.shortcuts.title', 'Atajos de Teclado')} (?)`}
+          >
+            ⌨️
           </button>
           <button
             type="button"
@@ -264,6 +291,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       <UserProfileModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
+      />
+
+      <KeyboardShortcutsModal
+        isOpen={isShortcutsModalOpen}
+        onClose={() => setIsShortcutsModalOpen(false)}
       />
     </>
   );

@@ -8,6 +8,14 @@
     "switchThemeDark": "Cambiar a Modo Oscuro",
     "themeParchmentShort": "Pergamino",
     "themeDarkShort": "Oscuro",
+    "shortcuts": {
+      "title": "Atajos de Teclado",
+      "toggleHelp": "Abrir / cerrar esta guía de atajos",
+      "closeModal": "Cerrar modal activo",
+      "nextTurn": "Siguiente turno (DM en Modo Partida)",
+      "prevTurn": "Turno anterior (DM en Modo Partida)",
+      "toggleTimer": "Iniciar / pausar temporizador de turno"
+    },
     "currentLanguage": "Idioma actual: Español",
     "nav": {
       "bestiary": "Bestiario del Códice",

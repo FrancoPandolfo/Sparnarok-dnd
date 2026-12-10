@@ -8,6 +8,14 @@
     "switchThemeDark": "Switch to Dark Mode",
     "themeParchmentShort": "Parchment",
     "themeDarkShort": "Dark",
+    "shortcuts": {
+      "title": "Keyboard Shortcuts",
+      "toggleHelp": "Open / close this shortcuts guide",
+      "closeModal": "Close active modal",
+      "nextTurn": "Next turn (DM in Live Session)",
+      "prevTurn": "Previous turn (DM in Live Session)",
+      "toggleTimer": "Start / pause turn timer"
+    },
     "currentLanguage": "Current language: English",
     "nav": {
       "bestiary": "Codex Bestiary",

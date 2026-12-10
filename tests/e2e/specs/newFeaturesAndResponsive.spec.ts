@@ -704,6 +704,12 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await page.locator('#theme-toggle-btn').click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
+      // Keyboard shortcuts help modal check
+      await page.locator('#open-shortcuts-modal-btn').click();
+      await expect(page.locator('#keyboard-shortcuts-modal')).toBeVisible();
+      await assertWithinViewport(page, '#keyboard-shortcuts-modal', `${vp.name} - Keyboard Shortcuts Modal`);
+      await page.locator('#close-shortcuts-modal-btn').click();
+
       // Compare modal
       await page.locator('#open-compare-creatures-btn').click();
       await expect(page.locator('[data-testid="creature-compare-modal"]')).toBeVisible();
