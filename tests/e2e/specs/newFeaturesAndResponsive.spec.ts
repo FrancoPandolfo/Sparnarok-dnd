@@ -767,6 +767,12 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '#quick-npc-panel', `${vp.name} - Quick NPC Panel Expanded`);
       await page.locator('#toggle-quick-npc-btn').click();
 
+      await assertWithinViewport(page, '#campaign-clock-panel', `${vp.name} - Campaign Clock Panel`);
+      await page.locator('#toggle-campaign-clock-btn').click();
+      await page.locator('#clock-plus-1h-btn').click();
+      await assertWithinViewport(page, '#campaign-clock-panel', `${vp.name} - Campaign Clock Expanded`);
+      await page.locator('#toggle-campaign-clock-btn').click();
+
       await page.locator('#tab-session-notes').click();
       await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Session Notes Tab`);

@@ -43,6 +43,7 @@ import { SpellSlotsPanel } from './SpellSlotsPanel';
 import { DmRulesReferencePanel } from './DmRulesReferencePanel';
 import { PartyXpPanel } from './PartyXpPanel';
 import { QuickNpcGeneratorPanel } from './QuickNpcGeneratorPanel';
+import { CampaignClockPanel } from './CampaignClockPanel';
 
 const generateSafeId = (): string => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -1954,6 +1955,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       <PartyXpPanel partyId={effectivePartyId} isDm={isDm} />
 
       {isDm && <QuickNpcGeneratorPanel partyId={effectivePartyId} />}
+
+      <CampaignClockPanel partyId={effectivePartyId} isDm={isDm} />
 
       {isDm && (
         <LiveCombatLogPanel

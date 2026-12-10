@@ -484,7 +484,18 @@
     "npcGenerateBtn": "Generate NPC",
     "npcSaveBtn": "Save",
     "npcTraitLabel": "Trait",
-    "npcMotivationLabel": "Motivation"
+    "npcMotivationLabel": "Motivation",
+    "clockDayLabel": "Day {{day}}",
+    "clockWeatherLabel": "Weather",
+    "clockRollWeatherBtn": "Weather",
+    "weather": {
+      "clear": "Clear",
+      "cloudy": "Cloudy",
+      "rain": "Rain",
+      "storm": "Storm",
+      "fog": "Fog",
+      "snow": "Snow"
+    }
   },
   "parties": {
     "myPartiesBtn": "My Parties",
