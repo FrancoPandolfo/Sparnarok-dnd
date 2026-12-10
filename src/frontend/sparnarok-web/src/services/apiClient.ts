@@ -73,8 +73,17 @@ async function throwIfHttpError(response: Response, fallbackMessage: string): Pr
   }
 
   const errorData = await response.json().catch(() => null);
+  let validationDetail: string | null = null;
+  if (errorData?.errors && typeof errorData.errors === 'object') {
+    const firstKey = Object.keys(errorData.errors)[0];
+    const firstList = firstKey ? errorData.errors[firstKey] : null;
+    if (Array.isArray(firstList) && typeof firstList[0] === 'string') {
+      validationDetail = firstList[0];
+    }
+  }
   const msg =
     errorData?.detail ||
+    validationDetail ||
     errorData?.title ||
     errorData?.message ||
     `${fallbackMessage} (HTTP ${response.status})`;
@@ -605,7 +614,7 @@ export const INITIAL_CREATURES: CreatureResponseDto[] = [
 
 export const CANONICAL_WEAPONS: WeaponDto[] = [
   {
-    id: 'w0000001-0000-0000-0000-000000000001',
+    id: 'd0000001-0000-0000-0000-000000000001',
     name: 'Longsword',
     damage: '1d8',
     damageType: 'Slashing',
@@ -614,7 +623,7 @@ export const CANONICAL_WEAPONS: WeaponDto[] = [
     cost: '15 GP',
   },
   {
-    id: 'w0000001-0000-0000-0000-000000000002',
+    id: 'd0000001-0000-0000-0000-000000000002',
     name: 'Halberd',
     damage: '1d10',
     damageType: 'Slashing',
@@ -623,7 +632,7 @@ export const CANONICAL_WEAPONS: WeaponDto[] = [
     cost: '20 GP',
   },
   {
-    id: 'w0000001-0000-0000-0000-000000000003',
+    id: 'd0000001-0000-0000-0000-000000000003',
     name: 'Rapier',
     damage: '1d8',
     damageType: 'Piercing',
@@ -632,7 +641,7 @@ export const CANONICAL_WEAPONS: WeaponDto[] = [
     cost: '25 GP',
   },
   {
-    id: 'w0000001-0000-0000-0000-000000000004',
+    id: 'd0000001-0000-0000-0000-000000000004',
     name: 'Greatsword',
     damage: '2d6',
     damageType: 'Slashing',
@@ -641,7 +650,7 @@ export const CANONICAL_WEAPONS: WeaponDto[] = [
     cost: '50 GP',
   },
   {
-    id: 'w0000001-0000-0000-0000-000000000005',
+    id: 'd0000001-0000-0000-0000-000000000005',
     name: 'Dagger',
     damage: '1d4',
     damageType: 'Piercing',
@@ -1674,11 +1683,33 @@ export const apiClient = {
    * Ejecuta una simulación estocástica de combate masiva por el método de Monte Carlo.
    */
   async runMontecarlo(request: MontecarloRequestDto): Promise<MontecarloResultDto> {
+    const normalizeGuid = (val?: string | null): string | undefined => {
+      if (!val) return undefined;
+      const trimmed = val.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
+    };
+
+    const sanitizedRequest: MontecarloRequestDto = {
+      ...request,
+      combatantAId: normalizeGuid(request.combatantAId),
+      weaponAId: normalizeGuid(request.weaponAId),
+      combatantBId: normalizeGuid(request.combatantBId),
+      weaponBId: normalizeGuid(request.weaponBId),
+      teamA: request.teamA?.map((m) => ({
+        creatureId: m.creatureId.trim(),
+        weaponId: normalizeGuid(m.weaponId),
+      })),
+      teamB: request.teamB?.map((m) => ({
+        creatureId: m.creatureId.trim(),
+        weaponId: normalizeGuid(m.weaponId),
+      })),
+    };
+
     try {
       const response = await fetch(`${BASE_URL}/api/simulation/montecarlo`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(request),
+        body: JSON.stringify(sanitizedRequest),
       });
 
       if (response.ok) {

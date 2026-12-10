@@ -30,7 +30,7 @@ const generateSafeId = (): string => {
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 };
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useDebounce } from '../hooks/useDebounce';
 import {
@@ -290,6 +290,9 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   // Sincronizar selección inicial cuando las criaturas o armas cargan asíncronamente
   React.useEffect(() => {
     if (creatures.length > 0) {
+      const defaultWeaponA = weapons[0]?.id || '';
+      const defaultWeaponB = (weapons.length > 1 ? weapons[1].id : weapons[0]?.id) || '';
+
       setTeamA((prev) => {
         if (prev.length === 0 || !prev[0].creatureId) {
           const firstCreature = creatures[0];
@@ -297,9 +300,22 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
             {
               id: 'member-a-0',
               creatureId: firstCreature.id,
-              weaponId: firstCreature.expectedDpr ? undefined : weapons[0]?.id || '',
+              weaponId: firstCreature.expectedDpr ? undefined : defaultWeaponA,
             },
           ];
+        }
+        // Si las armas llegaron después que las criaturas, rellenar weaponId vacío en combatientes sin DPR
+        if (defaultWeaponA) {
+          let changed = false;
+          const next = prev.map((m) => {
+            const c = creatures.find((x) => x.id === m.creatureId);
+            if (c && !c.expectedDpr && !m.weaponId) {
+              changed = true;
+              return { ...m, weaponId: defaultWeaponA };
+            }
+            return m;
+          });
+          if (changed) return next;
         }
         return prev;
       });
@@ -311,11 +327,21 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
             {
               id: 'member-b-0',
               creatureId: secondCreature.id,
-              weaponId: secondCreature.expectedDpr
-                ? undefined
-                : (weapons.length > 1 ? weapons[1].id : weapons[0]?.id) || '',
+              weaponId: secondCreature.expectedDpr ? undefined : defaultWeaponB,
             },
           ];
+        }
+        if (defaultWeaponB) {
+          let changed = false;
+          const next = prev.map((m) => {
+            const c = creatures.find((x) => x.id === m.creatureId);
+            if (c && !c.expectedDpr && !m.weaponId) {
+              changed = true;
+              return { ...m, weaponId: defaultWeaponB };
+            }
+            return m;
+          });
+          if (changed) return next;
         }
         return prev;
       });
@@ -417,25 +443,31 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     const firstCreatureA = allCreatures.find((x) => x.id === teamA[0]?.creatureId);
     const firstCreatureB = allCreatures.find((x) => x.id === teamB[0]?.creatureId);
 
+    const normalizeWeaponId = (creature: CreatureResponseDto | undefined, rawId?: string): string | undefined => {
+      if (creature?.expectedDpr) return undefined;
+      const trimmed = rawId?.trim();
+      return trimmed ? trimmed : undefined;
+    };
+
     const payload: MontecarloRequestDto = {
       teamA: teamA.map((m) => {
         const c = allCreatures.find((x) => x.id === m.creatureId);
         return {
           creatureId: m.creatureId,
-          weaponId: c?.expectedDpr ? undefined : m.weaponId,
+          weaponId: normalizeWeaponId(c, m.weaponId),
         };
       }),
       teamB: teamB.map((m) => {
         const c = allCreatures.find((x) => x.id === m.creatureId);
         return {
           creatureId: m.creatureId,
-          weaponId: c?.expectedDpr ? undefined : m.weaponId,
+          weaponId: normalizeWeaponId(c, m.weaponId),
         };
       }),
       combatantAId: teamA[0]?.creatureId,
-      weaponAId: firstCreatureA?.expectedDpr ? undefined : teamA[0]?.weaponId,
+      weaponAId: normalizeWeaponId(firstCreatureA, teamA[0]?.weaponId),
       combatantBId: teamB[0]?.creatureId,
-      weaponBId: firstCreatureB?.expectedDpr ? undefined : teamB[0]?.weaponId,
+      weaponBId: normalizeWeaponId(firstCreatureB, teamB[0]?.weaponId),
       targetingStrategy,
       iterations,
     };
@@ -455,8 +487,8 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         ...prev.slice(0, 9),
       ]);
       onSimulationCompleted?.(response);
-    } catch {
-      setErrorMessage(t('simulation.errorSimulating'));
+    } catch (err) {
+      setErrorMessage(err instanceof ApiHttpError ? err.message : t('simulation.errorSimulating'));
     } finally {
       setIsSimulating(false);
     }

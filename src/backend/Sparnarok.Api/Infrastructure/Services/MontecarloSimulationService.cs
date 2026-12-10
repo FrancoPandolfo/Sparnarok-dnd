@@ -234,6 +234,8 @@ public class MontecarloSimulationService : IMontecarloSimulationService
         var creaturesDict = await _context.Creatures
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
+            .Include(c => c.Actions)
+            .Include(c => c.KnownMasteries)
             .Where(c => uniqueCreatureIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, cancellationToken);
 
