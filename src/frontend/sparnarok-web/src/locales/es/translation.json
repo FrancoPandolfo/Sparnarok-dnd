@@ -294,7 +294,17 @@
     "emptyLogs": "No hay registros de actividad o transacciones aún para esta Party.",
     "insufficientGold": "Fondos insuficientes en el Party Fund para iniciar este proyecto.",
     "liveSyncBadge": "⚡ En Vivo",
-    "defaultPartyName": "Party"
+    "defaultPartyName": "Party",
+    "lootGeneratorBtn": "Generar Botín (D&D 2024)",
+    "lootGeneratorTitle": "Generador de Botín D&D 2024",
+    "lootTierLabel": "Nivel de CR",
+    "lootModeLabel": "Tipo de Tesoro",
+    "lootModeHoard": "Tesoro de Guarida (Hoard)",
+    "lootModeIndividual": "Tesoro Individual",
+    "rollLootBtn": "Tirar Botín",
+    "depositLootBtn": "Depositar en el Stash",
+    "lootDepositedSuccess": "¡Botín depositado! +{{gold}} PO equiv. y {{items}} objeto(s) añadidos al Stash.",
+    "lootDepositError": "No se pudo depositar el botín en el Stash."
   },
   "liveCombat": {
     "openLiveSessionBtn": "Modo Partida",

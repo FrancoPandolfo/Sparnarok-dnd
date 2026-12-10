@@ -294,7 +294,17 @@
     "emptyLogs": "No activity or transaction logs yet for this party.",
     "insufficientGold": "Insufficient gold in the Party Fund to start this project.",
     "liveSyncBadge": "⚡ Live Sync",
-    "defaultPartyName": "Party"
+    "defaultPartyName": "Party",
+    "lootGeneratorBtn": "Generate Loot (D&D 2024)",
+    "lootGeneratorTitle": "D&D 2024 Loot Generator",
+    "lootTierLabel": "CR Tier",
+    "lootModeLabel": "Treasure Type",
+    "lootModeHoard": "Treasure Hoard",
+    "lootModeIndividual": "Individual Treasure",
+    "rollLootBtn": "Roll Loot",
+    "depositLootBtn": "Deposit into Stash",
+    "lootDepositedSuccess": "Loot deposited! +{{gold}} GP equiv. and {{items}} item(s) added to Stash.",
+    "lootDepositError": "Could not deposit loot into the Stash."
   },
   "liveCombat": {
     "openLiveSessionBtn": "Live Session",

@@ -440,5 +440,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 - **Bestiario, Simulador, Notas y Stash**: Filtros por CR y ordenamiento multidimensional, comparador de criaturas lado a lado, duplicación de criaturas, exportación e importación JSON del Bestiario, historial persistente de simulaciones y exportación en JSON/Markdown, búsqueda y exportación `.md` en Notas de Sesión, y exportación JSON/Markdown del Party Stash.
 - **Calidad, i18n y Responsive**: Paridad 100% bilingüe (`es`/`en`) verificada automáticamente en Vitest, y auditoría responsive automatizada en Playwright (Desktop `1280×800`, Tablet `768×1024`, Mobile `390×844`) sin overflow horizontal.
 
+---
+
+## Fase 5: Herramientas de Mesa D&D 2024 (En Progreso)
+
+- **Generador de Botín / Tesoro D&D 2024 (`lootGenerator.ts`)**: Integrado en `PartyStashModal` para el DM con los 4 Tiers oficiales de CR (`0–4`, `5–10`, `11–16`, `17+`), modo *Individual* o *Guarida (Hoard)*, vista previa de monedas e ítems mágicos/tesoros y depósito en un clic hacia el `PartyFund` y el `Party Stash`.
+
 
 
