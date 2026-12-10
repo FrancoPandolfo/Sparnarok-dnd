@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   ArmorDto,
@@ -17,6 +17,7 @@ import { ActionFormModal } from './ActionFormModal';
 import { CreatureCompareModal } from './CreatureCompareModal';
 import { useDebounce } from '../hooks/useDebounce';
 import { apiClient } from '../services/apiClient';
+import { parseBestiaryImportJson } from '../utils/bestiaryImport';
 
 export interface BestiaryViewProps {
   creatures: CreatureResponseDto[];
@@ -73,6 +74,9 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const [selectedCrRange, setSelectedCrRange] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('name-asc');
   const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
+  const [isImportingJson, setIsImportingJson] = useState<boolean>(false);
+  const [importFeedback, setImportFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -232,6 +236,56 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     await onLearnMastery(creatureId, masteryId);
   };
 
+  const handleImportBestiaryJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsImportingJson(true);
+    setImportFeedback(null);
+    try {
+      const text = await file.text();
+      const parsed = parseBestiaryImportJson(text);
+      if (parsed.error || parsed.creatures.length === 0) {
+        setImportFeedback({
+          type: 'error',
+          message: parsed.error || t('bestiary.importJsonError', 'No se pudo importar el archivo JSON.'),
+        });
+        return;
+      }
+
+      let importedCount = 0;
+      for (const dto of parsed.creatures) {
+        await onCreateCreature(dto);
+        importedCount += 1;
+      }
+
+      setSearchTerm('');
+      setSearchResults(null);
+      setImportFeedback({
+        type: 'success',
+        message:
+          parsed.skipped > 0
+            ? t('bestiary.importJsonSuccessSkipped', {
+                imported: importedCount,
+                skipped: parsed.skipped,
+                defaultValue: 'Se importaron {{imported}} criatura(s) ({{skipped}} omitidas).',
+              })
+            : t('bestiary.importJsonSuccess', {
+                imported: importedCount,
+                defaultValue: 'Se importaron {{imported}} criatura(s) al Bestiario.',
+              }),
+      });
+    } catch {
+      setImportFeedback({
+        type: 'error',
+        message: t('bestiary.importJsonError', 'Error al importar las criaturas desde el archivo JSON.'),
+      });
+    } finally {
+      setIsImportingJson(false);
+    }
+  };
+
   return (
     <section className="bestiary-section">
       {/* Barra de Búsqueda y Filtros */}
@@ -358,6 +412,24 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             </button>
           )}
 
+          <input
+            ref={importFileInputRef}
+            id="import-bestiary-json-input"
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={handleImportBestiaryJson}
+          />
+          <button
+            type="button"
+            id="import-bestiary-json-btn"
+            className="btn btn-secondary btn-sm"
+            disabled={isImportingJson}
+            onClick={() => importFileInputRef.current?.click()}
+          >
+            ⬆ {isImportingJson ? t('common.saving', 'Importando...') : t('bestiary.importJsonBtn', 'Importar JSON')}
+          </button>
+
           {(searchTerm || selectedSize || selectedType || selectedCrRange || sortBy !== 'name-asc') && (
             <button
               type="button"
@@ -373,6 +445,21 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
 
       <div className="bestiary-count-bar">
         <span>{t('bestiary.totalCount', { count: filteredCreatures.length })}</span>
+        {importFeedback && (
+          <span
+            id="bestiary-import-feedback"
+            role="status"
+            style={{
+              marginLeft: '12px',
+              fontSize: '0.85rem',
+              color: importFeedback.type === 'error' ? '#f87171' : '#4ade80',
+              fontWeight: 600,
+            }}
+          >
+            {importFeedback.type === 'error' ? '⚠️ ' : '✓ '}
+            {importFeedback.message}
+          </span>
+        )}
         {isSearching && (
           <span className="search-loading-indicator" style={{ marginLeft: '12px', fontSize: '0.85rem', color: 'var(--color-gold)' }}>
             <span className="spinner-inline" style={{ width: '0.75rem', height: '0.75rem', marginRight: '6px' }} />

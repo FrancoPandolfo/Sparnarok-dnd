@@ -1,0 +1,167 @@
+import type {
+  CreateCreatureRequestDto,
+  CreatureSize,
+  CreatureType,
+} from '../types/dnd';
+
+const VALID_SIZES: readonly CreatureSize[] = [
+  'Tiny',
+  'Small',
+  'Medium',
+  'Large',
+  'Huge',
+  'Gargantuan',
+];
+
+const VALID_TYPES: readonly CreatureType[] = [
+  'Aberration',
+  'Beast',
+  'Celestial',
+  'Construct',
+  'Dragon',
+  'Elemental',
+  'Fey',
+  'Fiend',
+  'Giant',
+  'Humanoid',
+  'Monstrosity',
+  'Ooze',
+  'Plant',
+  'Undead',
+];
+
+export interface BestiaryImportResult {
+  creatures: CreateCreatureRequestDto[];
+  skipped: number;
+  error?: string;
+}
+
+function clampNumber(val: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function normalizeSize(raw: unknown): CreatureSize {
+  if (typeof raw === 'string') {
+    const match = VALID_SIZES.find((s) => s.toLowerCase() === raw.trim().toLowerCase());
+    if (match) return match;
+  }
+  return 'Medium';
+}
+
+function normalizeType(raw: unknown): CreatureType {
+  if (typeof raw === 'string') {
+    const match = VALID_TYPES.find((t) => t.toLowerCase() === raw.trim().toLowerCase());
+    if (match) return match;
+  }
+  return 'Humanoid';
+}
+
+/**
+ * Parsea y valida un archivo JSON exportado del Bestiario de Sparnarok
+ * (acepta tanto `{ creatures: [...] }` como un array JSON directo `[...]`).
+ */
+export function parseBestiaryImportJson(rawJson: string): BestiaryImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return {
+      creatures: [],
+      skipped: 0,
+      error: 'El archivo no contiene un JSON válido.',
+    };
+  }
+
+  let rawList: unknown[] | null = null;
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (
+    parsed &&
+    typeof parsed === 'object' &&
+    'creatures' in parsed &&
+    Array.isArray((parsed as { creatures: unknown }).creatures)
+  ) {
+    rawList = (parsed as { creatures: unknown[] }).creatures;
+  }
+
+  if (!rawList) {
+    return {
+      creatures: [],
+      skipped: 0,
+      error: 'Formato inválido: se esperaba un array de criaturas o un objeto con la propiedad "creatures".',
+    };
+  }
+
+  const creatures: CreateCreatureRequestDto[] = [];
+  let skipped = 0;
+
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') {
+      skipped += 1;
+      continue;
+    }
+
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (!name) {
+      skipped += 1;
+      continue;
+    }
+
+    const abilities =
+      rec.abilityScores && typeof rec.abilityScores === 'object'
+        ? (rec.abilityScores as Record<string, unknown>)
+        : {};
+    const hpObj =
+      rec.hitPoints && typeof rec.hitPoints === 'object'
+        ? (rec.hitPoints as Record<string, unknown>)
+        : {};
+    const acObj =
+      rec.armorClass && typeof rec.armorClass === 'object'
+        ? (rec.armorClass as Record<string, unknown>)
+        : {};
+
+    const maxDexRaw = acObj.maxDexterityModifier ?? rec.maxDexterityModifier;
+    const maxDexterityModifier =
+      maxDexRaw === null || maxDexRaw === undefined || maxDexRaw === ''
+        ? null
+        : clampNumber(maxDexRaw, 2, 0, 10);
+
+    creatures.push({
+      name,
+      size: normalizeSize(rec.size),
+      type: normalizeType(rec.type),
+      alignment: typeof rec.alignment === 'string' && rec.alignment.trim() ? rec.alignment.trim() : 'Unaligned',
+      challengeRating: clampNumber(rec.challengeRating, 0, 0, 30),
+      speedFeet: clampNumber(rec.speedFeet, 30, 0, 300),
+      strength: clampNumber(abilities.strength ?? rec.strength, 10, 1, 30),
+      dexterity: clampNumber(abilities.dexterity ?? rec.dexterity, 10, 1, 30),
+      constitution: clampNumber(abilities.constitution ?? rec.constitution, 10, 1, 30),
+      intelligence: clampNumber(abilities.intelligence ?? rec.intelligence, 10, 1, 30),
+      wisdom: clampNumber(abilities.wisdom ?? rec.wisdom, 10, 1, 30),
+      charisma: clampNumber(abilities.charisma ?? rec.charisma, 10, 1, 30),
+      maxHitPoints: clampNumber(hpObj.max ?? rec.maxHitPoints, 10, 1, 9999),
+      armorClassBase: clampNumber(acObj.base ?? rec.armorClassBase ?? rec.effectiveArmorClass, 10, 1, 40),
+      shieldBonus: clampNumber(acObj.shieldBonus ?? rec.shieldBonus, 0, 0, 10),
+      allowsDexterityModifier:
+        typeof acObj.allowsDexterityModifier === 'boolean'
+          ? acObj.allowsDexterityModifier
+          : typeof rec.allowsDexterityModifier === 'boolean'
+          ? rec.allowsDexterityModifier
+          : true,
+      maxDexterityModifier,
+    });
+  }
+
+  if (creatures.length === 0) {
+    return {
+      creatures: [],
+      skipped,
+      error: 'No se encontraron criaturas válidas para importar en el JSON.',
+    };
+  }
+
+  return { creatures, skipped };
+}
