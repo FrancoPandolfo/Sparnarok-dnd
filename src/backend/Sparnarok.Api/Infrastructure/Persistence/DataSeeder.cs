@@ -16,6 +16,8 @@ public static class DataSeeder
     /// </summary>
     public static void SeedInitialData(SparnarokDbContext db)
     {
+        SeedWeaponsIfEmpty(db);
+
         if (db.Creatures.Any())
         {
             return;
@@ -173,6 +175,33 @@ public static class DataSeeder
         creatures.Add(cube);
 
         db.Creatures.AddRange(creatures);
+        db.SaveChanges();
+    }
+
+    /// <summary>
+    /// Siembra el catálogo base de armas canónicas D&amp;D 5e (2024) con GUIDs deterministas si la tabla está vacía.
+    /// Se ejecuta independientemente de la tabla de criaturas para cubrir despliegues existentes sin armas.
+    /// </summary>
+    public static void SeedWeaponsIfEmpty(SparnarokDbContext db)
+    {
+        if (db.Weapons.Any())
+        {
+            return;
+        }
+
+        var weapons = new List<Weapon>
+        {
+            new("Longsword", "1d8", DamageType.Slashing, "Versatile (1d10)", 3, "15 GP", Guid.Parse("d0000001-0000-0000-0000-000000000001")),
+            new("Halberd", "1d10", DamageType.Slashing, "Heavy, Reach, Two-Handed", 6, "20 GP", Guid.Parse("d0000001-0000-0000-0000-000000000002")),
+            new("Rapier", "1d8", DamageType.Piercing, "Finesse", 2, "25 GP", Guid.Parse("d0000001-0000-0000-0000-000000000003")),
+            new("Greatsword", "2d6", DamageType.Slashing, "Heavy, Two-Handed", 6, "50 GP", Guid.Parse("d0000001-0000-0000-0000-000000000004")),
+            new("Dagger", "1d4", DamageType.Piercing, "Finesse, Light, Thrown (Range 20/60)", 1, "2 GP", Guid.Parse("d0000001-0000-0000-0000-000000000005")),
+            new("Longbow", "1d8", DamageType.Piercing, "Ammunition, Heavy, Two-Handed", 2, "50 GP", Guid.Parse("d0000001-0000-0000-0000-000000000006")),
+            new("Mace", "1d6", DamageType.Bludgeoning, "Simple", 4, "5 GP", Guid.Parse("d0000001-0000-0000-0000-000000000007")),
+            new("Shortsword", "1d6", DamageType.Piercing, "Finesse, Light", 2, "10 GP", Guid.Parse("d0000001-0000-0000-0000-000000000008")),
+        };
+
+        db.Weapons.AddRange(weapons);
         db.SaveChanges();
     }
 }

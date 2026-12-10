@@ -91,7 +91,7 @@ const mockCreatures = [
 
 const mockWeapons = [
   {
-    id: 'w0000001-0000-0000-0000-000000000001',
+    id: 'd0000001-0000-0000-0000-000000000001',
     name: 'Longsword',
     damage: '1d8',
     damageType: 'Slashing',
@@ -206,7 +206,7 @@ async function setupCommonRoutes(page: Page, creaturesRef: typeof mockCreatures)
       const body = req.postDataJSON();
       const created = {
         ...creaturesRef[0],
-        id: `c-dup-${Date.now()}`,
+        id: `c0000001-0000-0000-0000-${String(Date.now()).slice(-12)}`,
         name: body?.name || 'Duplicated Creature',
         size: body?.size || 'Medium',
         type: body?.type || 'Humanoid',
@@ -387,6 +387,14 @@ async function setupCommonRoutes(page: Page, creaturesRef: typeof mockCreatures)
   });
 
   await page.route('**/api/simulation/montecarlo*', async (route) => {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const reqBody = route.request().postDataJSON();
+    for (const member of [...(reqBody?.teamA || []), ...(reqBody?.teamB || [])]) {
+      expect(member.creatureId).toMatch(uuidRegex);
+      if (member.weaponId !== undefined && member.weaponId !== null) {
+        expect(member.weaponId).toMatch(uuidRegex);
+      }
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
