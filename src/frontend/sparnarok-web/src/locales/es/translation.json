@@ -460,7 +460,15 @@
     "spellLevelLabel": "Nv",
     "restorePactBtn": "Desc. Corto",
     "restoreAllSlotsBtn": "Restaurar Todos",
-    "spellSlotLevelAbbr": "Nv {{level}}"
+    "spellSlotLevelAbbr": "Nv {{level}}",
+    "rulesRefTitle": "Referencia Rápida D&D 2024",
+    "rulesRefSearchPlaceholder": "🔍 Buscar regla o condición...",
+    "rulesRefCategoryLabel": "Categoría de regla",
+    "rulesRefCatAll": "Todas",
+    "rulesRefCatConditions": "Condiciones",
+    "rulesRefCatActions": "Acciones",
+    "rulesRefCatCombat": "Combate",
+    "rulesRefEmpty": "No se encontraron reglas para esa búsqueda."
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
