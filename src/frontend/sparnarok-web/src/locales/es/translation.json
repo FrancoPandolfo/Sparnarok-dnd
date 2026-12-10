@@ -16,6 +16,12 @@
       "prevTurn": "Turno anterior (DM en Modo Partida)",
       "toggleTimer": "Iniciar / pausar temporizador de turno"
     },
+    "serverStatus": {
+      "checking": "Comprobando API...",
+      "healthy": "API Online",
+      "degraded": "API Degradada",
+      "offline": "Modo Offline / Local"
+    },
     "currentLanguage": "Idioma actual: Español",
     "nav": {
       "bestiary": "Bestiario del Códice",

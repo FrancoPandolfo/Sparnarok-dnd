@@ -478,5 +478,11 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 - **Endpoint de Salud y Diagnóstico (`GET /api/v1/health`)**: `HealthController` anónimo con verificación segura de conectividad de PostgreSQL (`CanConnectAsync`), respuestas HTTP `200 OK` (`Healthy`) / `503 ServiceUnavailable` (`Degraded`), documentación Swagger/XML y pruebas unitarias en `HealthControllerTests`.
 - **Middleware de Correlation ID y Seguridad HTTP (`CorrelationAndSecurityHeadersMiddleware`)**: Garantiza `X-Correlation-ID` en cada petición/respuesta y aplica cabeceras defensivas (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`), con pruebas unitarias dedicadas.
 
+---
+
+## Fase 10: Estado de Conexión y Diagnóstico en UI [Completado]
+
+- **Indicador de Salud del Servidor (`ServerStatusBadge.tsx`)**: Pie de página discreto conectado a `GET /api/v1/health` que informa estado **Online**, **Degradado** o **Modo Offline / Local** con soporte i18n bilingüe y pruebas unitarias.
+
 
 

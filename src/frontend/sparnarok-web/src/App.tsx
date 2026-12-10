@@ -18,6 +18,7 @@ import { LiveSessionModal } from './components/LiveSessionModal';
 import { PartyOnboardingModal } from './components/PartyOnboardingModal';
 import { PartyManagerModal } from './components/PartyManagerModal';
 import { PartyStashModal } from './components/PartyStashModal';
+import { ServerStatusBadge } from './components/ServerStatusBadge';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
@@ -323,6 +324,18 @@ export function AppContent() {
         onPartySelect={(selectedId) => setLiveSessionPartyId(selectedId)}
         onClose={() => setIsStashModalOpen(false)}
       />
+
+      <footer
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          alignItems: 'center',
+          paddingTop: '0.5rem',
+          borderTop: '1px solid var(--border-subtle)',
+        }}
+      >
+        <ServerStatusBadge />
+      </footer>
     </div>
   );
 }
