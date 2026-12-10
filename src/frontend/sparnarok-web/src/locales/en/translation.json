@@ -49,6 +49,10 @@
     "duplicateBtn": "Duplicate",
     "copySuffix": "Copy",
     "exportJsonBtn": "Export JSON",
+    "importJsonBtn": "Import JSON",
+    "importJsonSuccess": "Imported {{imported}} creature(s) into the Bestiary.",
+    "importJsonSuccessSkipped": "Imported {{imported}} creature(s) ({{skipped}} skipped).",
+    "importJsonError": "Failed to import creatures from the JSON file.",
     "clearFilters": "Reset filters",
     "totalCount": "Displaying {{count}} creatures",
     "emptyState": "No creatures found matching search criteria.",
@@ -436,7 +440,8 @@
     "exportNoteMdBtn": "Export .md",
     "filterAll": "All",
     "filterAlive": "Alive Only",
-    "filterEnemies": "Enemies Only"
+    "filterEnemies": "Enemies Only",
+    "filterEmpty": "No combatants match this filter."
   },
   "parties": {
     "myPartiesBtn": "My Parties",

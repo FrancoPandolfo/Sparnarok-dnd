@@ -432,11 +432,13 @@ Orquestación táctica de combates en vivo con proyección de estado asimétrica
 
 ---
 
-## Fases Futuras (Visión de Proyecto)
+## Fase 4: Telemetría, Optimización, Exportación y Hardening D&D 2024 [Completado]
 
-### Fase 4: Telemetría, Optimización y Exportación
-- Exportación de métricas matemáticas en PDF / Markdown / JSON.
-- Panel de analítica de combate en tiempo real.
+Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportación/importación portable, analítica en vivo y verificación responsive automatizada:
+- **Motor de Combate D&D 2024**: Resistencias, vulnerabilidades e inmunidades por tipo de daño; calculadora de dificultad de encuentro por presupuesto de XP (2024).
+- **Live Combat QoL**: Panel de analítica en tiempo real, estados/condiciones D&D 2024, salvaciones de muerte, alertas automáticas de Concentración (CD `max(10, floor(daño/2))`), Puntos de Golpe Temporales (Temp HP) con absorción automática de daño, Descanso Corto/Largo para la Party, temporizador de turno con retención de preset, atajos de teclado para DM, Dado Rápido con modificadores negativos y ventaja/desventaja, Registro de Combate persistente exportable en Markdown y filtro de roster (`Todos` / `Solo Vivos` / `Solo Enemigos`).
+- **Bestiario, Simulador, Notas y Stash**: Filtros por CR y ordenamiento multidimensional, comparador de criaturas lado a lado, duplicación de criaturas, exportación e importación JSON del Bestiario, historial persistente de simulaciones y exportación en JSON/Markdown, búsqueda y exportación `.md` en Notas de Sesión, y exportación JSON/Markdown del Party Stash.
+- **Calidad, i18n y Responsive**: Paridad 100% bilingüe (`es`/`en`) verificada automáticamente en Vitest, y auditoría responsive automatizada en Playwright (Desktop `1280×800`, Tablet `768×1024`, Mobile `390×844`) sin overflow horizontal.
 
 
 

@@ -49,6 +49,10 @@
     "duplicateBtn": "Duplicar",
     "copySuffix": "Copia",
     "exportJsonBtn": "Exportar JSON",
+    "importJsonBtn": "Importar JSON",
+    "importJsonSuccess": "Se importaron {{imported}} criatura(s) al Bestiario.",
+    "importJsonSuccessSkipped": "Se importaron {{imported}} criatura(s) ({{skipped}} omitidas).",
+    "importJsonError": "Error al importar las criaturas desde el archivo JSON.",
     "clearFilters": "Restablecer filtros",
     "totalCount": "Mostrando {{count}} criaturas",
     "emptyState": "No se encontraron criaturas que coincidan con los criterios de búsqueda.",
@@ -436,7 +440,8 @@
     "exportNoteMdBtn": "Exportar .md",
     "filterAll": "Todos",
     "filterAlive": "Solo Vivos",
-    "filterEnemies": "Solo Enemigos"
+    "filterEnemies": "Solo Enemigos",
+    "filterEmpty": "No hay combatientes que coincidan con este filtro."
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
