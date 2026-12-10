@@ -473,9 +473,10 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 
 ---
 
-## Fase 9: Observabilidad y Hardening de Producción (En Progreso)
+## Fase 9: Observabilidad y Hardening de Producción [Completado]
 
 - **Endpoint de Salud y Diagnóstico (`GET /api/v1/health`)**: `HealthController` anónimo con verificación segura de conectividad de PostgreSQL (`CanConnectAsync`), respuestas HTTP `200 OK` (`Healthy`) / `503 ServiceUnavailable` (`Degraded`), documentación Swagger/XML y pruebas unitarias en `HealthControllerTests`.
+- **Middleware de Correlation ID y Seguridad HTTP (`CorrelationAndSecurityHeadersMiddleware`)**: Garantiza `X-Correlation-ID` en cada petición/respuesta y aplica cabeceras defensivas (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`), con pruebas unitarias dedicadas.
 
 
 

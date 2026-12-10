@@ -205,6 +205,8 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
 
+app.UseMiddleware<Sparnarok.Api.Middleware.CorrelationAndSecurityHeadersMiddleware>();
+
 // 3. Pipeline de Localización
 var supportedCultures = new[] { "es", "en" };
 var localizationOptions = new RequestLocalizationOptions()
