@@ -553,15 +553,42 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
     await compareModal.locator('.modal-close-btn').click();
     await expect(compareModal).toHaveCount(0);
 
-    // 3. Exportar JSON visible y Duplicar criatura
+    // 3. Exportar JSON visible, Importar JSON y Duplicar criatura
     await expect(page.locator('#export-bestiary-json-btn')).toBeVisible();
+    await expect(page.locator('#import-bestiary-json-btn')).toBeVisible();
+
+    await page.locator('#import-bestiary-json-input').setInputFiles({
+      name: 'sparnarok-import-test.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          creatures: [
+            {
+              name: 'Frost Giant Imported',
+              size: 'Huge',
+              type: 'Giant',
+              alignment: 'Neutral Evil',
+              challengeRating: 8,
+              speedFeet: 40,
+              hitPoints: { max: 138, current: 138, temporary: 0 },
+              armorClass: { base: 15, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+            },
+          ],
+        }),
+        'utf-8'
+      ),
+    });
+    await expect(page.locator('#bestiary-import-feedback')).toContainText(/1/);
+    await expect(page.locator('.creature-card')).toHaveCount(4);
+    await expect(page.locator('.creatures-grid')).toContainText('Frost Giant Imported');
+
     await page
       .locator('.creature-card', { hasText: 'Owlbear Matriarch' })
       .getByRole('button', { name: /Ver Ficha Táctica|View Stat Block/i })
       .click();
     await expect(page.locator('#duplicate-creature-btn')).toBeVisible();
     await page.locator('#duplicate-creature-btn').click();
-    await expect(page.locator('.creature-card')).toHaveCount(4);
+    await expect(page.locator('.creature-card')).toHaveCount(5);
     await expect(page.locator('.creatures-grid')).toContainText('Owlbear Matriarch (Copia)');
 
     // 4. Simulador: Banner Dificultad D&D 2024 + Historial persistido al cambiar de tab y tras F5
