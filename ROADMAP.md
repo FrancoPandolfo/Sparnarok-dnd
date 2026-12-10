@@ -442,12 +442,13 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 
 ---
 
-## Fase 5: Herramientas de Mesa D&D 2024 (En Progreso)
+## Fase 5: Herramientas de Mesa D&D 2024 [Completado]
 
 - **Generador de Botín / Tesoro D&D 2024 (`lootGenerator.ts`)**: Integrado en `PartyStashModal` para el DM con los 4 Tiers oficiales de CR (`0–4`, `5–10`, `11–16`, `17+`), modo *Individual* o *Guarida (Hoard)*, vista previa de monedas e ítems mágicos/tesoros y depósito en un clic hacia el `PartyFund` y el `Party Stash`.
 - **Rastreador de Espacios de Conjuro D&D 2024 (`SpellSlotsPanel.tsx`)**: Integrado en `LiveCombatTracker` con tablas oficiales de *Full Caster*, *Half Caster* y *Pact Magic (Warlock)* niveles 1–20, gasto/recuperación por nivel, Descanso Corto/Largo y persistencia automática por Party en `localStorage`.
 - **Referencia Rápida D&D 2024 / DM Screen (`DmRulesReferencePanel.tsx`)**: Compendio bilingüe instantáneo de condiciones (incluido *Exhaustion 2024*), acciones y reglas de combate (*Surprised 2024*, cobertura, concentración) con búsqueda y filtro por categoría dentro de `LiveCombatTracker`.
 - **Generador Automático de Encuentros D&D 2024 (`encounterGenerator.ts`)**: Integrado en `CombatSimulatorView` para armar automáticamente un `Team B` balanceado (1–6 monstruos) acorde al presupuesto oficial de XP de la Party actual (`Low` / `Moderate` / `High` / `Deadly`).
+- **Exportador de Resumen de Sesión en Markdown (`sessionSummaryExport.ts`)**: Botón en la cabecera de `LiveSessionModal` que exporta Party, orden de iniciativa (con anti-metagaming para Jugadores), Espacios de Conjuro y Registro de Combate en un archivo `.md`.
 
 
 

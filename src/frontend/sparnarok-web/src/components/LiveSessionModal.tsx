@@ -4,6 +4,9 @@ import { LiveCombatTracker } from './LiveCombatTracker';
 import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
 import { liveCombatHubService } from '../services/liveCombatHubService';
+import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
+import { loadSpellSlotsState } from '../utils/spellSlots';
+import type { LiveCombatLogEntry } from './LiveCombatLogPanel';
 import type { PartyResponseDto, EncounterResponseDto } from '../types/partyEncounter';
 import type {
   PartyRole,
@@ -289,6 +292,42 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                 {copyFeedback ? '✓ Enlace Copiado' : '🔗 Invitar Jugadores'}
               </button>
             )}
+
+            <button
+              type="button"
+              id="export-session-summary-btn"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                const effectivePartyId = selectedPartyId || 'quick-session';
+                let combatLog: LiveCombatLogEntry[] = [];
+                try {
+                  const rawLog = window.sessionStorage.getItem(`sparnarok_combat_log_${effectivePartyId}`);
+                  if (rawLog) combatLog = JSON.parse(rawLog) as LiveCombatLogEntry[];
+                } catch {
+                  combatLog = [];
+                }
+                const spellSlots = loadSpellSlotsState(effectivePartyId);
+                const partyName = currentParty?.name || 'Party';
+                const md = formatSessionSummaryMarkdown({
+                  partyName,
+                  role,
+                  exportedAtIso: new Date().toISOString(),
+                  combatState,
+                  combatLog,
+                  spellSlots,
+                });
+                const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `sparnarok-session-${partyName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              title={t('liveCombat.exportSessionSummaryTooltip', 'Exportar resumen de la sesión en Markdown')}
+            >
+              📄 {t('liveCombat.exportSessionSummaryBtn', 'Resumen .md')}
+            </button>
 
             <button
               type="button"
