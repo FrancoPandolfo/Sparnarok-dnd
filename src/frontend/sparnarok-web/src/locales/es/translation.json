@@ -468,7 +468,9 @@
     "rulesRefCatConditions": "Condiciones",
     "rulesRefCatActions": "Acciones",
     "rulesRefCatCombat": "Combate",
-    "rulesRefEmpty": "No se encontraron reglas para esa búsqueda."
+    "rulesRefEmpty": "No se encontraron reglas para esa búsqueda.",
+    "exportSessionSummaryBtn": "Resumen .md",
+    "exportSessionSummaryTooltip": "Exportar resumen de la sesión en Markdown"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",
