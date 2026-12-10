@@ -471,6 +471,8 @@
     "rulesRefEmpty": "No se encontraron reglas para esa búsqueda.",
     "exportSessionSummaryBtn": "Resumen .md",
     "exportSessionSummaryTooltip": "Exportar resumen de la sesión en Markdown",
+    "exportCampaignBackupBtn": "Respaldo .json",
+    "exportCampaignBackupTooltip": "Exportar respaldo JSON completo de la campaña",
     "partyXpTitle": "XP y Nivel de Party",
     "partyLevelBadge": "Nivel {{level}}",
     "xpNextLevelHint": "Faltan {{remaining}} XP para Nv {{nextLevel}}",
