@@ -760,6 +760,13 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await assertWithinViewport(page, '#party-xp-panel', `${vp.name} - Party XP Panel Expanded`);
       await page.locator('#toggle-party-xp-btn').click();
 
+      await assertWithinViewport(page, '#quick-npc-panel', `${vp.name} - Quick NPC Panel`);
+      await page.locator('#toggle-quick-npc-btn').click();
+      await page.locator('#generate-npc-btn').click();
+      await expect(page.locator('#generated-npc-card')).toBeVisible();
+      await assertWithinViewport(page, '#quick-npc-panel', `${vp.name} - Quick NPC Panel Expanded`);
+      await page.locator('#toggle-quick-npc-btn').click();
+
       await page.locator('#tab-session-notes').click();
       await expect(page.locator('#session-notes-editor-panel')).toBeVisible();
       await assertNoHorizontalPageOverflow(page, `${vp.name} - Session Notes Tab`);

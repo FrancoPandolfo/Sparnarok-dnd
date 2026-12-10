@@ -479,7 +479,12 @@
     "awardXpReasonPlaceholder": "Motivo (ej. Emboscada Goblin)",
     "awardXpBtn": "Otorgar XP",
     "resetXpBtn": "Reiniciar",
-    "xpDefaultReason": "Encuentro"
+    "xpDefaultReason": "Encuentro",
+    "npcGeneratorTitle": "Generador Rápido de NPCs (DM)",
+    "npcGenerateBtn": "Generar NPC",
+    "npcSaveBtn": "Guardar",
+    "npcTraitLabel": "Rasgo",
+    "npcMotivationLabel": "Motivación"
   },
   "parties": {
     "myPartiesBtn": "Mis Partys",

@@ -455,6 +455,7 @@ Evolución hacia una experiencia de mesa completa con reglas D&D 2024, exportaci
 ## Fase 6: Gestión de Campaña D&D 2024 (En Progreso)
 
 - **Rastreador de XP y Subida de Nivel (`PartyXpPanel.tsx` / `partyXpTracker.ts`)**: Tabla oficial de umbrales XP D&D 2024 (niveles 1–20), barra de progreso visual, detección y alerta de subida de nivel, historial de recompensas y persistencia automática por Party en `localStorage`.
+- **Generador Rápido de NPCs para DM (`QuickNpcGeneratorPanel.tsx` / `npcGenerator.ts`)**: Genera NPCs improvisados bilingües (especies oficiales D&D 2024, rol, rasgo y motivación) y permite guardarlos en un elenco persistente por Party en `localStorage`.
 
 
 
