@@ -17,6 +17,10 @@ import {
   type SimulationHistoryEntry,
 } from './SimulationHistoryPanel';
 import { calculateEncounterDifficulty } from '../utils/encounterDifficulty';
+import {
+  generateBalancedEncounter,
+  type TargetEncounterTier,
+} from '../utils/encounterGenerator';
 
 const SIM_HISTORY_STORAGE_KEY = 'sparnarok_sim_history';
 
@@ -110,6 +114,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState<boolean>(false);
 
   const [targetingStrategy, setTargetingStrategy] = useState<TargetingStrategy>('LowestHp');
+  const [genEncounterTier, setGenEncounterTier] = useState<TargetEncounterTier>('Moderate');
   const [iterations, setIterations] = useState<number>(10000);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -509,6 +514,39 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const handleClearTeamB = () => {
     setTeamB([]);
     setSelectedEncounterId('');
+  };
+
+  const handleGenerateRandomEncounter = () => {
+    setErrorMessage(null);
+    const partyList = teamA
+      .map((m) => allCreatures.find((c) => c.id === m.creatureId))
+      .filter((c): c is CreatureResponseDto => Boolean(c));
+
+    const generated = generateBalancedEncounter(partyList, allCreatures, genEncounterTier);
+    if (generated.error || generated.monsters.length === 0) {
+      setErrorMessage(
+        generated.error || t('simulator.generateEncounterError', 'No se pudo generar un encuentro balanceado.')
+      );
+      return;
+    }
+
+    const defaultWeaponId = (weapons.length > 1 ? weapons[1].id : weapons[0]?.id) || '';
+    const nextTeamB: TeamMemberConfig[] = generated.monsters.map((monster, idx) => ({
+      id: `member-b-gen-${generateSafeId()}-${idx}`,
+      creatureId: monster.id,
+      weaponId: monster.expectedDpr ? undefined : defaultWeaponId,
+    }));
+
+    setTeamB(nextTeamB);
+    setSelectedEncounterId('');
+    setStatusFeedback(
+      t('simulator.generateEncounterSuccess', {
+        count: nextTeamB.length,
+        xp: generated.totalXp.toLocaleString(),
+        defaultValue: 'Encuentro generado: {{count}} monstruo(s) ({{xp}} XP).',
+      })
+    );
+    setTimeout(() => setStatusFeedback(null), 4000);
   };
 
   const handleConfirmSaveParty = async (e: React.FormEvent) => {
@@ -921,6 +959,30 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                 title={t('simulation.clearTeam')}
               >
                 🗑️ {t('simulation.clearTeam')}
+              </button>
+              <select
+                id="encounter-gen-tier-select"
+                aria-label={t('simulator.generateEncounterTierLabel', 'Dificultad del encuentro')}
+                className="sim-select"
+                style={{ width: 'auto', minWidth: '110px', padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}
+                value={genEncounterTier}
+                onChange={(e) => setGenEncounterTier(e.target.value as TargetEncounterTier)}
+                disabled={isSimulating}
+              >
+                <option value="Low">{t('simulator.difficulty.Low', 'Baja')}</option>
+                <option value="Moderate">{t('simulator.difficulty.Moderate', 'Moderada')}</option>
+                <option value="High">{t('simulator.difficulty.High', 'Alta')}</option>
+                <option value="Deadly">{t('simulator.difficulty.Deadly', 'Mortal')}</option>
+              </select>
+              <button
+                type="button"
+                id="generate-random-encounter-btn"
+                className="btn btn-secondary btn-sm"
+                onClick={handleGenerateRandomEncounter}
+                disabled={isSimulating || teamA.length === 0 || allCreatures.length === 0}
+                title={t('simulator.generateEncounterTooltip', 'Generar encuentro balanceado según presupuesto de XP D&D 2024')}
+              >
+                🎲 {t('simulator.generateEncounterBtn', 'Generar Encuentro')}
               </button>
             </div>
           </div>
