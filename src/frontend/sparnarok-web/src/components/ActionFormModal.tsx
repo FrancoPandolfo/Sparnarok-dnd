@@ -267,7 +267,7 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-cancel"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={isSubmitting}
             >
               {t('bestiary.actionForm.cancel')}

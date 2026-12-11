@@ -137,16 +137,20 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     apiClient
       .searchCreatures(trimmed, controller.signal)
       .then((data) => {
-        setSearchResults(data);
+        if (!controller.signal.aborted) {
+          setSearchResults(data);
+        }
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError') {
+        if (!controller.signal.aborted && err?.name !== 'AbortError') {
           console.error('Error buscando criaturas:', err);
           setSearchResults(null);
         }
       })
       .finally(() => {
-        setIsSearching(false);
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
       });
 
     return () => {

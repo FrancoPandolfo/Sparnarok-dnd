@@ -76,6 +76,7 @@ export function AppContent() {
           apiClient.getWeapons(controller.signal),
           apiClient.getParties(),
         ]);
+        if (controller.signal.aborted) return;
         setCreatures(creatureList);
         setAllMasteries(masteryList);
         setWeapons(weaponList);
@@ -99,6 +100,14 @@ export function AppContent() {
     const d20 = Math.floor(Math.random() * 20) + 1;
     const badge = d20 === 20 ? `🎯 ¡d20 = 20! ¡Impacto Crítico!` : d20 === 1 ? `💀 ¡d20 = 1! ¡Fallo Crítico!` : `🎲 Tirada d20: ${d20}`;
     setLastQuickRoll(badge);
+  }, []);
+
+  /**
+   * Incrementa el contador de simulaciones cuando finaliza una ejecución en el Simulador Monte Carlo
+   * sin sobrescribir la insignia de tirada rápida d20.
+   */
+  const handleSimulationCompleted = useCallback(() => {
+    setSimulationCount((prev) => prev + 1);
   }, []);
 
   /**
@@ -177,7 +186,7 @@ export function AppContent() {
           🎲 {t('app.counterButton', { count: simulationCount })}
         </button>
         {lastQuickRoll && (
-          <span className="quick-roll-badge fade-in" style={{ marginLeft: '12px', fontSize: '0.9rem', color: 'var(--color-gold)' }}>
+          <span className="quick-roll-badge fade-in" style={{ marginLeft: '12px', fontSize: '0.9rem', color: 'var(--dnd-gold)' }}>
             {lastQuickRoll}
           </span>
         )}
@@ -206,7 +215,7 @@ export function AppContent() {
               creatures={creatures}
               weapons={weapons}
               onRunSimulation={apiClient.runMontecarlo}
-              onSimulationCompleted={handleIncrementSimulation}
+              onSimulationCompleted={handleSimulationCompleted}
               onHeroCreated={(hero) => setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])}
             />
 

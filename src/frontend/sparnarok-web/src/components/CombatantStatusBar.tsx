@@ -235,7 +235,7 @@ export const CombatantStatusBar: React.FC<CombatantStatusBarProps> = ({
             gap: '0.25rem',
             padding: '0.45rem',
             borderRadius: '8px',
-            background: 'rgba(15, 23, 42, 0.85)',
+            background: 'var(--bg-panel-elevated)',
             border: '1px solid rgba(255, 255, 255, 0.14)',
           }}
         >

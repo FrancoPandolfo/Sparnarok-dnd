@@ -261,6 +261,7 @@ describe('PartyStashModal Component Suite with QoL Features', () => {
         isOpen={true}
         partyId={mockPartyId}
         partyName={mockPartyName}
+        role="DungeonMaster"
         onClose={vi.fn()}
       />
     );
@@ -420,6 +421,45 @@ describe('PartyStashModal Component Suite with QoL Features', () => {
 
     const craftingTabBtn = document.getElementById('tab-crafting-btn')!;
     await user.click(craftingTabBtn);
+    expect(document.getElementById('advance-downtime-day-btn')).not.toBeInTheDocument();
+  });
+
+  it('defaults isDm to false when unauthenticated and avoids NaN% when daysRequired is 0', async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiClient.getPartyStash).mockResolvedValueOnce({
+      partyId: mockPartyId,
+      partyName: mockPartyName,
+      totalWeight: 0,
+      items: [],
+      funds: defaultFunds,
+      craftingQueue: [
+        {
+          ...defaultCraftingQueue[0],
+          id: 'craft-zero-days',
+          daysRequired: 0,
+          daysRemaining: 0,
+          status: 'Completed',
+        },
+      ],
+    });
+
+    render(
+      <PartyStashModal
+        isOpen={true}
+        partyId={mockPartyId}
+        partyName={mockPartyName}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(document.getElementById('open-loot-generator-btn')).not.toBeInTheDocument();
+
+    await user.click(document.getElementById('tab-crafting-btn')!);
+    await waitFor(() => {
+      const row = document.getElementById('crafting-row-craft-zero-days');
+      expect(row).toBeInTheDocument();
+      expect(row?.textContent).not.toContain('NaN');
+    });
     expect(document.getElementById('advance-downtime-day-btn')).not.toBeInTheDocument();
   });
 });

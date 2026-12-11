@@ -30,6 +30,7 @@ class StashHubService {
   private connection: HubConnection | null = null;
   private currentPartyId: string | null = null;
   private callbacks: StashHubCallbacks | null = null;
+  private connectionGeneration = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -60,20 +61,23 @@ class StashHubService {
    * Inicia la conexión con el StashHub y se une al grupo de la Party seleccionada.
    */
   async startConnection(partyId: string, callbacks: StashHubCallbacks): Promise<void> {
+    const myGen = ++this.connectionGeneration;
     this.callbacks = callbacks;
 
     // Si ya existe una conexión activa, cambiar de grupo
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      const activeConn = this.connection;
       if (this.currentPartyId && this.currentPartyId !== partyId) {
         try {
-          await this.connection.invoke('LeavePartyGroup', this.currentPartyId);
+          await activeConn.invoke('LeavePartyGroup', this.currentPartyId);
         } catch (err) {
           console.warn('[StashHub] Error al abandonar grupo previo:', err);
         }
       }
+      if (myGen !== this.connectionGeneration) return;
       this.currentPartyId = partyId;
       try {
-        await this.connection.invoke('JoinPartyGroup', partyId);
+        await activeConn.invoke('JoinPartyGroup', partyId);
       } catch (err) {
         console.warn('[StashHub] Error al unirse al nuevo grupo de party:', err);
       }
@@ -81,12 +85,14 @@ class StashHubService {
     }
 
     if (this.connection) {
+      const prevConn = this.connection;
+      this.connection = null;
       try {
-        await this.connection.stop();
+        await prevConn.stop();
       } catch {
         // no-op
       }
-      this.connection = null;
+      if (myGen !== this.connectionGeneration) return;
     }
 
     this.currentPartyId = partyId;
@@ -147,9 +153,19 @@ class StashHubService {
 
     try {
       await connection.start();
+      if (myGen !== this.connectionGeneration) {
+        await connection.stop().catch(() => {});
+        return;
+      }
       await connection.invoke('JoinPartyGroup', partyId);
+      if (myGen !== this.connectionGeneration) {
+        await connection.invoke('LeavePartyGroup', partyId).catch(() => {});
+        await connection.stop().catch(() => {});
+        return;
+      }
       this.connection = connection;
     } catch (err) {
+      if (myGen !== this.connectionGeneration) return;
       console.warn('[StashHub] Conexión SignalR no disponible (ejecución offline o fallback mock):', err);
       this.connection = null;
     }
@@ -159,23 +175,27 @@ class StashHubService {
    * Desconecta del hub de SignalR y remueve los listeners.
    */
   async stopConnection(): Promise<void> {
-    if (this.connection) {
-      if (this.currentPartyId && this.connection.state === HubConnectionState.Connected) {
+    this.connectionGeneration++;
+    const partyToLeave = this.currentPartyId;
+    const conn = this.connection;
+    this.connection = null;
+    this.currentPartyId = null;
+    this.callbacks = null;
+
+    if (conn) {
+      if (partyToLeave && conn.state === HubConnectionState.Connected) {
         try {
-          await this.connection.invoke('LeavePartyGroup', this.currentPartyId);
+          await conn.invoke('LeavePartyGroup', partyToLeave);
         } catch {
           // no-op
         }
       }
       try {
-        await this.connection.stop();
+        await conn.stop();
       } catch {
         // no-op
       }
-      this.connection = null;
     }
-    this.currentPartyId = null;
-    this.callbacks = null;
   }
 }
 

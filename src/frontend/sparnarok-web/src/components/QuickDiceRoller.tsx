@@ -65,7 +65,7 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
         marginTop: '0.9rem',
         padding: '0.75rem 1rem',
         borderRadius: '10px',
-        background: 'rgba(15, 23, 42, 0.7)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(255, 255, 255, 0.12)',
         display: 'flex',
         flexDirection: 'column',
@@ -107,7 +107,7 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
               padding: '0.12rem 0.3rem',
               borderRadius: '6px',
               background: 'rgba(30, 41, 59, 0.9)',
-              color: '#f8fafc',
+              color: 'var(--text-primary)',
               border: '1px solid rgba(255,255,255,0.18)',
               fontSize: '0.76rem',
             }}
@@ -122,7 +122,7 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
             padding: '0.15rem 0.4rem',
             borderRadius: '6px',
             background: 'rgba(30, 41, 59, 0.9)',
-            color: '#f8fafc',
+            color: 'var(--text-primary)',
             border: '1px solid rgba(255,255,255,0.18)',
             fontSize: '0.76rem',
           }}
@@ -139,7 +139,7 @@ export const QuickDiceRoller: React.FC<QuickDiceRollerProps> = ({
           style={{
             fontSize: '0.84rem',
             fontWeight: 600,
-            color: lastResult.isCrit ? '#4ade80' : lastResult.isFumble ? '#f87171' : '#f8fafc',
+            color: lastResult.isCrit ? '#4ade80' : lastResult.isFumble ? '#f87171' : 'var(--text-primary)',
           }}
         >
           {lastResult.isCrit && '🌟 ¡20 NATURAL! '}

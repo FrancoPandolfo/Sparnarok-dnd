@@ -112,8 +112,8 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
                 <thead>
                   <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.14)', color: '#94a3b8' }}>
                     <th style={{ padding: '0.45rem', textAlign: 'left' }}>{t('bestiary.compareStat', 'Atributo')}</th>
-                    <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc', overflowWrap: 'anywhere' }}>{creatureA.name}</th>
-                    <th style={{ padding: '0.45rem', textAlign: 'center', color: '#f8fafc', overflowWrap: 'anywhere' }}>{creatureB.name}</th>
+                    <th style={{ padding: '0.45rem', textAlign: 'center', color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{creatureA.name}</th>
+                    <th style={{ padding: '0.45rem', textAlign: 'center', color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{creatureB.name}</th>
                   </tr>
                 </thead>
                 <tbody>

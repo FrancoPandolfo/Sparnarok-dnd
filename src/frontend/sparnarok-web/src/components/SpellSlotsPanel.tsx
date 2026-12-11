@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createSpellSlotsForPreset,
@@ -24,6 +24,10 @@ export const SpellSlotsPanel: React.FC<SpellSlotsPanelProps> = ({ partyId }) => 
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [state, setState] = useState<SpellSlotsState>(() => loadSpellSlotsState(partyId));
 
+  useEffect(() => {
+    setState(loadSpellSlotsState(partyId));
+  }, [partyId]);
+
   const updateState = (next: SpellSlotsState) => {
     setState(next);
     saveSpellSlotsState(partyId, next);
@@ -44,7 +48,7 @@ export const SpellSlotsPanel: React.FC<SpellSlotsPanelProps> = ({ partyId }) => 
         marginTop: '0.9rem',
         padding: '0.75rem 1rem',
         borderRadius: '10px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(167, 139, 250, 0.28)',
         display: 'flex',
         flexDirection: 'column',
@@ -84,7 +88,7 @@ export const SpellSlotsPanel: React.FC<SpellSlotsPanelProps> = ({ partyId }) => 
                 padding: '0.15rem 0.4rem',
                 borderRadius: '6px',
                 background: 'rgba(30, 41, 59, 0.9)',
-                color: '#f8fafc',
+                color: 'var(--text-primary)',
                 border: '1px solid rgba(255,255,255,0.18)',
                 fontSize: '0.76rem',
               }}
@@ -121,7 +125,7 @@ export const SpellSlotsPanel: React.FC<SpellSlotsPanelProps> = ({ partyId }) => 
                   padding: '0.12rem 0.3rem',
                   borderRadius: '6px',
                   background: 'rgba(30, 41, 59, 0.9)',
-                  color: '#f8fafc',
+                  color: 'var(--text-primary)',
                   border: '1px solid rgba(255,255,255,0.18)',
                   fontSize: '0.76rem',
                 }}

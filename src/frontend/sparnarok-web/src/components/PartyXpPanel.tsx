@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   awardPartyXp,
@@ -24,6 +24,11 @@ export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => 
   const [xpInput, setXpInput] = useState<string>('300');
   const [reasonInput, setReasonInput] = useState<string>('');
   const [levelUpBanner, setLevelUpBanner] = useState<number | null>(null);
+
+  useEffect(() => {
+    setState(loadPartyXpState(partyId));
+    setLevelUpBanner(null);
+  }, [partyId]);
 
   const progress = getXpProgressInfo(state.totalXp);
 
@@ -60,7 +65,7 @@ export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => 
         marginTop: '0.9rem',
         padding: '0.75rem 1rem',
         borderRadius: '10px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(74, 222, 128, 0.25)',
         display: 'flex',
         flexDirection: 'column',
@@ -178,7 +183,7 @@ export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => 
                   padding: '0.2rem 0.45rem',
                   borderRadius: '6px',
                   background: 'rgba(30, 41, 59, 0.9)',
-                  color: '#f8fafc',
+                  color: 'var(--text-primary)',
                   border: '1px solid rgba(255,255,255,0.18)',
                   fontSize: '0.78rem',
                 }}
@@ -195,7 +200,7 @@ export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => 
                   padding: '0.2rem 0.5rem',
                   borderRadius: '6px',
                   background: 'rgba(30, 41, 59, 0.9)',
-                  color: '#f8fafc',
+                  color: 'var(--text-primary)',
                   border: '1px solid rgba(255,255,255,0.18)',
                   fontSize: '0.78rem',
                 }}

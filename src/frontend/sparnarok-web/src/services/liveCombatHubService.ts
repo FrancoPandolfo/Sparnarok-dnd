@@ -62,6 +62,7 @@ class LiveCombatHubService {
   private currentRole: PartyRole = 'Player';
   private callbacks: LiveCombatHubCallbacks | null = null;
   private broadcastChannel: BroadcastChannel | null = null;
+  private connectionGeneration = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -117,10 +118,15 @@ class LiveCombatHubService {
     callbacks: LiveCombatHubCallbacks
   ): Promise<void> {
     const resolvedPartyId = partyId || 'quick-session';
+    const myGen = ++this.connectionGeneration;
 
     // Asegurar desconexión limpia previa si ya existía una conexión
     if (this.connection) {
-      await this.stopConnection();
+      await this.stopConnection(false);
+    }
+
+    if (myGen !== this.connectionGeneration) {
+      return;
     }
 
     this.callbacks = callbacks;
@@ -185,9 +191,21 @@ class LiveCombatHubService {
 
     try {
       await connection.start();
+      if (myGen !== this.connectionGeneration) {
+        await connection.stop().catch(() => {});
+        return;
+      }
       await connection.invoke('JoinCombat', resolvedPartyId, role);
+      if (myGen !== this.connectionGeneration) {
+        await connection.invoke('LeaveCombat', resolvedPartyId).catch(() => {});
+        await connection.stop().catch(() => {});
+        return;
+      }
       this.connection = connection;
     } catch {
+      if (myGen !== this.connectionGeneration) {
+        return;
+      }
       // Si la conexión al backend no responde, se mantiene la proyección local activa
       this.emitFallbackProjection();
     }
@@ -196,13 +214,20 @@ class LiveCombatHubService {
   /**
    * Abandona el canal de combate y cierra la conexión invocando hubConnection.stop().
    */
-  async stopConnection(): Promise<void> {
-    if (this.connection) {
-      const conn = this.connection;
-      this.connection = null;
-      if (this.currentPartyId && conn.state === HubConnectionState.Connected) {
+  async stopConnection(bumpGeneration = true): Promise<void> {
+    if (bumpGeneration) {
+      this.connectionGeneration++;
+    }
+    const partyToLeave = this.currentPartyId;
+    const conn = this.connection;
+    this.connection = null;
+    this.currentPartyId = null;
+    this.callbacks = null;
+
+    if (conn) {
+      if (partyToLeave && conn.state === HubConnectionState.Connected) {
         try {
-          await conn.invoke('LeaveCombat', this.currentPartyId);
+          await conn.invoke('LeaveCombat', partyToLeave);
         } catch {
           // no-op
         }
@@ -212,7 +237,6 @@ class LiveCombatHubService {
       } catch {
         // no-op
       }
-      this.currentPartyId = null;
     }
   }
 

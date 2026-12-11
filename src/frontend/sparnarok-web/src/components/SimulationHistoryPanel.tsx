@@ -34,7 +34,7 @@ export const SimulationHistoryPanel: React.FC<SimulationHistoryPanelProps> = ({
         marginTop: '1.25rem',
         padding: '1rem',
         borderRadius: '12px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(255, 255, 255, 0.12)',
       }}
     >

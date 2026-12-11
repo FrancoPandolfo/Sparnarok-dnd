@@ -152,6 +152,51 @@ describe('CustomHeroModal Component', () => {
     });
   });
 
+  it('maps attackModifierAbility dynamically based on selected archetype (Dexterity / Charisma)', async () => {
+    const mockSave = vi.fn().mockResolvedValue(mockSavedHero);
+
+    render(
+      <CustomHeroModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveHero={mockSave}
+        onHeroSaved={vi.fn()}
+      />
+    );
+
+    const nameInput = document.getElementById('hero-name-input') as HTMLInputElement;
+    const archetypeSelect = document.getElementById('hero-archetype-select') as HTMLSelectElement;
+    const saveBtn = document.getElementById('save-custom-hero-btn') as HTMLButtonElement;
+
+    await userEvent.type(nameInput, 'Legolas');
+    await userEvent.selectOptions(archetypeSelect, 'Ranger Ranged');
+    await userEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(mockSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Legolas',
+          archetype: 'Ranger Ranged',
+          attackModifierAbility: 'Dexterity',
+        })
+      );
+    });
+
+    await userEvent.type(nameInput, 'Wyll');
+    await userEvent.selectOptions(archetypeSelect, 'Warlock Eldritch Blast');
+    await userEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(mockSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Wyll',
+          archetype: 'Warlock Eldritch Blast',
+          attackModifierAbility: 'Charisma',
+        })
+      );
+    });
+  });
+
   it('displays error message if save fails', async () => {
     const mockSave = vi.fn().mockRejectedValue(new Error('Duplicate name or validation error'));
 

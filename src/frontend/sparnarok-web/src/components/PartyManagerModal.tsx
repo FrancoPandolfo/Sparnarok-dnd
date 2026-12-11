@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../services/apiClient';
 import type { PartyResponseDto, CreatePartyRequestDto } from '../types/partyEncounter';
@@ -42,12 +42,21 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedPartyId, setCopiedPartyId] = useState<string | null>(null);
   const [deletingPartyId, setDeletingPartyId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen && currentUserDisplayName) {
       setCreatorInGameName((prev) => prev || currentUserDisplayName);
     }
   }, [isOpen, currentUserDisplayName]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -86,10 +95,14 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   const handleCopyInviteLink = (party: PartyResponseDto) => {
     if (!party.inviteToken) return;
     const url = `${window.location.origin}${window.location.pathname}?inviteToken=${party.inviteToken}`;
-    navigator.clipboard?.writeText(url);
+    navigator.clipboard?.writeText(url)?.catch(() => {});
     setCopiedPartyId(party.id);
-    setTimeout(() => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
       setCopiedPartyId(null);
+      copyTimerRef.current = null;
     }, 2500);
   };
 

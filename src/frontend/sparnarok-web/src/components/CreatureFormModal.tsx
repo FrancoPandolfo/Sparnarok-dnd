@@ -207,7 +207,7 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
                 type="number"
                 min="0"
                 max="30"
-                step="0.5"
+                step="any"
                 value={challengeRating}
                 onChange={(e) => setChallengeRating(Number(e.target.value))}
               />
@@ -357,7 +357,7 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-cancel"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={isSubmitting}
             >
               {t('bestiary.form.cancel')}
