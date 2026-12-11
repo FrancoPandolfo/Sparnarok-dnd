@@ -1,4 +1,6 @@
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.Interfaces;
 
 namespace Sparnarok.Api.Infrastructure.Services;
@@ -14,12 +16,22 @@ public class DprBaselineService : IDprBaselineService
     private readonly Dictionary<(string Archetype, int Level), DprBaselineEntry> _lookup;
 
     /// <summary>
+    /// Constructor utilizado por inyección de dependencias con soporte de logging.
+    /// </summary>
+    [ActivatorUtilitiesConstructor]
+    public DprBaselineService(ILogger<DprBaselineService> logger)
+        : this(csvPath: null, logger: logger)
+    {
+    }
+
+    /// <summary>
     /// Inicializa una nueva instancia cargando la matriz desde CSV o mediante la tabla de respaldo integrada.
     /// </summary>
     /// <param name="csvPath">Ruta alternativa al archivo CSV de baselines.</param>
-    public DprBaselineService(string? csvPath = null)
+    /// <param name="logger">Logger opcional para registrar errores de carga de CSV.</param>
+    public DprBaselineService(string? csvPath = null, ILogger<DprBaselineService>? logger = null)
     {
-        _entries = TryLoadFromCsv(csvPath) ?? LoadDefaultBaselines();
+        _entries = TryLoadFromCsv(csvPath, logger) ?? LoadDefaultBaselines();
         _lookup = _entries.ToDictionary(
             e => (e.Archetype.ToLowerInvariant(), e.Level),
             e => e);
@@ -66,7 +78,7 @@ public class DprBaselineService : IDprBaselineService
             .AsReadOnly();
     }
 
-    private static List<DprBaselineEntry>? TryLoadFromCsv(string? explicitPath)
+    private static List<DprBaselineEntry>? TryLoadFromCsv(string? explicitPath, ILogger? logger)
     {
         var possiblePaths = new List<string>();
 
@@ -113,9 +125,9 @@ public class DprBaselineService : IDprBaselineService
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Fallback continuo
+                logger?.LogWarning(ex, "Error al leer o parsear el archivo de DPR baselines en '{Path}'. Se intentará la siguiente ruta o el respaldo integrado.", path);
             }
         }
 

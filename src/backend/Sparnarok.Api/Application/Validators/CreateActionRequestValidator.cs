@@ -1,5 +1,6 @@
 using FluentValidation;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Domain.Services.Dice;
 
 namespace Sparnarok.Api.Application.Validators;
 
@@ -23,8 +24,14 @@ public class CreateActionRequestValidator : AbstractValidator<CreateActionReques
         RuleFor(x => x.ReachOrRangeFeet)
             .GreaterThanOrEqualTo(0).WithMessage("El alcance no puede ser negativo.");
 
+        RuleFor(x => x.Description)
+            .MaximumLength(2000).WithMessage("La descripción de la acción no puede exceder los 2,000 caracteres.");
+
         RuleFor(x => x.DamageFormula)
-            .MaximumLength(50).WithMessage("La fórmula de daño no puede exceder 50 caracteres.");
+            .MaximumLength(50).WithMessage("La fórmula de daño no puede exceder 50 caracteres.")
+            .Must(formula => DiceRoller.IsValidFormula(formula))
+            .When(x => !string.IsNullOrWhiteSpace(x.DamageFormula))
+            .WithMessage("La fórmula de daño debe tener un formato válido de dados D&D (ej. '1d8+3', '2d6').");
 
         RuleFor(x => x.DamageType)
             .IsInEnum().When(x => x.DamageType.HasValue)

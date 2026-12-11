@@ -33,6 +33,53 @@ public partial class DiceRoller : IDiceRoller
         _random = random ?? throw new ArgumentNullException(nameof(random));
     }
 
+    /// <summary>
+    /// Valida de forma determinista si una fórmula de dados D&amp;D cumple con la sintaxis y límites seguros
+    /// (<see cref="MaxTotalDiceCount"/> y <see cref="MaxDiceSides"/>) sin ejecutar tiradas aleatorias.
+    /// </summary>
+    public static bool IsValidFormula(string? formula)
+    {
+        if (string.IsNullOrWhiteSpace(formula))
+            return false;
+
+        var trimmed = formula.Trim();
+        if (!FullFormulaRegex().IsMatch(trimmed))
+            return false;
+
+        var matches = TermRegex().Matches(trimmed);
+        if (matches.Count == 0)
+            return false;
+
+        int totalDice = 0;
+        foreach (Match term in matches)
+        {
+            if (term.Groups["sides"].Success)
+            {
+                if (!int.TryParse(term.Groups["sides"].Value, out var sides) || sides < 1 || sides > MaxDiceSides)
+                    return false;
+
+                var countRaw = term.Groups["count"].Value;
+                int count = 1;
+                if (!string.IsNullOrEmpty(countRaw))
+                {
+                    if (!int.TryParse(countRaw, out count) || count < 1 || count > MaxTotalDiceCount)
+                        return false;
+                }
+
+                totalDice += count;
+                if (totalDice > MaxTotalDiceCount)
+                    return false;
+            }
+            else if (term.Groups["flat"].Success)
+            {
+                if (!int.TryParse(term.Groups["flat"].Value, out _))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <inheritdoc />
     public DiceRollResult Roll(string formula, int additionalModifier = 0, bool isCritical = false)
     {

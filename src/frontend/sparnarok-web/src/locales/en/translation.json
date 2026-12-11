@@ -548,10 +548,39 @@
   },
   "common": {
     "cancel": "Cancel",
+    "confirm": "Confirm",
+    "confirmTitle": "Confirm action",
     "saving": "Saving...",
     "save": "Save",
     "close": "Close",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "unsavedChangesTitle": "Unsaved changes",
+    "unsavedChangesMessage": "You have unsaved changes in this note. Discard them and continue?"
+  },
+  "errors": {
+    "boundaryTitle": "Something went wrong in this section",
+    "boundaryDescription": "An unexpected error occurred while rendering this view. You can retry or reload the page.",
+    "boundaryRetry": "Retry",
+    "boundaryReload": "Reload page",
+    "sessionExpired": "Your session has expired. Please sign in again to continue.",
+    "forbidden": "You do not have permission to perform this action.",
+    "notFound": "The requested resource was not found.",
+    "conflict": "Conflict saving changes. Please retry your action.",
+    "upstreamUnavailable": "The external service is temporarily unavailable.",
+    "serverError": "Internal server error. Please try again later.",
+    "networkError": "Network error while contacting the server.",
+    "actionFailed": "The operation could not be completed.",
+    "correlationIdLabel": "Correlation ID",
+    "confirmResetXp": "Are you sure you want to reset the Party's accumulated XP to 0?"
+  },
+  "signalr": {
+    "status": {
+      "connected": "Live",
+      "reconnecting": "Reconnecting...",
+      "disconnected": "Disconnected",
+      "offlineLocal": "Offline Local Mode"
+    },
+    "reconnectBtn": "Reconnect"
   },
   "simulator": {
     "historyTitle": "Session Simulation History",

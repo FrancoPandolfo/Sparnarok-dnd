@@ -32,6 +32,8 @@ const generateSafeId = (): string => {
 };
 import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   formatSimulationAsJson,
@@ -69,6 +71,8 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 }) => {
   const { t } = useTranslation();
   const auth = useAuth();
+  const confirm = useConfirm();
+  const { showToast } = useToast();
   const isAuthed = isAuthenticated !== undefined ? isAuthenticated : auth.isAuthenticated;
 
   const [isHeroModalOpen, setIsHeroModalOpen] = useState(false);
@@ -983,7 +987,11 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                   id="delete-encounter-btn"
                   className="btn btn-outline btn-sm"
                   onClick={async () => {
-                    if (!window.confirm(t('simulation.confirmDeleteEncounter', '¿Eliminar este encuentro guardado?'))) return;
+                    const confirmed = await confirm({
+                      message: t('simulation.confirmDeleteEncounter', '¿Eliminar este encuentro guardado?'),
+                      variant: 'danger',
+                    });
+                    if (!confirmed) return;
                     try {
                       if (selectedPartyId && typeof apiClient.deletePartyEncounter === 'function') {
                         await apiClient.deletePartyEncounter(selectedPartyId, selectedEncounterId);
@@ -993,7 +1001,13 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                       setEncounters((prev) => prev.filter((e) => e.id !== selectedEncounterId));
                       setSelectedEncounterId('');
                     } catch (err: any) {
-                      setErrorMessage(err?.message || 'Error al eliminar el Encuentro.');
+                      const msg = err?.message || 'Error al eliminar el Encuentro.';
+                      setErrorMessage(msg);
+                      showToast({
+                        type: 'error',
+                        message: msg,
+                        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+                      });
                     }
                   }}
                   disabled={isSimulating}

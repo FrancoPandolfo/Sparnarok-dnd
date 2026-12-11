@@ -15,16 +15,22 @@ public class HealthController : ControllerBase
 {
     private readonly SparnarokDbContext _dbContext;
     private readonly IWebHostEnvironment _environment;
+    private readonly ILogger<HealthController>? _logger;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="HealthController"/>.
     /// </summary>
     /// <param name="dbContext">Contexto de base de datos para verificar conectividad.</param>
     /// <param name="environment">Entorno de ejecución ASP.NET Core.</param>
-    public HealthController(SparnarokDbContext dbContext, IWebHostEnvironment environment)
+    /// <param name="logger">Logger opcional para registrar fallos de conectividad.</param>
+    public HealthController(
+        SparnarokDbContext dbContext,
+        IWebHostEnvironment environment,
+        ILogger<HealthController>? logger = null)
     {
         _dbContext = dbContext;
         _environment = environment;
+        _logger = logger;
     }
 
     /// <summary>
@@ -43,8 +49,9 @@ public class HealthController : ControllerBase
         {
             dbConnected = await _dbContext.Database.CanConnectAsync(cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger?.LogWarning(ex, "Health check degradado: no se pudo verificar la conectividad con la base de datos.");
             dbConnected = false;
         }
 

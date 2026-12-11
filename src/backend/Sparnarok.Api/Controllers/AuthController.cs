@@ -79,13 +79,37 @@ public class AuthController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.Email), "El correo electrónico es obligatorio.");
         }
+        else
+        {
+            var trimmedEmail = request.Email.Trim();
+            if (trimmedEmail.Length > 256)
+            {
+                ModelState.AddModelError(nameof(request.Email), "El correo electrónico no puede exceder los 256 caracteres.");
+            }
+            else if (!System.Net.Mail.MailAddress.TryCreate(trimmedEmail, out var parsedMail) ||
+                     !string.Equals(parsedMail.Address, trimmedEmail, StringComparison.OrdinalIgnoreCase) ||
+                     !trimmedEmail.Contains('.'))
+            {
+                ModelState.AddModelError(nameof(request.Email), "El formato del correo electrónico no es válido.");
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
         {
             ModelState.AddModelError(nameof(request.Password), "La contraseña debe tener al menos 6 caracteres.");
         }
+        else if (request.Password.Length > 128)
+        {
+            ModelState.AddModelError(nameof(request.Password), "La contraseña no puede exceder los 128 caracteres.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.DisplayName))
         {
             ModelState.AddModelError(nameof(request.DisplayName), "El nombre de usuario es obligatorio.");
+        }
+        else if (request.DisplayName.Trim().Length > 150)
+        {
+            ModelState.AddModelError(nameof(request.DisplayName), "El nombre de usuario no puede exceder los 150 caracteres.");
         }
 
         if (!ModelState.IsValid)

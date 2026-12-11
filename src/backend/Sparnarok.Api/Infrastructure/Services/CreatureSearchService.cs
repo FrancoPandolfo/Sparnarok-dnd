@@ -145,7 +145,12 @@ public class CreatureSearchService : ICreatureSearchService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al persistir silenciosamente nuevas criaturas en la base de datos.");
+                _logger.LogError(ex, "Error al persistir silenciosamente nuevas criaturas en la base de datos. Se descartan las entidades no persistidas de la respuesta.");
+                foreach (var unsaved in newlyIngested)
+                {
+                    _context.Entry(unsaved).State = EntityState.Detached;
+                }
+                newlyIngested.Clear();
             }
         }
 

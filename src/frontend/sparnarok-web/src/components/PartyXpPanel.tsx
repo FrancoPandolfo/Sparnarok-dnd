@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useConfirm } from '../context/ConfirmContext';
 import {
   awardPartyXp,
   getXpProgressInfo,
@@ -19,6 +20,7 @@ export interface PartyXpPanelProps {
  */
 export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => {
   const { t } = useTranslation();
+  const confirm = useConfirm();
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [state, setState] = useState<PartyXpState>(() => loadPartyXpState(partyId));
   const [xpInput, setXpInput] = useState<string>('300');
@@ -50,7 +52,16 @@ export const PartyXpPanel: React.FC<PartyXpPanelProps> = ({ partyId, isDm }) => 
     }
   };
 
-  const handleResetXp = () => {
+  const handleResetXp = async () => {
+    const confirmed = await confirm({
+      message: t(
+        'errors.confirmResetXp',
+        '¿Estás seguro de reiniciar a 0 la experiencia acumulada de la Party?'
+      ),
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
     const empty: PartyXpState = { totalXp: 0, history: [] };
     setState(empty);
     savePartyXpState(partyId, empty);

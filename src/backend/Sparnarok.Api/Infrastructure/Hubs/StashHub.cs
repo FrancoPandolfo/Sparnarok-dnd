@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
 
@@ -13,10 +14,31 @@ namespace Sparnarok.Api.Infrastructure.Hubs;
 public class StashHub : Hub
 {
     private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly ILogger<StashHub> _logger;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
-    public StashHub(IServiceScopeFactory? scopeFactory = null)
+    public StashHub(
+        IServiceScopeFactory? scopeFactory = null,
+        ILogger<StashHub>? logger = null,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _scopeFactory = scopeFactory;
+        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<StashHub>.Instance;
+        _localizer = localizer;
+    }
+
+    private HubException CreateHubException(string errorCode, string resourceKey, string fallback)
+    {
+        var message = fallback;
+        if (_localizer != null)
+        {
+            var localized = _localizer[resourceKey];
+            if (!localized.ResourceNotFound && !string.IsNullOrWhiteSpace(localized.Value))
+            {
+                message = localized.Value;
+            }
+        }
+        return new HubException($"[{errorCode}] {message}");
     }
 
     /// <summary>
@@ -25,9 +47,9 @@ public class StashHub : Hub
     /// </summary>
     public async Task JoinPartyGroup(string partyId)
     {
-        if (!Guid.TryParse(partyId, out var id))
+        if (!Guid.TryParse(partyId, out var id) || id == Guid.Empty)
         {
-            return;
+            throw CreateHubException("BAD_REQUEST", "InvalidPartyIdentifier", "El identificador de Party provisto no es válido.");
         }
 
         if (_scopeFactory != null)
@@ -35,7 +57,8 @@ public class StashHub : Hub
             var userId = Context.User?.GetUserId();
             if (!userId.HasValue)
             {
-                return;
+                _logger.LogWarning("Conexión anónima rechazada en StashHub para Party {PartyId}.", id);
+                throw CreateHubException("FORBIDDEN", "StashAccessDenied", "No tienes autorización para acceder al alijo de esta Party.");
             }
 
             using var scope = _scopeFactory.CreateScope();
@@ -43,7 +66,7 @@ public class StashHub : Hub
             var party = await partyRepo.GetByIdAsync(id);
             if (party == null)
             {
-                return;
+                throw CreateHubException("NOT_FOUND", "Errors.NotFoundDetail", "El recurso solicitado no existe.");
             }
 
             var isMember = party.OwnerUserId == userId.Value ||
@@ -51,7 +74,8 @@ public class StashHub : Hub
 
             if (!isMember)
             {
-                return;
+                _logger.LogWarning("Usuario {UserId} no pertenece a la Party {PartyId}; acceso a StashHub denegado.", userId.Value, id);
+                throw CreateHubException("FORBIDDEN", "StashAccessDenied", "No tienes autorización para acceder al alijo de esta Party.");
             }
         }
 

@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
+import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import type { PartyResponseDto, CreatePartyRequestDto } from '../types/partyEncounter';
 import type { PartyRole } from '../types/liveCombat';
 
@@ -31,6 +33,8 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   onOpenLiveSession,
 }) => {
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const { showToast } = useToast();
 
   const [isCreating, setIsCreating] = useState(false);
   const [newPartyName, setNewPartyName] = useState('');
@@ -107,9 +111,10 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   };
 
   const handleDelete = async (partyId: string) => {
-    const confirmDelete = window.confirm(
-      t('parties.deletePartyConfirm', '¿Estás seguro de eliminar esta Party?')
-    );
+    const confirmDelete = await confirm({
+      message: t('parties.deletePartyConfirm', '¿Estás seguro de eliminar esta Party?'),
+      variant: 'danger',
+    });
     if (!confirmDelete) return;
 
     setDeletingPartyId(partyId);
@@ -117,7 +122,11 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
       await apiClient.deleteParty(partyId);
       onPartyDeleted?.(partyId);
     } catch (err: any) {
-      alert(err?.message || 'Error al eliminar la Party.');
+      showToast({
+        type: 'error',
+        message: err?.message || 'Error al eliminar la Party.',
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
     } finally {
       setDeletingPartyId(null);
     }

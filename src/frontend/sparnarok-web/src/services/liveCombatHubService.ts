@@ -12,6 +12,12 @@ import type {
   SortMode,
 } from '../types/liveCombat';
 
+export type SignalRConnectionState =
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'offline-local';
+
 export interface EncounterStartedNotificationDto {
   partyId: string;
   partyName: string;
@@ -26,6 +32,7 @@ export interface LiveCombatHubCallbacks {
     state: LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto
   ) => void;
   onEncounterStarted?: (encounter: EncounterStartedNotificationDto) => void;
+  onConnectionStateChange?: (state: SignalRConnectionState) => void;
   onError?: (err: unknown) => void;
 }
 
@@ -63,6 +70,7 @@ class LiveCombatHubService {
   private callbacks: LiveCombatHubCallbacks | null = null;
   private broadcastChannel: BroadcastChannel | null = null;
   private connectionGeneration = 0;
+  private connectionState: SignalRConnectionState = 'disconnected';
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -107,6 +115,20 @@ class LiveCombatHubService {
 
   getHubConnection(): HubConnection | null {
     return this.connection;
+  }
+
+  getConnectionState(): SignalRConnectionState {
+    return this.connectionState;
+  }
+
+  private setConnectionState(next: SignalRConnectionState): void {
+    this.connectionState = next;
+    this.callbacks?.onConnectionStateChange?.(next);
+  }
+
+  async reconnect(): Promise<void> {
+    if (!this.currentPartyId || !this.callbacks) return;
+    await this.startConnection(this.currentPartyId, this.currentRole, this.callbacks);
   }
 
   /**
@@ -179,13 +201,28 @@ class LiveCombatHubService {
       this.callbacks?.onEncounterStarted?.(enc);
     });
 
+    connection.onreconnecting(() => {
+      if (myGen === this.connectionGeneration) {
+        this.setConnectionState('reconnecting');
+      }
+    });
+
     connection.onreconnected(async () => {
+      if (myGen !== this.connectionGeneration) return;
       if (this.currentPartyId) {
         try {
           await connection.invoke('JoinCombat', this.currentPartyId, this.currentRole);
+          this.setConnectionState('connected');
         } catch (err) {
           console.error('[LiveCombatHub] Error al re-unirse tras reconexión:', err);
+          this.setConnectionState('disconnected');
         }
+      }
+    });
+
+    connection.onclose(() => {
+      if (myGen === this.connectionGeneration && this.connection === connection) {
+        this.setConnectionState('disconnected');
       }
     });
 
@@ -202,11 +239,13 @@ class LiveCombatHubService {
         return;
       }
       this.connection = connection;
+      this.setConnectionState('connected');
     } catch {
       if (myGen !== this.connectionGeneration) {
         return;
       }
       // Si la conexión al backend no responde, se mantiene la proyección local activa
+      this.setConnectionState('offline-local');
       this.emitFallbackProjection();
     }
   }
@@ -222,6 +261,7 @@ class LiveCombatHubService {
     const conn = this.connection;
     this.connection = null;
     this.currentPartyId = null;
+    this.setConnectionState('disconnected');
     this.callbacks = null;
 
     if (conn) {

@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { LiveCombatTracker } from './LiveCombatTracker';
 import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
-import { liveCombatHubService } from '../services/liveCombatHubService';
+import { liveCombatHubService, type SignalRConnectionState } from '../services/liveCombatHubService';
+import { useToast } from '../context/ToastContext';
 import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
 import { buildCampaignBackupJson, restoreCampaignBackupJson } from '../utils/campaignBackup';
 import { loadSpellSlotsState } from '../utils/spellSlots';
@@ -43,6 +44,7 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   onPartyChange,
 }) => {
   const { t } = useTranslation();
+  const { showToast } = useToast();
 
   const effectiveParties = parties;
 
@@ -54,6 +56,7 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   const [combatState, setCombatState] = useState<
     LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto | null
   >(null);
+  const [connectionState, setConnectionState] = useState<SignalRConnectionState>('offline-local');
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [backupRefreshVersion, setBackupRefreshVersion] = useState<number>(0);
@@ -156,6 +159,11 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
             setCombatState(state);
           }
         },
+        onConnectionStateChange: (nextState) => {
+          if (!isCancelled) {
+            setConnectionState(nextState);
+          }
+        },
       });
     };
 
@@ -181,38 +189,75 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   }, [isOpen, selectedPartyId, role]);
 
   const handleInitializeCombat = async () => {
-    if (selectedPartyId === 'quick-session') {
-      await liveCombatHubService.initializeCombat('quick-session', {
-        partyName: 'Partida Rápida',
-        combatants: [],
-      });
-      return;
-    }
-
-    const party = effectiveParties.find((p) => p.id === selectedPartyId);
-    if (!party) return;
-
-    const combatants: InitializeLiveCombatantRequest[] = [];
-
-    // Añadir Monstruos del Encuentro si existe (los jugadores no se agregan automáticamente para permitir el Lobby y división de party)
-    if (activeEncounter && activeEncounter.creatures) {
-      for (const monster of activeEncounter.creatures) {
-        combatants.push({
-          id: monster.id,
-          name: monster.name,
-          maxHp: monster.hitPoints.max,
-          armorClass: monster.effectiveArmorClass || monster.armorClass.base,
-          isPlayerCharacter: false,
-          isVisibleToPlayers: false, // Inician ocultos por defecto para emboscada/anti-metagaming
+    try {
+      if (selectedPartyId === 'quick-session') {
+        await liveCombatHubService.initializeCombat('quick-session', {
+          partyName: 'Partida Rápida',
+          combatants: [],
         });
+        return;
       }
-    }
 
-    await liveCombatHubService.initializeCombat(selectedPartyId, {
-      partyName: party.name,
-      combatants,
-    });
+      const party = effectiveParties.find((p) => p.id === selectedPartyId);
+      if (!party) return;
+
+      const combatants: InitializeLiveCombatantRequest[] = [];
+
+      // Añadir Monstruos del Encuentro si existe (los jugadores no se agregan automáticamente para permitir el Lobby y división de party)
+      if (activeEncounter && activeEncounter.creatures) {
+        for (const monster of activeEncounter.creatures) {
+          combatants.push({
+            id: monster.id,
+            name: monster.name,
+            maxHp: monster.hitPoints.max,
+            armorClass: monster.effectiveArmorClass || monster.armorClass.base,
+            isPlayerCharacter: false,
+            isVisibleToPlayers: false, // Inician ocultos por defecto para emboscada/anti-metagaming
+          });
+        }
+      }
+
+      await liveCombatHubService.initializeCombat(selectedPartyId, {
+        partyName: party.name,
+        combatants,
+      });
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : t('errors.actionFailed', 'No se pudo completar la operación.'),
+      });
+    }
   };
+
+  const handleManualReconnect = async () => {
+    setConnectionState('reconnecting');
+    try {
+      if (typeof liveCombatHubService.reconnect === 'function') {
+        await liveCombatHubService.reconnect();
+      }
+    } catch (err: unknown) {
+      setConnectionState('disconnected');
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : t('errors.networkError', 'Error de red al comunicarse con el servidor.'),
+      });
+    }
+  };
+
+  const connectionStatusLabel =
+    connectionState === 'connected'
+      ? `⚡ ${t('signalr.status.connected', 'En vivo')}`
+      : connectionState === 'reconnecting'
+      ? `⏳ ${t('signalr.status.reconnecting', 'Reconectando...')}`
+      : connectionState === 'disconnected'
+      ? `🔴 ${t('signalr.status.disconnected', 'Desconectado')}`
+      : `🟡 ${t('signalr.status.offlineLocal', 'Modo Local Offline')}`;
 
   if (!isOpen) return null;
 
@@ -231,7 +276,26 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                     ? `👑 ${t('liveCombat.roleDm', 'Dungeon Master')}`
                     : `🛡️ ${t('liveCombat.rolePlayer', 'Jugador')}`}
                 </span>
-                <span className="live-indicator">⚡ SignalR Live</span>
+                <span className="signalr-status-group">
+                  <span
+                    id="live-signalr-status-badge"
+                    data-testid="live-signalr-status-badge"
+                    data-connection-state={connectionState}
+                    className={`signalr-status-pill status-${connectionState}`}
+                  >
+                    {connectionStatusLabel}
+                  </span>
+                  {(connectionState === 'disconnected' || connectionState === 'offline-local') && (
+                    <button
+                      type="button"
+                      id="live-signalr-reconnect-btn"
+                      className="btn btn-outline btn-xs"
+                      onClick={handleManualReconnect}
+                    >
+                      🔄 {t('signalr.reconnectBtn', 'Reconectar')}
+                    </button>
+                  )}
+                </span>
               </div>
             </div>
           </div>

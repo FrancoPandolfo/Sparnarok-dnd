@@ -647,7 +647,7 @@ public class CreaturesController : ControllerBase
                 {
                     return NotFound(new ProblemDetails
                     {
-                        Title = "Armadura no encontrada",
+                        Title = _localizer["ArmorNotFound"],
                         Status = StatusCodes.Status404NotFound,
                         Detail = $"No se encontró la armadura con id '{armorId.Value}'."
                     });
@@ -669,7 +669,7 @@ public class CreaturesController : ControllerBase
                 {
                     return NotFound(new ProblemDetails
                     {
-                        Title = "Escudo no encontrado",
+                        Title = _localizer["ShieldNotFound"],
                         Status = StatusCodes.Status404NotFound,
                         Detail = $"No se encontró el escudo con id '{shieldId.Value}'."
                     });

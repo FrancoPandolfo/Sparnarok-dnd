@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Application.Exceptions;
 using Sparnarok.Api.Application.Interfaces;
 using Sparnarok.Api.Domain.Entities;
 using Sparnarok.Api.Domain.Enums;
@@ -42,10 +43,23 @@ public class Open5eSyncService : IOpen5eSyncService
         {
             response = await _bestiaryClient.GetMonstersAsync(limit, 1, ct);
         }
-        catch (Exception ex)
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Tiempo de espera agotado al consultar el cliente de Open5e.");
+            throw new UpstreamServiceException(
+                "Open5e",
+                "Timeout al consultar el servicio externo de Open5e.",
+                StatusCodes.Status503ServiceUnavailable,
+                ex);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Fallo al consultar el cliente de Open5e.");
-            return new IngestionResultDto(0, 0, 0, [$"Fallo de conexión con Open5e: {ex.Message}"]);
+            throw new UpstreamServiceException(
+                "Open5e",
+                $"Fallo de conexión con Open5e: {ex.Message}",
+                StatusCodes.Status502BadGateway,
+                ex);
         }
 
         var totalProcessed = 0;

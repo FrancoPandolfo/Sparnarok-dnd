@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LiveCombatTracker } from './LiveCombatTracker';
 import { liveCombatHubService } from '../services/liveCombatHubService';
 import type {
@@ -510,7 +510,7 @@ describe('LiveCombatTracker Component Suite', () => {
     expect(liveCombatHubService.updateCombatantInitiative).toHaveBeenCalledWith('party-1', 'hero-1', 25);
   });
 
-  it('DM View: displays delete button on each combatant, confirms before calling removeCombatant, button absent in player view', () => {
+  it('DM View: displays delete button on each combatant, confirms before calling removeCombatant, button absent in player view', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
 
     // Render DM View
@@ -534,7 +534,9 @@ describe('LiveCombatTracker Component Suite', () => {
     // 2. Accept confirmation -> should call removeCombatant
     confirmSpy.mockReturnValueOnce(true);
     fireEvent.click(deleteBtn);
-    expect(liveCombatHubService.removeCombatant).toHaveBeenCalledWith('party-1', 'hero-1');
+    await waitFor(() => {
+      expect(liveCombatHubService.removeCombatant).toHaveBeenCalledWith('party-1', 'hero-1');
+    });
 
     unmount();
 

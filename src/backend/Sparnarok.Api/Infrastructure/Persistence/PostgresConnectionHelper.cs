@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Sparnarok.Api.Infrastructure.Persistence;
@@ -14,8 +15,9 @@ public static class PostgresConnectionHelper
     /// compatible con Npgsql y Entity Framework Core.
     /// </summary>
     /// <param name="connectionString">Cadena de conexión o URI (ej. provista por Neon.tech o Render).</param>
+    /// <param name="logger">Logger opcional para registrar advertencias de formato.</param>
     /// <returns>Cadena de conexión normalizada en formato ADO.NET.</returns>
-    public static string NormalizeConnectionString(string? connectionString)
+    public static string NormalizeConnectionString(string? connectionString, ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -51,9 +53,10 @@ public static class PostgresConnectionHelper
 
             return builder.ConnectionString;
         }
-        catch
+        catch (Exception ex)
         {
-            // En caso de que la URI no cumpla el estándar exacto de System.Uri, se retorna tal cual
+            // En caso de que la URI no cumpla el estándar exacto de System.Uri, se registra advertencia y se retorna tal cual
+            logger?.LogWarning(ex, "No se pudo normalizar la URI de conexión PostgreSQL. Se utilizará la cadena provista sin transformar.");
             return trimmed;
         }
     }

@@ -28,3 +28,4 @@ Este directorio almacena los Registros de Decisiones de Arquitectura (ADRs) para
 - [ADR-0018: Modelo de Identidad Dual (Global User vs Party Member) y Aislamiento de Datos por Row-Level Security para Notas Privadas de Sesión](file:///docs/adrs/0018-dual-identity-party-onboarding-and-private-session-notes.md)
 - [ADR-0019: Ordenamiento Posicional Táctico en Vivo mediante Drag & Drop (@dnd-kit) e Iniciativa Opcional en LiveCombatHub](file:///docs/adrs/0019-drag-and-drop-positional-turn-order-and-dnd-kit.md)
 - [ADR-0020: Sistema de Diseño Visual Inspirado en D&D Beyond, Estandarización de Botones, Responsividad Mobile-First y Calidad de Código Pre-Commit](file:///docs/adrs/0020-dnd-beyond-design-system-and-mobile-first-responsiveness.md)
+- [ADR-0021: Manejo Global de Errores (ProblemDetails RFC 7807, HubException, ErrorBoundary y Resiliencia en UI)](file:///docs/adrs/0021-global-error-handling-and-resilience.md)

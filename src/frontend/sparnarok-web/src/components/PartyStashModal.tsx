@@ -13,8 +13,10 @@ import type {
   PartyStashDto,
 } from '../types/stash';
 import type { PartyResponseDto } from '../types/partyEncounter';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
 import { stashHubService } from '../services/stashHubService';
+import type { SignalRConnectionState } from '../services/liveCombatHubService';
+import { useToast } from '../context/ToastContext';
 import {
   downloadStashFile,
   formatPartyStashJson,
@@ -60,8 +62,24 @@ export function PartyStashModal({
   isEmbedded = false,
 }: PartyStashModalProps) {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const authContext = React.useContext(AuthContext);
   const authUserId = authContext?.user?.id;
+  const [connectionState, setConnectionState] = useState<SignalRConnectionState>('offline-local');
+
+  const notifyStashError = useCallback(
+    (err: unknown, fallback?: string) => {
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : fallback || t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
+    },
+    [showToast, t]
+  );
 
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
     propPartyId || (parties && parties.length > 0 ? parties[0].id : '')
@@ -299,6 +317,9 @@ export function PartyStashModal({
         if (stash.funds) setFunds(stash.funds);
         if (stash.craftingQueue) setCraftingQueue(stash.craftingQueue);
       },
+      onConnectionStateChange: (nextState) => {
+        setConnectionState(nextState);
+      },
     });
 
     return () => {
@@ -430,8 +451,8 @@ export function PartyStashModal({
       });
       setIsAddFormOpen(false);
       resetForm();
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
 
@@ -440,8 +461,8 @@ export function PartyStashModal({
     try {
       await apiClient.deleteStashItem(activePartyId, itemId);
       setItems((prev) => prev.filter((i) => i.id !== itemId));
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
 
@@ -450,8 +471,8 @@ export function PartyStashModal({
     try {
       const updated = await apiClient.identifyStashItem(activePartyId, itemId);
       setItems((prev) => prev.map((i) => (i.id === itemId ? updated : i)));
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
 
@@ -470,8 +491,8 @@ export function PartyStashModal({
       const updated = await apiClient.updatePartyFunds(activePartyId, req);
       setFunds(updated);
       setIsEditingFunds(false);
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
 
@@ -481,7 +502,10 @@ export function PartyStashModal({
     if (!craftItemName.trim()) return;
 
     if (funds.goldPieces < craftCost) {
-      alert(t('stash.insufficientGold', 'Fondos insuficientes en el Party Fund para iniciar este proyecto.'));
+      showToast({
+        type: 'warning',
+        message: t('stash.insufficientGold', 'Fondos insuficientes en el Party Fund para iniciar este proyecto.'),
+      });
       return;
     }
 
@@ -508,8 +532,8 @@ export function PartyStashModal({
       }));
       setIsQueueFormOpen(false);
       resetCraftingForm();
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
 
@@ -530,10 +554,31 @@ export function PartyStashModal({
       setCraftingFeedback(
         `👑 Downtime avanzado 1 día. Proyectos completados: ${result.completedItemsCount}. Restantes en curso: ${result.activeItemsCount}.`
       );
-    } catch {
-      // Fallback
+    } catch (err) {
+      notifyStashError(err);
     }
   };
+
+  const handleManualReconnect = async () => {
+    setConnectionState('reconnecting');
+    try {
+      if (typeof stashHubService.reconnect === 'function') {
+        await stashHubService.reconnect();
+      }
+    } catch (err) {
+      setConnectionState('disconnected');
+      notifyStashError(err, t('errors.networkError', 'Error de red al comunicarse con el servidor.'));
+    }
+  };
+
+  const stashConnectionLabel =
+    connectionState === 'connected'
+      ? `⚡ ${t('signalr.status.connected', 'En vivo')}`
+      : connectionState === 'reconnecting'
+      ? `⏳ ${t('signalr.status.reconnecting', 'Reconectando...')}`
+      : connectionState === 'disconnected'
+      ? `🔴 ${t('signalr.status.disconnected', 'Desconectado')}`
+      : `🟡 ${t('signalr.status.offlineLocal', 'Modo Local Offline')}`;
 
   if (!isOpen) return null;
 
@@ -574,9 +619,25 @@ export function PartyStashModal({
           ) : (
             <span className="stash-party-pill">{activePartyName}</span>
           )}
-          <span className="live-sync-indicator" id="signalr-live-indicator" title="Conexión en vivo activa">
-            <span className="live-sync-dot"></span>
-            {t('stash.liveSyncBadge', '⚡ En Vivo')}
+          <span className="signalr-status-group">
+            <span
+              className={`signalr-status-pill status-${connectionState}`}
+              id="signalr-live-indicator"
+              data-testid="stash-signalr-status-badge"
+              data-connection-state={connectionState}
+            >
+              {stashConnectionLabel}
+            </span>
+            {(connectionState === 'disconnected' || connectionState === 'offline-local') && (
+              <button
+                type="button"
+                id="stash-signalr-reconnect-btn"
+                className="btn btn-outline btn-xs"
+                onClick={handleManualReconnect}
+              >
+                🔄 {t('signalr.reconnectBtn', 'Reconectar')}
+              </button>
+            )}
           </span>
         </div>
 

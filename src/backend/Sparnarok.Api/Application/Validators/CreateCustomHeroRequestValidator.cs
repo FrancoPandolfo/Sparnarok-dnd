@@ -1,5 +1,6 @@
 using FluentValidation;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Domain.Services.Dice;
 using Sparnarok.Api.Domain.ValueObjects;
 
 namespace Sparnarok.Api.Application.Validators;
@@ -61,7 +62,10 @@ public class CreateCustomHeroRequestValidator : AbstractValidator<CreateCustomHe
             .MaximumLength(100).WithMessage("El nombre del ataque no puede exceder los 100 caracteres.");
 
         RuleFor(x => x.DamageFormula)
-            .MaximumLength(50).WithMessage("La fórmula de daño no puede exceder los 50 caracteres.");
+            .MaximumLength(50).WithMessage("La fórmula de daño no puede exceder los 50 caracteres.")
+            .Must(formula => DiceRoller.IsValidFormula(formula))
+            .When(x => !x.ExpectedDpr.HasValue && !string.IsNullOrWhiteSpace(x.DamageFormula))
+            .WithMessage("La fórmula de daño debe tener un formato válido de dados D&D (ej. '1d8+3', '2d6').");
 
         RuleFor(x => x.AttackModifierAbility)
             .IsInEnum().WithMessage("La característica de modificador de ataque no es válida.");

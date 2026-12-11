@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.Interfaces;
 
 namespace Sparnarok.Api.Controllers;
@@ -13,13 +14,17 @@ namespace Sparnarok.Api.Controllers;
 public class DprBaselinesController : ControllerBase
 {
     private readonly IDprBaselineService _dprBaselineService;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="DprBaselinesController"/>.
     /// </summary>
-    public DprBaselinesController(IDprBaselineService dprBaselineService)
+    public DprBaselinesController(
+        IDprBaselineService dprBaselineService,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _dprBaselineService = dprBaselineService ?? throw new ArgumentNullException(nameof(dprBaselineService));
+        _localizer = localizer;
     }
 
     /// <summary>
@@ -53,7 +58,7 @@ public class DprBaselinesController : ControllerBase
     /// <response code="404">Si el arquetipo o nivel no existen.</response>
     [HttpGet("calculate")]
     [ProducesResponseType(typeof(DprCalculationResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<DprCalculationResponse> Calculate(
         [FromQuery] string archetype,
         [FromQuery] int level)
@@ -61,7 +66,10 @@ public class DprBaselinesController : ControllerBase
         var dpr = _dprBaselineService.GetExpectedDpr(archetype, level);
         if (!dpr.HasValue)
         {
-            return NotFound(new { message = $"No se encontró DPR baseline para el arquetipo '{archetype}' a nivel {level}." });
+            return Problem(
+                title: _localizer?["DprBaselineNotFoundTitle"] ?? "DPR baseline no encontrado",
+                detail: $"No se encontró DPR baseline para el arquetipo '{archetype}' a nivel {level}.",
+                statusCode: StatusCodes.Status404NotFound);
         }
 
         return Ok(new DprCalculationResponse(archetype, level, dpr.Value));

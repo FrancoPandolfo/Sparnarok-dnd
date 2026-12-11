@@ -548,10 +548,39 @@
   },
   "common": {
     "cancel": "Cancelar",
+    "confirm": "Confirmar",
+    "confirmTitle": "Confirmar acción",
     "saving": "Guardando...",
     "save": "Guardar",
     "close": "Cerrar",
-    "loading": "Cargando..."
+    "loading": "Cargando...",
+    "unsavedChangesTitle": "Cambios sin guardar",
+    "unsavedChangesMessage": "Tienes cambios sin guardar en esta nota. ¿Deseas descartarlos y continuar?"
+  },
+  "errors": {
+    "boundaryTitle": "Algo salió mal en esta sección",
+    "boundaryDescription": "Ocurrió un error inesperado al renderizar la interfaz. Puedes reintentar o recargar la página.",
+    "boundaryRetry": "Reintentar",
+    "boundaryReload": "Recargar página",
+    "sessionExpired": "Tu sesión expiró. Inicia sesión nuevamente para continuar.",
+    "forbidden": "No tienes permisos para realizar esta acción.",
+    "notFound": "El recurso solicitado no fue encontrado.",
+    "conflict": "Conflicto al guardar cambios. Reintenta la operación.",
+    "upstreamUnavailable": "El servicio externo no está disponible en este momento.",
+    "serverError": "Error interno del servidor. Intenta nuevamente más tarde.",
+    "networkError": "Error de red al comunicarse con el servidor.",
+    "actionFailed": "No se pudo completar la operación.",
+    "correlationIdLabel": "ID de diagnóstico",
+    "confirmResetXp": "¿Estás seguro de reiniciar a 0 la experiencia acumulada de la Party?"
+  },
+  "signalr": {
+    "status": {
+      "connected": "En vivo",
+      "reconnecting": "Reconectando...",
+      "disconnected": "Desconectado",
+      "offlineLocal": "Modo Local Offline"
+    },
+    "reconnectBtn": "Reconectar"
   },
   "simulator": {
     "historyTitle": "Historial de Simulaciones (Sesión)",

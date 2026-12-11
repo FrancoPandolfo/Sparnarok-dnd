@@ -100,4 +100,76 @@
   <data name="EncounterCreatureNotFoundDetail" xml:space="preserve">
     <value>No se encontró la criatura solicitada para agregar al Encuentro.</value>
   </data>
+  <data name="Errors.BadRequestTitle" xml:space="preserve">
+    <value>Solicitud inválida</value>
+  </data>
+  <data name="Errors.BadRequestDetail" xml:space="preserve">
+    <value>Los parámetros enviados no son válidos.</value>
+  </data>
+  <data name="Errors.ForbiddenDetail" xml:space="preserve">
+    <value>No tienes autorización para realizar esta operación.</value>
+  </data>
+  <data name="Errors.NotFoundTitle" xml:space="preserve">
+    <value>Recurso no encontrado</value>
+  </data>
+  <data name="Errors.NotFoundDetail" xml:space="preserve">
+    <value>El recurso solicitado no existe.</value>
+  </data>
+  <data name="Errors.DuplicateConflictTitle" xml:space="preserve">
+    <value>Conflicto de duplicidad</value>
+  </data>
+  <data name="Errors.DuplicateConflictDetail" xml:space="preserve">
+    <value>Ya existe un registro con el mismo identificador único.</value>
+  </data>
+  <data name="Errors.UpstreamUnavailableTitle" xml:space="preserve">
+    <value>Servicio externo no disponible</value>
+  </data>
+  <data name="Errors.UpstreamUnavailableDetail" xml:space="preserve">
+    <value>El servicio externo no respondió correctamente. Intenta nuevamente en unos momentos.</value>
+  </data>
+  <data name="Errors.PayloadTooLargeTitle" xml:space="preserve">
+    <value>Solicitud demasiado grande</value>
+  </data>
+  <data name="Errors.PayloadTooLargeDetail" xml:space="preserve">
+    <value>El tamaño de la solicitud supera el límite máximo permitido.</value>
+  </data>
+  <data name="Errors.InternalServerErrorTitle" xml:space="preserve">
+    <value>Error interno del servidor</value>
+  </data>
+  <data name="Errors.InternalServerErrorDetail" xml:space="preserve">
+    <value>Ocurrió un error inesperado al procesar la solicitud. Usa el correlationId para diagnóstico.</value>
+  </data>
+  <data name="ArmorNotFound" xml:space="preserve">
+    <value>Armadura no encontrada</value>
+  </data>
+  <data name="ShieldNotFound" xml:space="preserve">
+    <value>Escudo no encontrado</value>
+  </data>
+  <data name="DprBaselineNotFoundTitle" xml:space="preserve">
+    <value>DPR baseline no encontrado</value>
+  </data>
+  <data name="SimulationIterationsRange" xml:space="preserve">
+    <value>El número de iteraciones debe ser entre 1 y 50,000.</value>
+  </data>
+  <data name="SimulationTeamsRequired" xml:space="preserve">
+    <value>Se debe especificar al menos un combatiente para el Equipo A y para el Equipo B.</value>
+  </data>
+  <data name="StashAccessDenied" xml:space="preserve">
+    <value>No tienes autorización para acceder al alijo de esta Party.</value>
+  </data>
+  <data name="CombatDmRequired" xml:space="preserve">
+    <value>Solo el Dungeon Master puede ejecutar esta acción de combate.</value>
+  </data>
+  <data name="CombatantNotFound" xml:space="preserve">
+    <value>El combatiente especificado no existe en este combate.</value>
+  </data>
+  <data name="CombatPersistenceFailed" xml:space="preserve">
+    <value>No se pudo persistir el estado del combate en vivo.</value>
+  </data>
+  <data name="AssignedCreatureNotInParty" xml:space="preserve">
+    <value>La criatura asignada no existe o no pertenece a esta Party.</value>
+  </data>
+  <data name="Open5eLimitOutOfRange" xml:space="preserve">
+    <value>El parámetro limit debe estar comprendido entre 1 y 200.</value>
+  </data>
 </root>

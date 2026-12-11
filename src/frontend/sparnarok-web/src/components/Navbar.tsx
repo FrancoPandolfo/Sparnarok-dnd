@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { AuthModal } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
@@ -29,10 +30,26 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const { user, isAuthenticated, logout } = useAuth();
+  const { showToast } = useToast();
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      showToast({
+        type: 'warning',
+        message: t(
+          'errors.sessionExpired',
+          'Tu sesión expiró. Inicia sesión nuevamente para continuar.'
+        ),
+      });
+      setIsAuthModalOpen(true);
+    };
+    window.addEventListener('sparnarok:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('sparnarok:session-expired', handleSessionExpired);
+  }, [showToast, t]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
