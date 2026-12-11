@@ -217,4 +217,59 @@ public class CreatureLazyIngestionTests
         results.Should().HaveCount(4);
         await mockOpen5eClient.DidNotReceive().SearchMonstersAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task SearchCreaturesAsync_DoesNotLeakAnotherUsersPrivateNonPcMonster()
+    {
+        using var context = CreateInMemoryDbContext();
+        var userAId = Guid.NewGuid();
+        var userBId = Guid.NewGuid();
+
+        var privateMonster = new Creature(
+            "Shadow Homebrew Boss",
+            CreatureSize.Large,
+            CreatureType.Fiend,
+            "Chaotic Evil",
+            8,
+            30,
+            new AbilityScores(18, 14, 16, 12, 12, 14),
+            new HitPoints(120, 120),
+            new ArmorClass(17, 0, false),
+            isPlayerCharacter: false,
+            ownerUserId: userAId);
+
+        var globalMonster = new Creature(
+            "Shadow Global Fiend",
+            CreatureSize.Medium,
+            CreatureType.Fiend,
+            "Neutral Evil",
+            3,
+            30,
+            new AbilityScores(14, 14, 12, 10, 10, 10),
+            new HitPoints(45, 45),
+            new ArmorClass(14, 0, false),
+            isPlayerCharacter: false,
+            ownerUserId: null);
+
+        context.Creatures.AddRange(privateMonster, globalMonster);
+        await context.SaveChangesAsync();
+
+        var mockOpen5eClient = Substitute.For<IOpen5eBestiaryClient>();
+        mockOpen5eClient
+            .SearchMonstersAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(new Open5eMonsterListResponse { Count = 0, Results = [] });
+
+        var syncService = new Open5eSyncService(mockOpen5eClient, context, NullLogger<Open5eSyncService>.Instance);
+        var searchService = new CreatureSearchService(context, mockOpen5eClient, syncService, NullLogger<CreatureSearchService>.Instance);
+
+        // Act: Usuario B busca "Shadow" -> NO debe ver el monstruo privado de Usuario A
+        var resultsForUserB = await searchService.SearchCreaturesAsync("Shadow", userBId);
+        resultsForUserB.Should().Contain(c => c.Name == "Shadow Global Fiend");
+        resultsForUserB.Should().NotContain(c => c.Name == "Shadow Homebrew Boss");
+
+        // Act: Usuario A (propietario) sí ve su propio monstruo privado
+        var resultsForUserA = await searchService.SearchCreaturesAsync("Shadow", userAId);
+        resultsForUserA.Should().Contain(c => c.Name == "Shadow Homebrew Boss");
+        resultsForUserA.Should().Contain(c => c.Name == "Shadow Global Fiend");
+    }
 }

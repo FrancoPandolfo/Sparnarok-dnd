@@ -59,12 +59,15 @@ public class IngestionController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Retorna las métricas del procesamiento (registros procesados, insertados, actualizados y errores).</response>
     /// <response code="400">Si el archivo no fue provisto, está vacío o no posee extensión .csv.</response>
-    [Authorize]
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si el usuario no posee privilegios de administrador para modificar el catálogo global.</response>
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("weapons")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IngestionResultDto>> IngestWeapons(
         IFormFile file,
         CancellationToken ct)
@@ -132,12 +135,15 @@ public class IngestionController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Retorna las métricas del procesamiento (registros procesados, insertados, actualizados y errores).</response>
     /// <response code="400">Si el archivo no fue provisto, está vacío o no posee extensión .csv.</response>
-    [Authorize]
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si el usuario no posee privilegios de administrador para modificar el catálogo global.</response>
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("armors")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IngestionResultDto>> IngestArmors(
         IFormFile file,
         CancellationToken ct)
@@ -192,10 +198,13 @@ public class IngestionController : ControllerBase
     /// <param name="limit">Cantidad máxima de criaturas a sincronizar de la primera página (por defecto 50).</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Resumen con las métricas del procesamiento (registros procesados, insertados, actualizados y errores).</response>
-    [Authorize]
+    /// <response code="401">Si el usuario no está autenticado.</response>
+    /// <response code="403">Si el usuario no posee privilegios de administrador para sincronizar el catálogo global.</response>
+    [Authorize(Policy = "AdminOnly")]
     [HttpPost("open5e/monsters/sync")]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IngestionResultDto>> SyncOpen5eMonsters(
         [FromQuery] int limit = 50,
         CancellationToken ct = default)

@@ -27,7 +27,7 @@ public class WeaponIngestionIntegrationTests : IClassFixture<CustomWebApplicatio
     public WeaponIngestionIntegrationTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
-        _client = factory.CreateAuthenticatedClient();
+        _client = factory.CreateAdminClient();
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -172,5 +172,27 @@ public class WeaponIngestionIntegrationTests : IClassFixture<CustomWebApplicatio
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task IngestWeapons_WhenCalledByNonAdminUser_Returns403Forbidden()
+    {
+        // Arrange
+        using var regularClient = _factory.CreateAuthenticatedClient($"regular_{Guid.NewGuid():N}@sparnarok.dnd", "Regular User");
+        const string csvData = """
+            Name,Damage,DamageType,Properties,Weight,Cost
+            Club,1d4,Bludgeoning,Light,2.0,1 sp
+            """;
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csvData));
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse("text/csv");
+        content.Add(fileContent, "file", "weapons_forbidden.csv");
+
+        // Act
+        var response = await regularClient.PostAsync("/api/ingestion/weapons", content);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

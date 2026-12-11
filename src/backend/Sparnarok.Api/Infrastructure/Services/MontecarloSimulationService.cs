@@ -187,8 +187,17 @@ public class MontecarloSimulationService : IMontecarloSimulationService
     }
 
     /// <inheritdoc />
+    public Task<MontecarloResultDto> SimulateAsync(
+        MontecarloRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        return SimulateAsync(request, currentUserId: null, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<MontecarloResultDto> SimulateAsync(
         MontecarloRequestDto request,
+        Guid? currentUserId,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -236,7 +245,8 @@ public class MontecarloSimulationService : IMontecarloSimulationService
             .Include(c => c.EquippedShield)
             .Include(c => c.Actions)
             .Include(c => c.KnownMasteries)
-            .Where(c => uniqueCreatureIds.Contains(c.Id))
+            .Where(c => uniqueCreatureIds.Contains(c.Id) &&
+                        (c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value)))
             .ToDictionaryAsync(c => c.Id, cancellationToken);
 
         var uniqueWeaponIds = teamARequests.Where(r => r.WeaponId.HasValue && r.WeaponId.Value != Guid.Empty)

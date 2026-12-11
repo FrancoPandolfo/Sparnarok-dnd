@@ -43,7 +43,7 @@ public class ArmorIngestionIntegrationTests : IClassFixture<CustomWebApplication
     public ArmorIngestionIntegrationTests(CustomWebApplicationFactory factory)
     {
         _factory = factory;
-        _client = factory.CreateAuthenticatedClient();
+        _client = factory.CreateAdminClient();
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -248,5 +248,23 @@ public class ArmorIngestionIntegrationTests : IClassFixture<CustomWebApplication
         dbContext.Creatures.Remove(creature);
         dbContext.Armors.RemoveRange(halfPlate, shield);
         await dbContext.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task IngestArmors_WhenCalledByNonAdminUser_Returns403Forbidden()
+    {
+        using var regularClient = _factory.CreateAuthenticatedClient($"regular_armor_{Guid.NewGuid():N}@sparnarok.dnd", "Regular User");
+        const string csvData = """
+            Name,Category,ArmorClass,Strength,Stealth,Weight,Cost
+            Padded,Light,11 + Dex modifier,-,-,8 lb.,5 GP
+            """;
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csvData));
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse("text/csv");
+        content.Add(fileContent, "file", "armors_forbidden.csv");
+
+        var response = await regularClient.PostAsync("/api/ingestion/armors", content);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

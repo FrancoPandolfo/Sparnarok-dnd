@@ -46,4 +46,49 @@
   <data name="InvalidCsvFile" xml:space="preserve">
     <value>El archivo provisto no es un CSV válido o está vacío.</value>
   </data>
+  <data name="AccessDeniedTitle" xml:space="preserve">
+    <value>Acceso denegado</value>
+  </data>
+  <data name="CreatureModifyForbidden" xml:space="preserve">
+    <value>No tiene autorización para modificar una criatura perteneciente a otro usuario.</value>
+  </data>
+  <data name="CreatureDeleteForbidden" xml:space="preserve">
+    <value>No tiene autorización para eliminar una criatura perteneciente a otro usuario.</value>
+  </data>
+  <data name="CreatureEquipForbidden" xml:space="preserve">
+    <value>No tiene autorización para equipar una criatura perteneciente a otro usuario.</value>
+  </data>
+  <data name="GlobalCreatureModifyForbidden" xml:space="preserve">
+    <value>Las criaturas del catálogo global solo pueden ser modificadas por un administrador.</value>
+  </data>
+  <data name="GlobalCreatureDeleteForbidden" xml:space="preserve">
+    <value>Las criaturas del catálogo global solo pueden ser eliminadas por un administrador.</value>
+  </data>
+  <data name="GlobalCreatureEquipForbidden" xml:space="preserve">
+    <value>Las criaturas del catálogo global solo pueden ser equipadas por un administrador.</value>
+  </data>
+  <data name="CurrentPasswordRequired" xml:space="preserve">
+    <value>Debe ingresar su contraseña actual para cambiarla.</value>
+  </data>
+  <data name="CurrentPasswordInvalidTitle" xml:space="preserve">
+    <value>Contraseña actual incorrecta</value>
+  </data>
+  <data name="CurrentPasswordInvalidDetail" xml:space="preserve">
+    <value>La contraseña actual ingresada no es válida.</value>
+  </data>
+  <data name="GoogleEmailNotVerifiedTitle" xml:space="preserve">
+    <value>Correo de Google no verificado</value>
+  </data>
+  <data name="GoogleEmailNotVerifiedDetail" xml:space="preserve">
+    <value>Tu cuenta de Google debe tener el correo electrónico verificado para iniciar sesión o vincularse.</value>
+  </data>
+  <data name="InvalidCombatRequest" xml:space="preserve">
+    <value>La solicitud de combate en vivo no es válida.</value>
+  </data>
+  <data name="InvalidPartyIdentifier" xml:space="preserve">
+    <value>El identificador de Party provisto no es válido.</value>
+  </data>
+  <data name="CombatAccessDenied" xml:space="preserve">
+    <value>No tienes autorización para acceder o modificar este combate en vivo.</value>
+  </data>
 </root>

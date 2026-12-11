@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
@@ -24,6 +25,7 @@ public class AuthController : ControllerBase
     private readonly IPasswordHasher<ApplicationUser> _passwordHasher;
     private readonly SparnarokDbContext _context;
     private readonly ILogger<AuthController> _logger;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="AuthController"/>.
@@ -33,13 +35,22 @@ public class AuthController : ControllerBase
         IJwtTokenService jwtTokenService,
         IPasswordHasher<ApplicationUser> passwordHasher,
         SparnarokDbContext context,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _googleAuthService = googleAuthService;
         _jwtTokenService = jwtTokenService;
         _passwordHasher = passwordHasher;
         _context = context;
         _logger = logger;
+        _localizer = localizer;
+    }
+
+    private string GetLocalizedMessage(string key, string fallback)
+    {
+        if (_localizer == null) return fallback;
+        var localized = _localizer[key];
+        return localized.ResourceNotFound ? fallback : localized.Value;
     }
 
     /// <summary>
@@ -195,15 +206,21 @@ public class AuthController : ControllerBase
         user.RecordLogin();
         await _context.SaveChangesAsync(ct);
 
-        var token = _jwtTokenService.GenerateToken(user);
+        // Retornar el token Bearer actual sin re-emitir un nuevo JWT de 7 días en cada lectura GET
+        var authHeader = Request?.Headers.Authorization.ToString() ?? string.Empty;
+        var currentToken = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader["Bearer ".Length..].Trim()
+            : string.Empty;
+
         return Ok(new AuthResponseDto(
-            token,
+            currentToken,
             user.Id,
             user.Email,
             user.DisplayName,
             user.AvatarUrl,
             user.HasPassword,
-            user.HasGoogleLinked));
+            user.HasGoogleLinked,
+            user.GlobalNickname));
     }
 
     /// <summary>
@@ -238,6 +255,17 @@ public class AuthController : ControllerBase
             {
                 Title = "Autenticación de Google inválida",
                 Detail = "El token provisto no pudo ser validado con los servidores de Google o ha expirado.",
+                Status = StatusCodes.Status401Unauthorized
+            });
+        }
+
+        if (!googlePayload.EmailVerified)
+        {
+            _logger.LogWarning("Intento de login con correo de Google no verificado: {Email}", googlePayload.Email);
+            return Unauthorized(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("GoogleEmailNotVerifiedTitle", "Correo de Google no verificado"),
+                Detail = GetLocalizedMessage("GoogleEmailNotVerifiedDetail", "Tu cuenta de Google debe tener el correo electrónico verificado para iniciar sesión o vincularse."),
                 Status = StatusCodes.Status401Unauthorized
             });
         }
@@ -325,21 +353,49 @@ public class AuthController : ControllerBase
             return NotFound();
         }
 
+        if (user.HasPassword)
+        {
+            if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+            {
+                ModelState.AddModelError(
+                    nameof(request.CurrentPassword),
+                    GetLocalizedMessage("CurrentPasswordRequired", "Debe ingresar su contraseña actual para cambiarla."));
+                return ValidationProblem(ModelState);
+            }
+
+            var currentVerification = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash!, request.CurrentPassword);
+            if (currentVerification == PasswordVerificationResult.Failed)
+            {
+                return Unauthorized(new ProblemDetails
+                {
+                    Title = GetLocalizedMessage("CurrentPasswordInvalidTitle", "Contraseña actual incorrecta"),
+                    Detail = GetLocalizedMessage("CurrentPasswordInvalidDetail", "La contraseña actual ingresada no es válida."),
+                    Status = StatusCodes.Status401Unauthorized
+                });
+            }
+        }
+
         var hash = _passwordHasher.HashPassword(user, request.NewPassword);
         user.SetPassword(hash);
         await _context.SaveChangesAsync(ct);
 
         _logger.LogInformation("Contraseña configurada exitosamente para el usuario: {Email}", user.Email);
 
-        var token = _jwtTokenService.GenerateToken(user);
+        // Retornar el token Bearer actual sin re-emitir un nuevo JWT de 7 días en cada lectura GET
+        var authHeader = Request?.Headers.Authorization.ToString() ?? string.Empty;
+        var currentToken = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader["Bearer ".Length..].Trim()
+            : string.Empty;
+
         return Ok(new AuthResponseDto(
-            token,
+            currentToken,
             user.Id,
             user.Email,
             user.DisplayName,
             user.AvatarUrl,
             user.HasPassword,
-            user.HasGoogleLinked));
+            user.HasGoogleLinked,
+            user.GlobalNickname));
     }
 
     /// <summary>
@@ -388,6 +444,17 @@ public class AuthController : ControllerBase
             });
         }
 
+        if (!googlePayload.EmailVerified)
+        {
+            _logger.LogWarning("Intento de vinculación con correo de Google no verificado: {Email}", googlePayload.Email);
+            return Unauthorized(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("GoogleEmailNotVerifiedTitle", "Correo de Google no verificado"),
+                Detail = GetLocalizedMessage("GoogleEmailNotVerifiedDetail", "Tu cuenta de Google debe tener el correo electrónico verificado para iniciar sesión o vincularse."),
+                Status = StatusCodes.Status401Unauthorized
+            });
+        }
+
         var otherUserWithGoogle = await _context.Users.FirstOrDefaultAsync(
             u => u.GoogleSubjectId == googlePayload.Subject && u.Id != user.Id,
             ct);
@@ -405,15 +472,21 @@ public class AuthController : ControllerBase
         user.LinkGoogle(googlePayload.Subject, googlePayload.Picture);
         await _context.SaveChangesAsync(ct);
 
-        var token = _jwtTokenService.GenerateToken(user);
+        // Retornar el token Bearer actual sin re-emitir un nuevo JWT de 7 días en cada lectura GET
+        var authHeader = Request?.Headers.Authorization.ToString() ?? string.Empty;
+        var currentToken = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader["Bearer ".Length..].Trim()
+            : string.Empty;
+
         return Ok(new AuthResponseDto(
-            token,
+            currentToken,
             user.Id,
             user.Email,
             user.DisplayName,
             user.AvatarUrl,
             user.HasPassword,
-            user.HasGoogleLinked));
+            user.HasGoogleLinked,
+            user.GlobalNickname));
     }
 
     /// <summary>
@@ -447,14 +520,20 @@ public class AuthController : ControllerBase
             });
         }
 
-        var token = _jwtTokenService.GenerateToken(user);
+        // Retornar el token Bearer actual sin re-emitir un nuevo JWT de 7 días en cada lectura GET
+        var authHeader = Request?.Headers.Authorization.ToString() ?? string.Empty;
+        var currentToken = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader["Bearer ".Length..].Trim()
+            : string.Empty;
+
         return Ok(new AuthResponseDto(
-            token,
+            currentToken,
             user.Id,
             user.Email,
             user.DisplayName,
             user.AvatarUrl,
             user.HasPassword,
-            user.HasGoogleLinked));
+            user.HasGoogleLinked,
+            user.GlobalNickname));
     }
 }

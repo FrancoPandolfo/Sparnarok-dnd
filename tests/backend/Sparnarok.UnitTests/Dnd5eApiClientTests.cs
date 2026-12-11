@@ -228,6 +228,24 @@ public class Dnd5eApiClientTests
         detail.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("../spells/fireball")]
+    [InlineData("dagger?foo=bar")]
+    [InlineData("equipment/dagger")]
+    [InlineData("ring_of_power!")]
+    public async Task GetEquipmentByIndexAsync_WithInvalidSlugOrPathTraversal_ReturnsNullWithoutHttpCall(string maliciousIndex)
+    {
+        var mockHandler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        var httpClient = new HttpClient(mockHandler) { BaseAddress = new Uri("https://www.dnd5eapi.co/api/2024/") };
+        var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var client = new Dnd5eApiClient(httpClient, memoryCache, NullLogger<Dnd5eApiClient>.Instance);
+
+        var detail = await client.GetEquipmentByIndexAsync(maliciousIndex);
+
+        detail.Should().BeNull();
+        mockHandler.CallCount.Should().Be(0);
+    }
+
     [Fact]
     public void StashItem_DomainInvariants_ShouldEnforceValidState()
     {

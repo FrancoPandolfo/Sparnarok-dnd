@@ -15,6 +15,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const { user, setPassword, linkGoogle, updateProfile, logout } = useAuth();
 
   const [nicknameInput, setNicknameInput] = useState(user?.globalNickname || '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isEditingPassword, setIsEditingPassword] = useState(false);
@@ -45,6 +46,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
     e.preventDefault();
     setStatusMessage(null);
 
+    if (user.hasPassword && !currentPassword.trim()) {
+      setStatusMessage({ type: 'error', text: 'Debe ingresar su contraseña actual para cambiarla.' });
+      return;
+    }
+
     if (newPassword.length < 6) {
       setStatusMessage({ type: 'error', text: 'La contraseña debe contener al menos 6 caracteres.' });
       return;
@@ -57,8 +63,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
 
     setIsSubmitting(true);
     try {
-      await setPassword(newPassword);
+      await setPassword(newPassword, user.hasPassword ? currentPassword : undefined);
       setStatusMessage({ type: 'success', text: '¡Contraseña establecida exitosamente! Ahora puedes iniciar sesión con tu email y contraseña.' });
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setIsEditingPassword(false);
@@ -209,6 +216,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                 </button>
               ) : (
                 <form onSubmit={handleSetPassword} className="set-password-form">
+                  {user.hasPassword && (
+                    <input
+                      type="password"
+                      id="current-password-input"
+                      className="form-input"
+                      placeholder="Contraseña actual"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      required
+                    />
+                  )}
                   <input
                     type="password"
                     className="form-input"
@@ -238,6 +256,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                       className="btn btn-secondary cancel-btn"
                       onClick={() => {
                         setIsEditingPassword(false);
+                        setCurrentPassword('');
                         setNewPassword('');
                         setConfirmPassword('');
                       }}

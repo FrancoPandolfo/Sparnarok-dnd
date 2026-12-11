@@ -13,7 +13,10 @@ namespace Sparnarok.Api.Infrastructure.Services;
 public class LiveCombatManager : ILiveCombatManager
 {
     private readonly ConcurrentDictionary<Guid, LiveCombatState> _states = new();
+    private readonly ConcurrentDictionary<Guid, object> _partyLocks = new();
     private readonly Random _random = new();
+
+    private object GetPartyLock(Guid partyId) => _partyLocks.GetOrAdd(partyId, _ => new object());
 
     public LiveCombatState GetOrCreateState(Guid partyId, string partyName = "")
     {
@@ -435,64 +438,121 @@ public class LiveCombatManager : ILiveCombatManager
         );
     }
 
+    public bool UpsertPlayerCombatant(Guid partyId, Guid? callerUserId, bool callerIsDm, LiveCombatant incomingCombatant)
+    {
+        ArgumentNullException.ThrowIfNull(incomingCombatant);
+
+        lock (GetPartyLock(partyId))
+        {
+            var state = GetOrCreateState(partyId);
+
+            // 1. Verificar si el ID provisto colisiona con un combatiente existente
+            if (incomingCombatant.Id != Guid.Empty)
+            {
+                var existingById = state.Combatants.FirstOrDefault(c => c.Id == incomingCombatant.Id);
+                if (existingById != null)
+                {
+                    var isOwnedByCaller = existingById.IsPlayerCharacter && callerUserId.HasValue &&
+                        (existingById.AssignedPlayerUserId == callerUserId.Value || existingById.Id == callerUserId.Value);
+
+                    if (!callerIsDm && !isOwnedByCaller)
+                    {
+                        return false;
+                    }
+
+                    existingById.Initiative = incomingCombatant.Initiative ?? existingById.Initiative;
+                    existingById.CurrentHp = Math.Clamp(incomingCombatant.CurrentHp, 0, existingById.MaxHp);
+                    existingById.Name = incomingCombatant.Name;
+                    return true;
+                }
+            }
+
+            // 2. Si el jugador ya tiene un personaje asignado en la sesión, actualizar únicamente el suyo
+            if (callerUserId.HasValue)
+            {
+                var existingByUser = state.Combatants.FirstOrDefault(c =>
+                    c.IsPlayerCharacter && c.AssignedPlayerUserId == callerUserId.Value);
+
+                if (existingByUser != null)
+                {
+                    existingByUser.Initiative = incomingCombatant.Initiative ?? existingByUser.Initiative;
+                    existingByUser.CurrentHp = Math.Clamp(incomingCombatant.CurrentHp, 0, existingByUser.MaxHp);
+                    existingByUser.Name = incomingCombatant.Name;
+                    return true;
+                }
+            }
+
+            incomingCombatant.SortOrder = state.Combatants.Count;
+            state.Combatants.Add(incomingCombatant);
+            return true;
+        }
+    }
+
     public LiveCombatPlayerProjectionDto CreatePlayerProjection(Guid partyId)
     {
-        var state = GetOrCreateState(partyId);
-        var active = state.GetCurrentCombatant();
-
-        // Los jugadores SOLO ven combatientes que sean PCs o monstruos con IsVisibleToPlayers == true
-        var playerCombatants = state.Combatants
-            .Where(c => c.IsPlayerCharacter || c.IsVisibleToPlayers)
-            .Select(c =>
-            {
-                int? hp = c.IsPlayerCharacter ? c.CurrentHp : null;
-                int? maxHp = c.IsPlayerCharacter ? c.MaxHp : null;
-                string healthStatus = c.CurrentHp <= 0 ? "Down"
-                    : c.CurrentHp <= c.MaxHp / 2 ? "Bloodied"
-                    : "Healthy";
-
-                return new LiveCombatantPlayerDto(
-                    c.Id,
-                    c.Name,
-                    c.Initiative,
-                    c.IsPlayerCharacter,
-                    hp,
-                    maxHp,
-                    healthStatus,
-                    c.Conditions,
-                    c.SortOrder,
-                    c.AssignedPlayerUserId
-                );
-            }).ToList();
-
-        // Si el combatiente de turno es un monstruo oculto, no revelar su nombre ni ID
-        Guid? activeId = null;
-        string? activeName = null;
-
-        if (active != null)
+        lock (GetPartyLock(partyId))
         {
-            if (active.IsPlayerCharacter || active.IsVisibleToPlayers)
-            {
-                activeId = active.Id;
-                activeName = active.Name;
-            }
-            else
-            {
-                activeId = null;
-                activeName = "Turno del Enemigo";
-            }
-        }
+            var state = GetOrCreateState(partyId);
+            var active = state.GetCurrentCombatant();
 
-        return new LiveCombatPlayerProjectionDto(
-            state.PartyId,
-            state.PartyName,
-            state.Status.ToString(),
-            state.CurrentRound,
-            state.CurrentTurnIndex,
-            activeId,
-            activeName,
-            playerCombatants
-        );
+            // Los jugadores SOLO ven combatientes que sean PCs o monstruos con IsVisibleToPlayers == true
+            var playerCombatants = state.Combatants
+                .Where(c => c.IsPlayerCharacter || c.IsVisibleToPlayers)
+                .Select((c, visibleIndex) =>
+                {
+                    int? hp = c.IsPlayerCharacter ? c.CurrentHp : null;
+                    int? maxHp = c.IsPlayerCharacter ? c.MaxHp : null;
+                    string healthStatus = c.CurrentHp <= 0 ? "Down"
+                        : c.CurrentHp <= c.MaxHp / 2 ? "Bloodied"
+                        : "Healthy";
+
+                    return new LiveCombatantPlayerDto(
+                        c.Id,
+                        c.Name,
+                        c.Initiative,
+                        c.IsPlayerCharacter,
+                        hp,
+                        maxHp,
+                        healthStatus,
+                        c.Conditions,
+                        visibleIndex,
+                        c.AssignedPlayerUserId
+                    );
+                }).ToList();
+
+            // Si el combatiente de turno es un monstruo oculto, no revelar su nombre, ID ni posición relativa
+            Guid? activeId = null;
+            string? activeName = null;
+
+            if (active != null)
+            {
+                if (active.IsPlayerCharacter || active.IsVisibleToPlayers)
+                {
+                    activeId = active.Id;
+                    activeName = active.Name;
+                }
+                else
+                {
+                    activeId = null;
+                    activeName = "Turno del Enemigo";
+                }
+            }
+
+            var playerTurnIndex = state.Status != LiveCombatStatus.Active
+                ? 0
+                : (activeId.HasValue ? playerCombatants.FindIndex(c => c.Id == activeId.Value) : -1);
+
+            return new LiveCombatPlayerProjectionDto(
+                state.PartyId,
+                state.PartyName,
+                state.Status.ToString(),
+                state.CurrentRound,
+                playerTurnIndex,
+                activeId,
+                activeName,
+                playerCombatants
+            );
+        }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()

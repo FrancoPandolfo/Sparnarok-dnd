@@ -56,13 +56,19 @@ public class Open5eSyncService : IOpen5eSyncService
         // Cargar maestrías disponibles de la base de datos
         var masteries = await _context.WeaponMasteries.ToDictionaryAsync(m => m.Property, ct);
 
-        // Cargar nombres de criaturas existentes en un diccionario para verificación eficiente
+        // Cargar solo criaturas del catálogo global (OwnerUserId == null) y agrupar defensivamente ante duplicados
         var monsterNames = response.Results.Select(r => r.Name.Trim()).Distinct().ToList();
-        var existingCreatures = await _context.Creatures
+        var existingGlobalCreatures = await _context.Creatures
             .Include(c => c.Actions)
             .Include(c => c.KnownMasteries)
-            .Where(c => monsterNames.Contains(c.Name))
-            .ToDictionaryAsync(c => c.Name, StringComparer.OrdinalIgnoreCase, ct);
+            .Where(c => c.OwnerUserId == null && monsterNames.Contains(c.Name))
+            .ToListAsync(ct);
+
+        var existingCreatures = new Dictionary<string, Creature>(StringComparer.OrdinalIgnoreCase);
+        foreach (var globalCreature in existingGlobalCreatures)
+        {
+            existingCreatures.TryAdd(globalCreature.Name, globalCreature);
+        }
 
         foreach (var monsterDto in response.Results)
         {

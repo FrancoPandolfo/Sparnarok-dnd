@@ -12,7 +12,7 @@ export interface AuthContextType {
   loginWithGoogle: (idToken: string) => Promise<AuthResponseDto>;
   loginConventional: (email: string, password: string) => Promise<AuthResponseDto>;
   registerConventional: (email: string, password: string, displayName: string) => Promise<AuthResponseDto>;
-  setPassword: (newPassword: string) => Promise<AuthResponseDto>;
+  setPassword: (newPassword: string, currentPassword?: string) => Promise<AuthResponseDto>;
   linkGoogle: (idToken: string) => Promise<AuthResponseDto>;
   updateProfile: (globalNickname: string | null) => Promise<void>;
   logout: () => void;
@@ -33,18 +33,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const saveAuthSession = useCallback((response: AuthResponseDto) => {
+  const saveAuthSession = useCallback((response: AuthResponseDto, fallbackToken?: string) => {
+    const effectiveToken = response.token || fallbackToken || '';
     const authUser: AuthUser = {
       id: response.userId,
       email: response.email,
       displayName: response.displayName,
       globalNickname: response.globalNickname ?? null,
       avatarUrl: response.avatarUrl ?? null,
-      token: response.token,
+      token: effectiveToken,
       hasPassword: response.hasPassword,
       hasGoogleLinked: response.hasGoogleLinked,
     };
-    apiClient.setAuthToken(response.token);
+    apiClient.setAuthToken(effectiveToken || null);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
     setUser(authUser);
   }, []);
@@ -78,7 +79,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               if (typeof apiClient.getCurrentUser === 'function') {
                 const fresh = await apiClient.getCurrentUser(controller.signal);
                 if (fresh && isMounted) {
-                  saveAuthSession(fresh);
+                  saveAuthSession(fresh, normalizedUser.token);
                 }
               }
             } catch (err) {
@@ -149,10 +150,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   /**
    * Configura o actualiza la contraseña del usuario logueado.
    */
-  const setPassword = useCallback(async (newPassword: string): Promise<AuthResponseDto> => {
+  const setPassword = useCallback(async (newPassword: string, currentPassword?: string): Promise<AuthResponseDto> => {
     setIsLoading(true);
     try {
-      const response = await apiClient.setPassword({ newPassword });
+      const response = await apiClient.setPassword({
+        newPassword,
+        ...(currentPassword ? { currentPassword } : {}),
+      });
       saveAuthSession(response);
       return response;
     } finally {

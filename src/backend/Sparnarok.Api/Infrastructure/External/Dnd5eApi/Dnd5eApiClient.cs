@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.DTOs;
@@ -21,6 +22,7 @@ public class Dnd5eApiClient : IDnd5eApiClient
     private static readonly TimeSpan DetailCacheDuration = TimeSpan.FromHours(2);
 
     private const string AllItemsCacheKey = "dnd5eapi:all-catalog-items";
+    private static readonly Regex ValidSlugRegex = new("^[a-z0-9-]+$", RegexOptions.Compiled);
 
     public Dnd5eApiClient(HttpClient httpClient, IMemoryCache memoryCache, ILogger<Dnd5eApiClient> logger)
     {
@@ -70,6 +72,12 @@ public class Dnd5eApiClient : IDnd5eApiClient
         }
 
         var normalizedIndex = index.Trim().ToLowerInvariant();
+        if (!ValidSlugRegex.IsMatch(normalizedIndex))
+        {
+            _logger.LogWarning("Índice de equipamiento rechazado por formato de slug inválido: '{Index}'", index);
+            return null;
+        }
+
         var detailCacheKey = $"dnd5eapi:detail:{normalizedIndex}";
 
         if (_memoryCache.TryGetValue(detailCacheKey, out ReferenceEquipmentDetailDto? cachedDetail) && cachedDetail is not null)
@@ -78,13 +86,15 @@ public class Dnd5eApiClient : IDnd5eApiClient
             return cachedDetail;
         }
 
+        var escapedIndex = Uri.EscapeDataString(normalizedIndex);
+
         // Primero intenta consultar en /equipment/{index}
-        var detail = await TryFetchItemDetailAsync($"equipment/{normalizedIndex}", normalizedIndex, cancellationToken);
+        var detail = await TryFetchItemDetailAsync($"equipment/{escapedIndex}", normalizedIndex, cancellationToken);
 
         // Si no se encuentra en equipment (404), intenta en /magic-items/{index}
         if (detail is null)
         {
-            detail = await TryFetchItemDetailAsync($"magic-items/{normalizedIndex}", normalizedIndex, cancellationToken);
+            detail = await TryFetchItemDetailAsync($"magic-items/{escapedIndex}", normalizedIndex, cancellationToken);
         }
 
         if (detail is not null)

@@ -55,7 +55,7 @@ public class CreatureSearchService : ICreatureSearchService
             .Include(c => c.KnownMasteries)
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
-            .Where(c => !c.IsPlayerCharacter || c.OwnerUserId == currentUserId)
+            .Where(c => c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value))
             .Where(c => c.Name.ToLower().Contains(lowerTerm));
 
         var localCreatures = await localQuery.ToListAsync(ct);
@@ -96,9 +96,12 @@ public class CreatureSearchService : ICreatureSearchService
                 .ToList();
         }
 
-        // 4. Traducción y Mapeo en Tiempo Real
+        // 4. Traducción y Mapeo en Tiempo Real (solo deduplicar contra el catálogo global)
         var existingNames = new HashSet<string>(
-            await _context.Creatures.Select(c => c.Name.ToLower()).ToListAsync(ct),
+            await _context.Creatures
+                .Where(c => c.OwnerUserId == null)
+                .Select(c => c.Name.ToLower())
+                .ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
         var availableMasteries = await _context.WeaponMasteries

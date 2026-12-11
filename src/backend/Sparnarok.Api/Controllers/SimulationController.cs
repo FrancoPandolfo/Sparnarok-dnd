@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
 
 namespace Sparnarok.Api.Controllers;
@@ -67,7 +68,8 @@ public class SimulationController : ControllerBase
 
         try
         {
-            var result = await _montecarloService.SimulateAsync(request, cancellationToken);
+            var currentUserId = User.GetUserId();
+            var result = await _montecarloService.SimulateAsync(request, currentUserId, cancellationToken);
             return Ok(result);
         }
         catch (ArgumentException aex)
