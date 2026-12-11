@@ -53,7 +53,8 @@ public class PartyConfiguration : IEntityTypeConfiguration<Party>
 
         builder.Property(p => p.GoldPieces)
             .HasPrecision(18, 2)
-            .HasDefaultValue(0);
+            .HasDefaultValue(0)
+            .IsConcurrencyToken();
 
         builder.Property(p => p.PlatinumPieces)
             .HasPrecision(18, 2)

@@ -91,4 +91,13 @@
   <data name="CombatAccessDenied" xml:space="preserve">
     <value>No tienes autorización para acceder o modificar este combate en vivo.</value>
   </data>
+  <data name="ConcurrencyConflictTitle" xml:space="preserve">
+    <value>Conflicto de concurrencia</value>
+  </data>
+  <data name="ConcurrencyConflictDetail" xml:space="preserve">
+    <value>El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.</value>
+  </data>
+  <data name="EncounterCreatureNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la criatura solicitada para agregar al Encuentro.</value>
+  </data>
 </root>

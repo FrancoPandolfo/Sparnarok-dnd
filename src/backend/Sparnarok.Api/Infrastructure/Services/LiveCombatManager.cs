@@ -8,17 +8,95 @@ using Sparnarok.Api.Domain.Models;
 namespace Sparnarok.Api.Infrastructure.Services;
 
 /// <summary>
-/// Implementación de <see cref="ILiveCombatManager"/> que gestiona el estado en memoria de forma segura y concurrente.
+/// Implementación thread-safe de <see cref="ILiveCombatManager"/> que gestiona el estado en memoria por Party
+/// con sincronización granular por sesión, uso seguro de <see cref="Random.Shared"/> y limpieza automática
+/// de sesiones finalizadas para evitar crecimiento ilimitado de memoria.
 /// </summary>
 public class LiveCombatManager : ILiveCombatManager
 {
+    /// <summary>Tiempo por defecto tras finalizar un combate antes de liberar su estado en memoria.</summary>
+    public static readonly TimeSpan DefaultEndedSessionTtl = TimeSpan.FromHours(2);
+
     private readonly ConcurrentDictionary<Guid, LiveCombatState> _states = new();
     private readonly ConcurrentDictionary<Guid, object> _partyLocks = new();
-    private readonly Random _random = new();
+    private readonly ConcurrentDictionary<Guid, DateTime> _endedSessionsUtc = new();
+    private readonly TimeSpan _endedSessionTtl;
+    private readonly Func<DateTime> _utcNow;
+
+    /// <summary>
+    /// Inicializa una nueva instancia de <see cref="LiveCombatManager"/> con la política por defecto de expiración.
+    /// </summary>
+    public LiveCombatManager()
+        : this(DefaultEndedSessionTtl, () => DateTime.UtcNow)
+    {
+    }
+
+    /// <summary>
+    /// Inicializa una nueva instancia de <see cref="LiveCombatManager"/> con TTL y reloj configurables (útil para pruebas).
+    /// </summary>
+    public LiveCombatManager(TimeSpan endedSessionTtl, Func<DateTime>? utcNowProvider = null)
+    {
+        _endedSessionTtl = endedSessionTtl < TimeSpan.Zero ? TimeSpan.Zero : endedSessionTtl;
+        _utcNow = utcNowProvider ?? (() => DateTime.UtcNow);
+    }
 
     private object GetPartyLock(Guid partyId) => _partyLocks.GetOrAdd(partyId, _ => new object());
 
+    /// <summary>
+    /// Libera de memoria las sesiones finalizadas (<see cref="LiveCombatStatus.Ended"/>) cuyo TTL haya expirado.
+    /// </summary>
+    /// <returns>Cantidad de sesiones liberadas.</returns>
+    public int EvictExpiredEndedSessions()
+    {
+        if (_endedSessionsUtc.IsEmpty)
+        {
+            return 0;
+        }
+
+        var now = _utcNow();
+        var evicted = 0;
+
+        foreach (var (partyId, endedAtUtc) in _endedSessionsUtc)
+        {
+            if (now - endedAtUtc >= _endedSessionTtl)
+            {
+                if (_partyLocks.TryGetValue(partyId, out var partyLock))
+                {
+                    lock (partyLock)
+                    {
+                        if (_endedSessionsUtc.TryGetValue(partyId, out var confirmedEndedAt) &&
+                            now - confirmedEndedAt >= _endedSessionTtl &&
+                            _states.TryGetValue(partyId, out var state) &&
+                            state.Status == LiveCombatStatus.Ended)
+                        {
+                            _states.TryRemove(partyId, out _);
+                            _endedSessionsUtc.TryRemove(partyId, out _);
+                            _partyLocks.TryRemove(partyId, out _);
+                            evicted++;
+                        }
+                    }
+                }
+                else
+                {
+                    _endedSessionsUtc.TryRemove(partyId, out _);
+                }
+            }
+        }
+
+        return evicted;
+    }
+
     public LiveCombatState GetOrCreateState(Guid partyId, string partyName = "")
+    {
+        EvictExpiredEndedSessions();
+
+        lock (GetPartyLock(partyId))
+        {
+            return GetOrCreateStateUnsafe(partyId, partyName);
+        }
+    }
+
+    private LiveCombatState GetOrCreateStateUnsafe(Guid partyId, string partyName = "")
     {
         return _states.GetOrAdd(partyId, id => new LiveCombatState
         {
@@ -33,409 +111,455 @@ public class LiveCombatManager : ILiveCombatManager
 
     public LiveCombatState? GetState(Guid partyId)
     {
-        return _states.TryGetValue(partyId, out var state) ? state : null;
+        lock (GetPartyLock(partyId))
+        {
+            return _states.TryGetValue(partyId, out var state) ? state : null;
+        }
     }
 
     public LiveCombatState InitializeCombat(Guid partyId, string partyName, IEnumerable<LiveCombatant> combatants)
     {
-        var list = combatants.ToList();
-        for (int i = 0; i < list.Count; i++)
+        EvictExpiredEndedSessions();
+
+        lock (GetPartyLock(partyId))
         {
-            list[i].SortOrder = i;
+            var list = combatants.ToList();
+            for (int i = 0; i < list.Count; i++)
+            {
+                list[i].SortOrder = i;
+            }
+
+            var state = new LiveCombatState
+            {
+                PartyId = partyId,
+                PartyName = string.IsNullOrWhiteSpace(partyName) ? "Party" : partyName.Trim(),
+                Status = LiveCombatStatus.WaitingForInitiative,
+                CurrentRound = 1,
+                CurrentTurnIndex = 0,
+                Combatants = list
+            };
+
+            _states[partyId] = state;
+            _endedSessionsUtc.TryRemove(partyId, out _);
+            return state;
         }
-
-        var state = new LiveCombatState
-        {
-            PartyId = partyId,
-            PartyName = string.IsNullOrWhiteSpace(partyName) ? "Party" : partyName.Trim(),
-            Status = LiveCombatStatus.WaitingForInitiative,
-            CurrentRound = 1,
-            CurrentTurnIndex = 0,
-            Combatants = list
-        };
-
-        _states[partyId] = state;
-        return state;
     }
 
     public bool SetInitiative(Guid partyId, Guid combatantId, decimal? initiative)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return false;
+            }
 
-        var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
-        if (combatant == null)
-        {
-            return false;
-        }
+            var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
+            if (combatant == null)
+            {
+                return false;
+            }
 
-        combatant.Initiative = initiative;
-        return true;
+            combatant.Initiative = initiative;
+            return true;
+        }
     }
 
     public bool ReorderCombatant(Guid partyId, Guid combatantId, int newIndex)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        var oldIndex = state.Combatants.FindIndex(c => c.Id == combatantId);
-        if (oldIndex < 0)
-        {
-            return false;
-        }
+            var oldIndex = state.Combatants.FindIndex(c => c.Id == combatantId);
+            if (oldIndex < 0)
+            {
+                return false;
+            }
 
-        var clampedIndex = Math.Clamp(newIndex, 0, state.Combatants.Count - 1);
-        if (oldIndex == clampedIndex)
-        {
+            var clampedIndex = Math.Clamp(newIndex, 0, state.Combatants.Count - 1);
+            if (oldIndex == clampedIndex)
+            {
+                return true;
+            }
+
+            var activeCombatant = state.GetCurrentCombatant();
+            var combatant = state.Combatants[oldIndex];
+            state.Combatants.RemoveAt(oldIndex);
+            state.Combatants.Insert(clampedIndex, combatant);
+
+            for (int i = 0; i < state.Combatants.Count; i++)
+            {
+                state.Combatants[i].SortOrder = i;
+            }
+
+            if (activeCombatant != null)
+            {
+                var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
+                if (newActiveIndex >= 0)
+                {
+                    state.CurrentTurnIndex = newActiveIndex;
+                }
+            }
+
             return true;
         }
-
-        var activeCombatant = state.GetCurrentCombatant();
-        var combatant = state.Combatants[oldIndex];
-        state.Combatants.RemoveAt(oldIndex);
-        state.Combatants.Insert(clampedIndex, combatant);
-
-        for (int i = 0; i < state.Combatants.Count; i++)
-        {
-            state.Combatants[i].SortOrder = i;
-        }
-
-        if (activeCombatant != null)
-        {
-            var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
-            if (newActiveIndex >= 0)
-            {
-                state.CurrentTurnIndex = newActiveIndex;
-            }
-        }
-
-        return true;
     }
 
     public LiveCombatant AddCombatant(Guid partyId, LiveCombatant combatant)
     {
-        var state = GetOrCreateState(partyId);
-        combatant.SortOrder = state.Combatants.Count;
-        state.Combatants.Add(combatant);
-        return combatant;
+        lock (GetPartyLock(partyId))
+        {
+            var state = GetOrCreateStateUnsafe(partyId);
+            combatant.SortOrder = state.Combatants.Count;
+            state.Combatants.Add(combatant);
+            return combatant;
+        }
     }
 
     public LiveCombatant ForceAddPartyMember(Guid partyId, Guid? assignedUserId, string name, int maxHp, int armorClass, int? currentHp = null)
     {
-        var state = GetOrCreateState(partyId);
-        var existing = state.Combatants.FirstOrDefault(c =>
-            (assignedUserId.HasValue && c.AssignedPlayerUserId == assignedUserId.Value) ||
-            c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-
-        if (existing != null)
+        lock (GetPartyLock(partyId))
         {
-            return existing;
+            var state = GetOrCreateStateUnsafe(partyId);
+            var existing = state.Combatants.FirstOrDefault(c =>
+                (assignedUserId.HasValue && c.AssignedPlayerUserId == assignedUserId.Value) ||
+                c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            var combatant = new LiveCombatant(
+                Guid.NewGuid(),
+                name,
+                Math.Max(1, maxHp),
+                Math.Max(0, armorClass),
+                isPlayerCharacter: true,
+                isVisibleToPlayers: true,
+                assignedPlayerUserId: assignedUserId,
+                initiative: null
+            )
+            {
+                CurrentHp = Math.Clamp(currentHp ?? maxHp, 0, Math.Max(1, maxHp)),
+                SortOrder = state.Combatants.Count
+            };
+
+            state.Combatants.Add(combatant);
+            return combatant;
         }
-
-        var combatant = new LiveCombatant(
-            Guid.NewGuid(),
-            name,
-            Math.Max(1, maxHp),
-            Math.Max(0, armorClass),
-            isPlayerCharacter: true,
-            isVisibleToPlayers: true,
-            assignedPlayerUserId: assignedUserId,
-            initiative: null
-        )
-        {
-            CurrentHp = Math.Clamp(currentHp ?? maxHp, 0, Math.Max(1, maxHp)),
-            SortOrder = state.Combatants.Count
-        };
-
-        state.Combatants.Add(combatant);
-        return combatant;
     }
 
     public bool RemoveCombatant(Guid partyId, Guid combatantId)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        var index = state.Combatants.FindIndex(c => c.Id == combatantId);
-        if (index < 0)
-        {
-            return false;
-        }
+            var index = state.Combatants.FindIndex(c => c.Id == combatantId);
+            if (index < 0)
+            {
+                return false;
+            }
 
-        var activeCombatant = state.GetCurrentCombatant();
-        state.Combatants.RemoveAt(index);
+            var activeCombatant = state.GetCurrentCombatant();
+            state.Combatants.RemoveAt(index);
 
-        for (int i = 0; i < state.Combatants.Count; i++)
-        {
-            state.Combatants[i].SortOrder = i;
-        }
+            for (int i = 0; i < state.Combatants.Count; i++)
+            {
+                state.Combatants[i].SortOrder = i;
+            }
 
-        if (state.Combatants.Count == 0)
-        {
-            state.CurrentTurnIndex = 0;
-            state.Status = LiveCombatStatus.WaitingForInitiative;
-        }
-        else if (activeCombatant != null && activeCombatant.Id != combatantId)
-        {
-            var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
-            state.CurrentTurnIndex = newActiveIndex >= 0 ? newActiveIndex : Math.Clamp(state.CurrentTurnIndex, 0, state.Combatants.Count - 1);
-        }
-        else
-        {
-            state.CurrentTurnIndex = Math.Clamp(state.CurrentTurnIndex, 0, state.Combatants.Count - 1);
-        }
+            if (state.Combatants.Count == 0)
+            {
+                state.CurrentTurnIndex = 0;
+                state.Status = LiveCombatStatus.WaitingForInitiative;
+            }
+            else if (activeCombatant != null && activeCombatant.Id != combatantId)
+            {
+                var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
+                state.CurrentTurnIndex = newActiveIndex >= 0 ? newActiveIndex : Math.Clamp(state.CurrentTurnIndex, 0, state.Combatants.Count - 1);
+            }
+            else
+            {
+                state.CurrentTurnIndex = Math.Clamp(state.CurrentTurnIndex, 0, state.Combatants.Count - 1);
+            }
 
-        return true;
+            return true;
+        }
     }
 
     public bool AutoSortInitiative(Guid partyId, SortMode mode)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        var activeCombatant = state.GetCurrentCombatant();
+            var activeCombatant = state.GetCurrentCombatant();
 
-        if (mode == SortMode.PushNullsToBottom)
-        {
-            // Extraer y ordenar numéricos descendente; los null van al final.
-            // Para orden estable entre iniciativas idénticas, se respeta el SortOrder previo.
-            var withInitiative = state.Combatants
-                .Where(c => c.Initiative.HasValue)
-                .OrderByDescending(c => c.Initiative!.Value)
-                .ThenBy(c => c.SortOrder)
-                .ToList();
+            if (mode == SortMode.PushNullsToBottom)
+            {
+                var withInitiative = state.Combatants
+                    .Where(c => c.Initiative.HasValue)
+                    .OrderByDescending(c => c.Initiative!.Value)
+                    .ThenBy(c => c.SortOrder)
+                    .ToList();
 
-            var withoutInitiative = state.Combatants
-                .Where(c => !c.Initiative.HasValue)
-                .OrderBy(c => c.SortOrder)
-                .ToList();
+                var withoutInitiative = state.Combatants
+                    .Where(c => !c.Initiative.HasValue)
+                    .OrderBy(c => c.SortOrder)
+                    .ToList();
 
-            state.Combatants = withInitiative.Concat(withoutInitiative).ToList();
-        }
-        else if (mode == SortMode.KeepNullsInPlace)
-        {
-            // 1. Identificar índices actuales de todos los combatientes con Initiative == null
-            // 2. Extraer todos los combatientes con iniciativa numérica y ordenarlos de forma descendente
-            var sortedNumerics = state.Combatants
-                .Where(c => c.Initiative.HasValue)
-                .OrderByDescending(c => c.Initiative!.Value)
-                .ThenBy(c => c.SortOrder)
-                .ToList();
+                state.Combatants = withInitiative.Concat(withoutInitiative).ToList();
+            }
+            else if (mode == SortMode.KeepNullsInPlace)
+            {
+                var sortedNumerics = state.Combatants
+                    .Where(c => c.Initiative.HasValue)
+                    .OrderByDescending(c => c.Initiative!.Value)
+                    .ThenBy(c => c.SortOrder)
+                    .ToList();
 
-            var result = new List<LiveCombatant>(state.Combatants.Count);
-            int numericIdx = 0;
+                var result = new List<LiveCombatant>(state.Combatants.Count);
+                int numericIdx = 0;
 
-            // 3. Volver a insertar: los que no tienen iniciativa vuelven exactamente al índice original;
-            // los espacios restantes se llenan con la lista ordenada del paso 2.
+                for (int i = 0; i < state.Combatants.Count; i++)
+                {
+                    var current = state.Combatants[i];
+                    if (!current.Initiative.HasValue)
+                    {
+                        result.Add(current);
+                    }
+                    else
+                    {
+                        result.Add(sortedNumerics[numericIdx++]);
+                    }
+                }
+
+                state.Combatants = result;
+            }
+
             for (int i = 0; i < state.Combatants.Count; i++)
             {
-                var current = state.Combatants[i];
-                if (!current.Initiative.HasValue)
-                {
-                    result.Add(current);
-                }
-                else
-                {
-                    result.Add(sortedNumerics[numericIdx++]);
-                }
+                state.Combatants[i].SortOrder = i;
             }
 
-            state.Combatants = result;
-        }
-
-        // Recalcular SortOrder de 0 a N-1
-        for (int i = 0; i < state.Combatants.Count; i++)
-        {
-            state.Combatants[i].SortOrder = i;
-        }
-
-        // Preservar puntero de turno activo si aplica
-        if (activeCombatant != null)
-        {
-            var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
-            if (newActiveIndex >= 0)
+            if (activeCombatant != null)
             {
-                state.CurrentTurnIndex = newActiveIndex;
+                var newActiveIndex = state.Combatants.IndexOf(activeCombatant);
+                if (newActiveIndex >= 0)
+                {
+                    state.CurrentTurnIndex = newActiveIndex;
+                }
             }
-        }
 
-        return true;
+            return true;
+        }
     }
 
     public void AutoRollMonsters(Guid partyId, Func<int>? d20Roller = null)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return;
+            }
 
-        var roll = d20Roller ?? (() => _random.Next(1, 21));
+            var roll = d20Roller ?? (() => Random.Shared.Next(1, 21));
 
-        foreach (var combatant in state.Combatants.Where(c => !c.IsPlayerCharacter))
-        {
-            combatant.Initiative = roll();
+            foreach (var combatant in state.Combatants.Where(c => !c.IsPlayerCharacter))
+            {
+                combatant.Initiative = roll();
+            }
         }
     }
 
     public bool StartCombat(Guid partyId)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        // El orden posicional de Combatants (SortOrder) es la única fuente de verdad.
-        // No se reordena por iniciativa ni se fuerza un valor arbitrario.
-        for (int i = 0; i < state.Combatants.Count; i++)
-        {
-            state.Combatants[i].SortOrder = i;
-        }
+            for (int i = 0; i < state.Combatants.Count; i++)
+            {
+                state.Combatants[i].SortOrder = i;
+            }
 
-        state.Status = LiveCombatStatus.Active;
-        state.CurrentRound = 1;
-        state.CurrentTurnIndex = 0;
-        return true;
+            state.Status = LiveCombatStatus.Active;
+            state.CurrentRound = 1;
+            state.CurrentTurnIndex = 0;
+            _endedSessionsUtc.TryRemove(partyId, out _);
+            return true;
+        }
     }
 
     public bool NextTurn(Guid partyId)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Status != LiveCombatStatus.Active || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Status != LiveCombatStatus.Active || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        state.CurrentTurnIndex++;
-        if (state.CurrentTurnIndex >= state.Combatants.Count)
-        {
-            state.CurrentTurnIndex = 0;
-            state.CurrentRound++;
-        }
+            state.CurrentTurnIndex++;
+            if (state.CurrentTurnIndex >= state.Combatants.Count)
+            {
+                state.CurrentTurnIndex = 0;
+                state.CurrentRound++;
+            }
 
-        return true;
+            return true;
+        }
     }
 
     public bool PreviousTurn(Guid partyId)
     {
-        if (!_states.TryGetValue(partyId, out var state) || state.Status != LiveCombatStatus.Active || state.Combatants.Count == 0)
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state) || state.Status != LiveCombatStatus.Active || state.Combatants.Count == 0)
+            {
+                return false;
+            }
 
-        state.CurrentTurnIndex--;
-        if (state.CurrentTurnIndex < 0)
-        {
-            state.CurrentTurnIndex = state.Combatants.Count - 1;
-            state.CurrentRound = Math.Max(1, state.CurrentRound - 1);
-        }
+            state.CurrentTurnIndex--;
+            if (state.CurrentTurnIndex < 0)
+            {
+                state.CurrentTurnIndex = state.Combatants.Count - 1;
+                state.CurrentRound = Math.Max(1, state.CurrentRound - 1);
+            }
 
-        return true;
+            return true;
+        }
     }
 
     public bool ModifyCombatantHp(Guid partyId, Guid combatantId, int deltaHp)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return false;
+            }
 
-        var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
-        if (combatant == null)
-        {
-            return false;
-        }
+            var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
+            if (combatant == null)
+            {
+                return false;
+            }
 
-        combatant.CurrentHp = Math.Clamp(combatant.CurrentHp + deltaHp, 0, combatant.MaxHp);
-        return true;
+            combatant.CurrentHp = Math.Clamp(combatant.CurrentHp + deltaHp, 0, combatant.MaxHp);
+            return true;
+        }
     }
 
     public bool SetCombatantVisibility(Guid partyId, Guid combatantId, bool isVisible)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return false;
+            }
 
-        var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
-        if (combatant == null)
-        {
-            return false;
-        }
+            var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
+            if (combatant == null)
+            {
+                return false;
+            }
 
-        combatant.IsVisibleToPlayers = isVisible;
-        return true;
+            combatant.IsVisibleToPlayers = isVisible;
+            return true;
+        }
     }
 
     public bool SetCombatantConditions(Guid partyId, Guid combatantId, string? conditions)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return false;
+            }
 
-        var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
-        if (combatant == null)
-        {
-            return false;
-        }
+            var combatant = state.Combatants.FirstOrDefault(c => c.Id == combatantId);
+            if (combatant == null)
+            {
+                return false;
+            }
 
-        var normalized = string.IsNullOrWhiteSpace(conditions) ? null : conditions.Trim();
-        if (normalized != null && normalized.Length > 500)
-        {
-            normalized = normalized[..500];
-        }
+            var normalized = string.IsNullOrWhiteSpace(conditions) ? null : conditions.Trim();
+            if (normalized != null && normalized.Length > 500)
+            {
+                normalized = normalized[..500];
+            }
 
-        combatant.Conditions = normalized;
-        return true;
+            combatant.Conditions = normalized;
+            return true;
+        }
     }
 
     public bool EndCombat(Guid partyId)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return false;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return false;
+            }
 
-        state.Status = LiveCombatStatus.Ended;
-        return true;
+            state.Status = LiveCombatStatus.Ended;
+            _endedSessionsUtc[partyId] = _utcNow();
+            return true;
+        }
     }
 
     public LiveCombatDmProjectionDto CreateDmProjection(Guid partyId)
     {
-        var state = GetOrCreateState(partyId);
-        var active = state.GetCurrentCombatant();
+        lock (GetPartyLock(partyId))
+        {
+            var state = GetOrCreateStateUnsafe(partyId);
+            var active = state.GetCurrentCombatant();
 
-        var dmCombatants = state.Combatants.Select(c => new LiveCombatantDmDto(
-            c.Id,
-            c.Name,
-            c.Initiative,
-            c.MaxHp,
-            c.CurrentHp,
-            c.ArmorClass,
-            c.IsPlayerCharacter,
-            c.IsVisibleToPlayers,
-            c.AssignedPlayerUserId,
-            c.Conditions,
-            c.SortOrder
-        )).ToList();
+            var dmCombatants = state.Combatants.Select(c => new LiveCombatantDmDto(
+                c.Id,
+                c.Name,
+                c.Initiative,
+                c.MaxHp,
+                c.CurrentHp,
+                c.ArmorClass,
+                c.IsPlayerCharacter,
+                c.IsVisibleToPlayers,
+                c.AssignedPlayerUserId,
+                c.Conditions,
+                c.SortOrder
+            )).ToList();
 
-        return new LiveCombatDmProjectionDto(
-            state.PartyId,
-            state.PartyName,
-            state.Status.ToString(),
-            state.CurrentRound,
-            state.CurrentTurnIndex,
-            active?.Id,
-            active?.Name,
-            dmCombatants
-        );
+            return new LiveCombatDmProjectionDto(
+                state.PartyId,
+                state.PartyName,
+                state.Status.ToString(),
+                state.CurrentRound,
+                state.CurrentTurnIndex,
+                active?.Id,
+                active?.Name,
+                dmCombatants
+            );
+        }
     }
 
     public bool UpsertPlayerCombatant(Guid partyId, Guid? callerUserId, bool callerIsDm, LiveCombatant incomingCombatant)
@@ -444,7 +568,7 @@ public class LiveCombatManager : ILiveCombatManager
 
         lock (GetPartyLock(partyId))
         {
-            var state = GetOrCreateState(partyId);
+            var state = GetOrCreateStateUnsafe(partyId);
 
             // 1. Verificar si el ID provisto colisiona con un combatiente existente
             if (incomingCombatant.Id != Guid.Empty)
@@ -492,7 +616,7 @@ public class LiveCombatManager : ILiveCombatManager
     {
         lock (GetPartyLock(partyId))
         {
-            var state = GetOrCreateState(partyId);
+            var state = GetOrCreateStateUnsafe(partyId);
             var active = state.GetCurrentCombatant();
 
             // Los jugadores SOLO ven combatientes que sean PCs o monstruos con IsVisibleToPlayers == true
@@ -564,12 +688,15 @@ public class LiveCombatManager : ILiveCombatManager
 
     public string? SerializeState(Guid partyId)
     {
-        if (!_states.TryGetValue(partyId, out var state))
+        lock (GetPartyLock(partyId))
         {
-            return null;
-        }
+            if (!_states.TryGetValue(partyId, out var state))
+            {
+                return null;
+            }
 
-        return JsonSerializer.Serialize(state, JsonOptions);
+            return JsonSerializer.Serialize(state, JsonOptions);
+        }
     }
 
     public LiveCombatState? RehydrateState(Guid partyId, string stateJson)
@@ -579,26 +706,43 @@ public class LiveCombatManager : ILiveCombatManager
             return null;
         }
 
-        try
+        lock (GetPartyLock(partyId))
         {
-            var state = JsonSerializer.Deserialize<LiveCombatState>(stateJson, JsonOptions);
-            if (state == null)
+            try
+            {
+                var state = JsonSerializer.Deserialize<LiveCombatState>(stateJson, JsonOptions);
+                if (state == null)
+                {
+                    return null;
+                }
+
+                state.PartyId = partyId;
+                _states[partyId] = state;
+
+                if (state.Status == LiveCombatStatus.Ended)
+                {
+                    _endedSessionsUtc[partyId] = _utcNow();
+                }
+                else
+                {
+                    _endedSessionsUtc.TryRemove(partyId, out _);
+                }
+
+                return state;
+            }
+            catch
             {
                 return null;
             }
-
-            state.PartyId = partyId;
-            _states[partyId] = state;
-            return state;
-        }
-        catch
-        {
-            return null;
         }
     }
 
     public void ClearState(Guid partyId)
     {
-        _states.TryRemove(partyId, out _);
+        lock (GetPartyLock(partyId))
+        {
+            _states.TryRemove(partyId, out _);
+            _endedSessionsUtc.TryRemove(partyId, out _);
+        }
     }
 }

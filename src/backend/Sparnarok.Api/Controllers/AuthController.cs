@@ -116,7 +116,20 @@ public class AuthController : ControllerBase
         await _context.Users.AddAsync(user, ct);
         _logger.LogInformation("Nuevo usuario registrado convencionalmente: {Email}", user.Email);
 
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Correo ya registrado",
+                Detail = "Ya existe una cuenta registrada con este correo electrónico.",
+                Status = StatusCodes.Status409Conflict
+            });
+        }
+
         var token = _jwtTokenService.GenerateToken(user);
 
         return Ok(new AuthResponseDto(

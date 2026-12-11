@@ -413,9 +413,9 @@ public class EncountersController : ControllerBase
             }
         }
 
-        var encounters = await _encounterRepository.GetAllByUserIdAsync(userId.Value, ct);
+        var encounters = await _encounterRepository.GetAllByPartyIdAsync(partyId, ct);
         var filtered = encounters
-            .Where(e => e.PartyId == partyId || e.PartyId == null)
+            .Where(e => e.PartyId == partyId)
             .Select(EncounterResponseDto.FromEntity)
             .ToList();
 
@@ -479,10 +479,17 @@ public class EncountersController : ControllerBase
             foreach (var creatureId in request.CreatureIds)
             {
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
-                if (creature != null)
+                if (creature is null)
                 {
-                    encounter.AddCreature(creature);
+                    return BadRequest(new ProblemDetails
+                    {
+                        Title = "Criatura no encontrada",
+                        Status = StatusCodes.Status400BadRequest,
+                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar al Encuentro."
+                    });
                 }
+
+                encounter.AddCreature(creature);
             }
         }
 

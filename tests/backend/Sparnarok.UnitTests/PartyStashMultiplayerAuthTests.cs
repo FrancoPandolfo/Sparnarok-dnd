@@ -192,4 +192,58 @@ public class PartyStashMultiplayerAuthTests
 
         await _notifServiceMock.Received(1).NotifyStashUpdatedAsync(party.Id, Arg.Any<PartyStashResponseDto>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task IdentifyItem_WhenCraftingQueueHasActiveProjects_PreservesCraftingQueueInSignalRBroadcast()
+    {
+        var dmId = Guid.NewGuid();
+        var party = new Party(Guid.NewGuid(), "Mesa de Crafteo", dmId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), party.Id, dmId, "DungeonMaster", "DM"));
+
+        var magicItem = new StashItem(
+            Guid.NewGuid(), party.Id, "Varita Misteriosa", 1, 1m, "Arcana", "Rare", "Wand", false, null, null, isIdentified: false);
+        party.AddStashItem(magicItem);
+
+        var craftingItem = new CraftingQueueItem(
+            Guid.NewGuid(), party.Id, "Poción de Curación", "Potion", "Common", 25m, 2, 0.5m, "Cura 2d4+2", false, null, "Alquimista");
+
+        _partyRepoMock.GetByIdAsync(party.Id, Arg.Any<CancellationToken>()).Returns(party);
+        _partyRepoMock.GetCraftingQueueAsync(party.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<CraftingQueueItem> { craftingItem });
+
+        var dmController = CreateControllerForUser(dmId, "DM");
+        await dmController.IdentifyItem(party.Id, magicItem.Id, CancellationToken.None);
+
+        await _notifServiceMock.Received(1).NotifyStashUpdatedAsync(
+            party.Id,
+            Arg.Is<PartyStashResponseDto>(dto =>
+                dto.CraftingQueue != null &&
+                dto.CraftingQueue.Count == 1 &&
+                dto.CraftingQueue[0].ItemName == "Poción de Curación"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task QueueCraftingItem_WhenConcurrencyExceptionThrown_Returns409Conflict()
+    {
+        var dmId = Guid.NewGuid();
+        var party = new Party(Guid.NewGuid(), "Mesa Concurrente", dmId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), party.Id, dmId, "DungeonMaster", "DM"));
+        party.UpdateFunds(0, 0, 0, 100, 0);
+
+        _partyRepoMock.GetByIdAsync(party.Id, Arg.Any<CancellationToken>()).Returns(party);
+        _craftingValidatorMock.ValidateAsync(Arg.Any<QueueCraftingItemRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new ValidationResult());
+        _partyRepoMock.SaveChangesAsync(Arg.Any<CancellationToken>())
+            .Returns<int>(_ => throw new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException("Concurrent gold deduction"));
+
+        var dmController = CreateControllerForUser(dmId, "DM");
+        var request = new QueueCraftingItemRequest(
+            "Poción de Fuerza", "Potion", "Uncommon", 50m, 2, 0.5m, "Fuerza", false, null, "Alquimista");
+
+        var result = await dmController.QueueCraftingItem(party.Id, request, CancellationToken.None);
+
+        var conflictResult = result.Result.Should().BeOfType<ConflictObjectResult>().Subject;
+        conflictResult.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+    }
 }
