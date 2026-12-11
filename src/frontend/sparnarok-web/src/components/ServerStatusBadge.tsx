@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../services/apiClient';
 
 type ServerHealthState = 'checking' | 'healthy' | 'degraded' | 'offline';
 
@@ -10,10 +11,10 @@ export const ServerStatusBadge: React.FC = () => {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ServerHealthState>('checking');
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/v1/health', { signal: controller.signal })
+  const checkHealth = useCallback((signal?: AbortSignal) => {
+    fetch(`${API_BASE_URL}/health`, { signal })
       .then((res) => {
+        if (signal?.aborted) return;
         if (res.ok) {
           setStatus('healthy');
         } else if (res.status === 503) {
@@ -23,33 +24,48 @@ export const ServerStatusBadge: React.FC = () => {
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
+        if (!signal?.aborted) {
           setStatus('offline');
         }
       });
-
-    return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    checkHealth(controller.signal);
+
+    const handleOnline = () => checkHealth(controller.signal);
+    const handleOffline = () => setStatus('offline');
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [checkHealth]);
 
   const config: Record<ServerHealthState, { dot: string; color: string; label: string }> = {
     checking: {
       dot: '⚪',
-      color: '#94a3b8',
+      color: 'var(--text-muted)',
       label: t('app.serverStatus.checking', 'Comprobando API...'),
     },
     healthy: {
       dot: '🟢',
-      color: '#4ade80',
+      color: '#16a34a',
       label: t('app.serverStatus.healthy', 'API Online'),
     },
     degraded: {
       dot: '🟡',
-      color: '#facc15',
+      color: '#ca8a04',
       label: t('app.serverStatus.degraded', 'API Degradada'),
     },
     offline: {
       dot: '🟠',
-      color: '#fb923c',
+      color: '#ea580c',
       label: t('app.serverStatus.offline', 'Modo Offline / Local'),
     },
   };
@@ -69,8 +85,8 @@ export const ServerStatusBadge: React.FC = () => {
         color: current.color,
         padding: '0.18rem 0.55rem',
         borderRadius: '999px',
-        background: 'rgba(15, 23, 42, 0.55)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
+        background: 'var(--bg-panel)',
+        border: '1px solid var(--border-subtle)',
       }}
     >
       <span>{current.dot}</span>

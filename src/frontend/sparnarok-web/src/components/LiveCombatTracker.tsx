@@ -591,7 +591,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       id: effectiveUserId || `player-${generateSafeId()}`,
       name: heroName,
       initiative: finalInit,
-      healthStatus: 'Sano',
+      healthStatus: 'Healthy',
       isPlayerCharacter: true,
       currentHp: finalHp,
       maxHp: finalHp,
@@ -615,7 +615,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     const newIndex = localCombatants.findIndex((c) => c.id === over.id);
 
     if (oldIndex !== -1 && newIndex !== -1) {
-      // 1. Actualización optimista inmediata en la UI de React
+      // 1. Actualización optimista inmediata en la UI de React (con rollback en caso de error)
+      const previousCombatants = localCombatants;
       const updated = arrayMove(localCombatants, oldIndex, newIndex);
       setLocalCombatants(updated);
 
@@ -624,9 +625,14 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
         await liveCombatHubService.reorderCombatant(effectivePartyId, String(active.id), newIndex);
       } catch (err) {
         console.error('[LiveCombatTracker] Error al sincronizar reordenamiento:', err);
+        setLocalCombatants(previousCombatants);
       }
     }
   };
+
+  // Valores derivados antes de los handlers para evitar acceso en TDZ
+  const currentRound = combatState?.currentRound ?? 1;
+  const playerHeroes = localCombatants.filter((c) => c.isPlayerCharacter);
 
   const handlePlayerSubmitInitiative = async () => {
     const targetHeroId =
@@ -1487,10 +1493,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     );
   }
 
-  const { status, currentRound, activeCombatantId, activeCombatantName } = combatState;
-
-  // Encontrar héroes jugables para el selector de iniciativa del jugador
-  const playerHeroes = localCombatants.filter((c) => c.isPlayerCharacter);
+  const { status, activeCombatantId, activeCombatantName } = combatState;
 
   return (
     <div className="live-combat-tracker-panel" id="live-combat-tracker">

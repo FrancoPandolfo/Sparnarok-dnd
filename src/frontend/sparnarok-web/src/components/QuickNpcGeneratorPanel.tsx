@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   generateQuickNpc,
@@ -20,6 +20,11 @@ export const QuickNpcGeneratorPanel: React.FC<QuickNpcGeneratorPanelProps> = ({ 
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [currentNpc, setCurrentNpc] = useState<GeneratedNpc | null>(null);
   const [savedNpcs, setSavedNpcs] = useState<GeneratedNpc[]>(() => loadSavedNpcs(partyId));
+
+  useEffect(() => {
+    setSavedNpcs(loadSavedNpcs(partyId));
+    setCurrentNpc(null);
+  }, [partyId]);
 
   const handleGenerate = () => {
     setCurrentNpc(generateQuickNpc(i18n.language || 'es'));
@@ -47,7 +52,7 @@ export const QuickNpcGeneratorPanel: React.FC<QuickNpcGeneratorPanelProps> = ({ 
         marginTop: '0.9rem',
         padding: '0.75rem 1rem',
         borderRadius: '10px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(56, 189, 248, 0.28)',
         display: 'flex',
         flexDirection: 'column',

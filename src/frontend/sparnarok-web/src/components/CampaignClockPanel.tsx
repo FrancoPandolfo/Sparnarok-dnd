@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   advanceCampaignTime,
@@ -35,6 +35,10 @@ export const CampaignClockPanel: React.FC<CampaignClockPanelProps> = ({ partyId,
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [state, setState] = useState<CampaignClockState>(() => loadCampaignClockState(partyId));
 
+  useEffect(() => {
+    setState(loadCampaignClockState(partyId));
+  }, [partyId]);
+
   const updateState = (next: CampaignClockState) => {
     setState(next);
     saveCampaignClockState(partyId, next);
@@ -50,7 +54,7 @@ export const CampaignClockPanel: React.FC<CampaignClockPanelProps> = ({ partyId,
         marginTop: '0.9rem',
         padding: '0.75rem 1rem',
         borderRadius: '10px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: '1px solid rgba(251, 146, 60, 0.28)',
         display: 'flex',
         flexDirection: 'column',
@@ -114,7 +118,7 @@ export const CampaignClockPanel: React.FC<CampaignClockPanelProps> = ({ partyId,
                 padding: '0.15rem 0.4rem',
                 borderRadius: '6px',
                 background: 'rgba(30, 41, 59, 0.9)',
-                color: '#f8fafc',
+                color: 'var(--text-primary)',
                 border: '1px solid rgba(255,255,255,0.18)',
                 fontSize: '0.76rem',
               }}

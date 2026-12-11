@@ -56,6 +56,13 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
     setErrorMessage(null);
 
     try {
+      const attackModifierAbility: CreateCustomHeroRequestDto['attackModifierAbility'] =
+        archetype === 'Ranger Ranged' || archetype === 'Rogue Sneak Attack'
+          ? 'Dexterity'
+          : archetype === 'Warlock Eldritch Blast'
+          ? 'Charisma'
+          : 'Strength';
+
       const payload: CreateCustomHeroRequestDto = {
         name: name.trim(),
         armorClass: Number(armorClass),
@@ -68,7 +75,7 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
         expectedDpr: currentDpr,
         attackName: `${archetype} Baseline`,
         damageFormula: `${currentDpr} DPR`,
-        attackModifierAbility: 'Strength',
+        attackModifierAbility,
       };
 
       const hero = await onSaveHero(payload);

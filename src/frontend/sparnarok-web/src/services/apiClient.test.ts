@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { apiClient, ApiHttpError } from './apiClient';
+
+describe('apiClient offline storage & HTTP regression tests', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('getCreatures accepts a valid empty array [] from backend without falling back to mocks', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const creatures = await apiClient.getCreatures();
+    expect(creatures).toEqual([]);
+  });
+
+  it('deleteStashItem removes the item from sparnarok_stash_<partyId> in offline fallback', async () => {
+    const partyId = 'party-stash-test-1';
+    const storageKey = `sparnarok_stash_${partyId}`;
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify([
+        { id: 'item-keep', partyId, name: 'Rope', quantity: 1, weight: 10 },
+        { id: 'item-del', partyId, name: 'Torch', quantity: 2, weight: 1 },
+      ])
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await apiClient.deleteStashItem(partyId, 'item-del');
+
+    const persisted = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].id).toBe('item-keep');
+  });
+
+  it('deleteParty persists removal to localStorage sparnarok_parties in offline fallback', async () => {
+    const partyA = {
+      id: 'party-del-a',
+      name: 'Party A',
+      ownerUserId: 'u1',
+      createdAt: new Date().toISOString(),
+      members: [],
+    };
+    const partyB = {
+      id: 'party-del-b',
+      name: 'Party B',
+      ownerUserId: 'u1',
+      createdAt: new Date().toISOString(),
+      members: [],
+    };
+    window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyA, partyB]));
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await apiClient.deleteParty('party-del-a');
+
+    const persisted = JSON.parse(window.localStorage.getItem('sparnarok_parties') || '[]');
+    expect(persisted.some((p: { id: string }) => p.id === 'party-del-a')).toBe(false);
+  });
+
+  it('joinPartyByToken throws ApiHttpError 404 when no matching party exists in offline fallback', async () => {
+    window.localStorage.setItem('sparnarok_parties', JSON.stringify([]));
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await expect(
+      apiClient.joinPartyByToken('non-existent-token', {
+        role: 'Player',
+        inGameName: 'Aragorn',
+      })
+    ).rejects.toMatchObject({
+      name: 'ApiHttpError',
+      status: 404,
+    });
+  });
+
+  it('createSessionNote tolerates corrupted localStorage JSON when backend succeeds', async () => {
+    const partyId = 'party-notes-corrupt';
+    window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, '{corrupted-json');
+
+    const serverNote = {
+      id: 'note-1',
+      partyId,
+      title: 'Session 1',
+      content: 'Entered the dungeon.',
+      createdAtUtc: new Date().toISOString(),
+      updatedAtUtc: new Date().toISOString(),
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(serverNote), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const result = await apiClient.createSessionNote(partyId, {
+      title: 'Session 1',
+      content: 'Entered the dungeon.',
+    });
+
+    expect(result.id).toBe('note-1');
+    const saved = JSON.parse(window.localStorage.getItem(`sparnarok_session_notes_${partyId}`) || '[]');
+    expect(saved).toHaveLength(1);
+    expect(saved[0].id).toBe('note-1');
+  });
+
+  it('loginConventional rethrows ApiHttpError on 401 instead of falling back offline', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Invalid credentials' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    await expect(
+      apiClient.loginConventional({ email: 'user@example.com', password: 'wrong-pass' })
+    ).rejects.toBeInstanceOf(ApiHttpError);
+  });
+});

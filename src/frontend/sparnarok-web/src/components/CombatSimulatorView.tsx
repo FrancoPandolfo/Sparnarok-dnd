@@ -109,6 +109,26 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const [isSavingEncounter, setIsSavingEncounter] = useState(false);
 
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const statusFeedbackTimerRef = React.useRef<number | null>(null);
+
+  const showTimedFeedback = React.useCallback((message: string, durationMs = 4000) => {
+    setStatusFeedback(message);
+    if (statusFeedbackTimerRef.current !== null) {
+      window.clearTimeout(statusFeedbackTimerRef.current);
+    }
+    statusFeedbackTimerRef.current = window.setTimeout(() => {
+      setStatusFeedback(null);
+      statusFeedbackTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusFeedbackTimerRef.current !== null) {
+        window.clearTimeout(statusFeedbackTimerRef.current);
+      }
+    };
+  }, []);
   const [isPartyStashModalOpen, setIsPartyStashModalOpen] = useState<boolean>(false);
   const [isLiveSessionModalOpen, setIsLiveSessionModalOpen] = useState<boolean>(false);
   const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState<boolean>(false);
@@ -164,6 +184,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     apiClient
       .searchCreatures(trimmed, controller.signal)
       .then((results) => {
+        if (controller.signal.aborted) return;
         setMonsterSearchResults(results);
         setIngestedMonsters((prev) => {
           const map = new Map<string, CreatureResponseDto>();
@@ -173,12 +194,14 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         });
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError') {
+        if (!controller.signal.aborted && err?.name !== 'AbortError') {
           console.error('Error buscando criaturas en simulador:', err);
         }
       })
       .finally(() => {
-        setIsSearchingMonsters(false);
+        if (!controller.signal.aborted) {
+          setIsSearchingMonsters(false);
+        }
       });
 
     return () => {
@@ -249,10 +272,10 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   }, [isAuthed, selectedPartyId]);
 
   useEffect(() => {
-    if (auth.user && !creatorInGameName) {
-      setCreatorInGameName(auth.user.globalNickname || auth.user.displayName || '');
+    if (isSavePartyModalOpen && auth.user) {
+      setCreatorInGameName((prev) => prev || auth.user?.globalNickname || auth.user?.displayName || '');
     }
-  }, [auth.user, creatorInGameName]);
+  }, [isSavePartyModalOpen, auth.user]);
 
   // Catálogo unificado que incluye criaturas del bestiario, importadas por búsqueda y miembros de partys/encuentros
   const allCreatures = React.useMemo(() => {
@@ -571,14 +594,13 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
     setTeamB(nextTeamB);
     setSelectedEncounterId('');
-    setStatusFeedback(
+    showTimedFeedback(
       t('simulator.generateEncounterSuccess', {
         count: nextTeamB.length,
         xp: generated.totalXp.toLocaleString(),
         defaultValue: 'Encuentro generado: {{count}} monstruo(s) ({{xp}} XP).',
       })
     );
-    setTimeout(() => setStatusFeedback(null), 4000);
   };
 
   const handleConfirmSaveParty = async (e: React.FormEvent) => {
@@ -605,8 +627,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       setSelectedPartyId(created.id);
       setIsSavePartyModalOpen(false);
       setPartyNameInput('');
-      setStatusFeedback(t('simulation.saveSuccessParty'));
-      setTimeout(() => setStatusFeedback(null), 4000);
+      showTimedFeedback(t('simulation.saveSuccessParty'));
     } catch {
       setErrorMessage('Error al guardar la Party.');
     } finally {
@@ -642,8 +663,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       setIsSaveEncounterModalOpen(false);
       setEncounterNameInput('');
       setEncounterNotesInput('');
-      setStatusFeedback(t('simulation.saveSuccessEncounter'));
-      setTimeout(() => setStatusFeedback(null), 4000);
+      showTimedFeedback(t('simulation.saveSuccessEncounter'));
     } catch {
       setErrorMessage('Error al guardar el Encuentro.');
     } finally {
@@ -1255,12 +1275,12 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
               width: '100%',
               padding: '0.55rem 0.9rem',
               borderRadius: '10px',
-              background: 'rgba(15, 23, 42, 0.72)',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
+              background: 'var(--bg-panel)',
+              border: '1px solid var(--border-subtle)',
               fontSize: '0.82rem',
             }}
           >
-            <span style={{ color: '#cbd5e1' }}>
+            <span style={{ color: 'var(--text-primary)' }}>
               ⚖️{' '}
               <strong>{t('simulator.difficultyTitle', 'Dificultad D&D 2024')}:</strong>{' '}
               <span
@@ -1279,7 +1299,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                 {t(`simulator.difficulty.${encounterDifficulty.tier}`, encounterDifficulty.tier)}
               </span>
             </span>
-            <span style={{ color: '#94a3b8' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>
               {t('simulator.difficultyXpSummary', {
                 xp: encounterDifficulty.totalEnemyXp.toLocaleString(),
                 low: encounterDifficulty.lowBudget.toLocaleString(),

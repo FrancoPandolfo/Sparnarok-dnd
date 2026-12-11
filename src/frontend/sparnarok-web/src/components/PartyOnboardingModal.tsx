@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
@@ -34,9 +34,14 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const joinSuccessTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
+      if (joinSuccessTimerRef.current !== null) {
+        window.clearTimeout(joinSuccessTimerRef.current);
+        joinSuccessTimerRef.current = null;
+      }
       setErrorMessage(null);
       setSuccessMessage(null);
       setInviteDetails(null);
@@ -52,6 +57,14 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
       setActiveToken(initialInviteToken);
     }
   }, [isOpen, initialInviteToken]);
+
+  useEffect(() => {
+    return () => {
+      if (joinSuccessTimerRef.current !== null) {
+        window.clearTimeout(joinSuccessTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sincronizar InGameName por defecto únicamente al abrir el modal si aún está vacío
   useEffect(() => {
@@ -136,7 +149,11 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
         inGameName: inGameName.trim(),
       });
       setSuccessMessage(`¡Te has unido exitosamente a "${party.name}" como ${inGameName}!`);
-      setTimeout(() => {
+      if (joinSuccessTimerRef.current !== null) {
+        window.clearTimeout(joinSuccessTimerRef.current);
+      }
+      joinSuccessTimerRef.current = window.setTimeout(() => {
+        joinSuccessTimerRef.current = null;
         onJoinedSuccess(party);
         onClose();
       }, 1200);

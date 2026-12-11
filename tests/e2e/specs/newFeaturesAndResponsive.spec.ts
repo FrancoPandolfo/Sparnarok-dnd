@@ -829,4 +829,89 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
       await page.locator('#close-live-session-modal-btn').click();
     }
   });
+
+  test('Parchment theme renders light body background and offline stash deletion persists across F5 reload', async ({
+    page,
+  }) => {
+    const offlinePartyId = 'e2e-offline-stash-party';
+    const offlineParty = {
+      id: offlinePartyId,
+      name: 'Offline Persistence Party',
+      ownerUserId: 'dm-offline',
+      createdAt: new Date().toISOString(),
+      members: [],
+    };
+    const initialStashItems = [
+      {
+        id: 'item-keep-e2e',
+        partyId: offlinePartyId,
+        name: 'Lantern of Revealing',
+        quantity: 1,
+        weight: 2,
+        description: 'Bright light.',
+        rarity: 'Uncommon',
+        itemType: 'Wondrous Item',
+        isOfficialSrd: true,
+        isIdentified: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'item-delete-e2e',
+        partyId: offlinePartyId,
+        name: 'Rusty Dagger',
+        quantity: 1,
+        weight: 1,
+        description: 'To be deleted.',
+        rarity: 'Common',
+        itemType: 'Weapon',
+        isOfficialSrd: false,
+        isIdentified: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    // Force network error on stash endpoints to verify offline localStorage fallback
+    await page.route('**/api/v1/parties/*/stash**', (route) => route.abort('failed'));
+    await page.route('**/api/v1/parties', (route) => route.abort('failed'));
+
+    await page.addInitScript(
+      ({ party, items }) => {
+        if (!window.sessionStorage.getItem('e2e_stash_seeded')) {
+          window.localStorage.setItem('sparnarok_parties', JSON.stringify([party]));
+          window.localStorage.setItem(`sparnarok_stash_${party.id}`, JSON.stringify(items));
+          window.sessionStorage.setItem('e2e_stash_seeded', '1');
+        }
+      },
+      { party: offlineParty, items: initialStashItems }
+    );
+
+    await page.goto('/');
+
+    // 1. Toggle Parchment theme and verify body computed background is light (not dark #0e141a)
+    const themeToggle = page.locator('#theme-toggle-btn');
+    await expect(themeToggle).toBeVisible();
+    await themeToggle.click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'parchment');
+    const parchmentBodyBg = await page.evaluate(
+      () => window.getComputedStyle(document.body).backgroundColor
+    );
+    expect(parchmentBodyBg).not.toBe('rgb(14, 20, 26)');
+    expect(parchmentBodyBg).not.toBe('rgb(13, 18, 23)');
+
+    // 2. Open Party Stash, delete "Rusty Dagger", reload page (F5), and verify it stays deleted
+    await page.locator('#open-stash-btn').click();
+    await expect(page.locator('#party-stash-modal-backdrop')).toBeVisible();
+    await expect(page.getByText('Rusty Dagger')).toBeVisible();
+    await expect(page.getByText('Lantern of Revealing')).toBeVisible();
+
+    await page.locator('#delete-stash-item-item-delete-e2e').click();
+    await expect(page.getByText('Rusty Dagger')).toHaveCount(0);
+
+    await page.reload();
+    await page.locator('#open-stash-btn').click();
+    await expect(page.locator('#party-stash-modal-backdrop')).toBeVisible();
+    await expect(page.getByText('Lantern of Revealing')).toBeVisible();
+    await expect(page.getByText('Rusty Dagger')).toHaveCount(0);
+  });
 });

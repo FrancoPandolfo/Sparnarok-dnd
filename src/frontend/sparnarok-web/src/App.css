@@ -4058,7 +4058,7 @@ button:disabled {
 .parties-nav-btn {
   background: rgba(212, 175, 55, 0.1);
   border: 1px solid rgba(212, 175, 55, 0.4);
-  color: var(--color-gold);
+  color: var(--dnd-gold);
   font-weight: 600;
   padding: 0.45rem 0.9rem;
   border-radius: 8px;
@@ -4068,7 +4068,7 @@ button:disabled {
 
 .parties-nav-btn:hover {
   background: rgba(212, 175, 55, 0.25);
-  border-color: var(--color-gold);
+  border-color: var(--dnd-gold);
   transform: translateY(-1px);
 }
 
@@ -4109,7 +4109,7 @@ button:disabled {
 .party-create-form-box h3 {
   margin: 0;
   font-size: 1.05rem;
-  color: var(--color-gold);
+  color: var(--dnd-gold);
 }
 
 .parties-list-container {
@@ -4172,7 +4172,7 @@ button:disabled {
   padding: 0.15rem 0.45rem;
   border-radius: 9999px;
   background: rgba(212, 175, 55, 0.15);
-  color: var(--color-gold);
+  color: var(--dnd-gold);
   border: 1px solid rgba(212, 175, 55, 0.3);
   text-transform: uppercase;
   font-weight: 700;
@@ -4676,7 +4676,7 @@ button:disabled {
 .search-results-title {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--color-gold);
+  color: var(--dnd-gold);
 }
 
 .search-results-list {
@@ -4904,6 +4904,50 @@ button:disabled {
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   Parchment Light Theme Overrides (D&D Beyond Codex Parchment Mode)
+   ========================================================================== */
+:root[data-theme='parchment'] .navbar,
+:root[data-theme='parchment'] .top-navbar {
+  background: var(--bg-surface);
+  border-bottom-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .creature-card,
+:root[data-theme='parchment'] .modal-content,
+:root[data-theme='parchment'] .modal-card,
+:root[data-theme='parchment'] .simulator-panel,
+:root[data-theme='parchment'] .team-card,
+:root[data-theme='parchment'] .results-panel,
+:root[data-theme='parchment'] .stash-table-container,
+:root[data-theme='parchment'] .combatants-table-container {
+  background: var(--bg-card);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] input,
+:root[data-theme='parchment'] select,
+:root[data-theme='parchment'] textarea {
+  background: var(--bg-glass-input);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .btn-secondary,
+:root[data-theme='parchment'] .btn-outline {
+  background: var(--bg-primary);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .btn-secondary:hover,
+:root[data-theme='parchment'] .btn-outline:hover {
+  background: var(--bg-card-hover);
+}
+
 
 
 

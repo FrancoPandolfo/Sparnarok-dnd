@@ -58,6 +58,19 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [backupRefreshVersion, setBackupRefreshVersion] = useState<number>(0);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+  const backupFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+      if (backupFeedbackTimerRef.current !== null) {
+        window.clearTimeout(backupFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const isQuickMode = selectedPartyId === 'quick-session';
   const currentParty = isQuickMode
@@ -289,7 +302,13 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                     }
                   }
                   setCopyFeedback(true);
-                  setTimeout(() => setCopyFeedback(false), 3000);
+                  if (copyFeedbackTimerRef.current !== null) {
+                    window.clearTimeout(copyFeedbackTimerRef.current);
+                  }
+                  copyFeedbackTimerRef.current = window.setTimeout(() => {
+                    setCopyFeedback(false);
+                    copyFeedbackTimerRef.current = null;
+                  }, 3000);
                 }}
                 title={`Copiar enlace con token: ${currentParty.inviteToken}`}
               >
@@ -380,7 +399,13 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                       defaultValue: 'Respaldo restaurado ({{count}} secciones actualizadas).',
                     }),
                   });
-                  setTimeout(() => setBackupFeedback(null), 5000);
+                  if (backupFeedbackTimerRef.current !== null) {
+                    window.clearTimeout(backupFeedbackTimerRef.current);
+                  }
+                  backupFeedbackTimerRef.current = window.setTimeout(() => {
+                    setBackupFeedback(null);
+                    backupFeedbackTimerRef.current = null;
+                  }, 5000);
                 } catch {
                   setBackupFeedback({
                     type: 'error',
@@ -514,8 +539,10 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
               <PartyStashModal
                 isOpen={true}
                 isEmbedded={true}
+                parties={effectiveParties}
                 partyId={selectedPartyId}
                 partyName={currentParty?.name || 'Party'}
+                role={role}
                 onClose={() => setActiveTab('tracker')}
               />
             </div>

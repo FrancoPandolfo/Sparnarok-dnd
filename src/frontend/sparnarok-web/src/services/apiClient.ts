@@ -93,6 +93,15 @@ async function throwIfHttpError(response: Response, fallbackMessage: string): Pr
 let currentAuthToken: string | null = null;
 let inMemorySessionNotes: SessionNoteResponseDto[] = [];
 
+function safeParseJson<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 function getAuthHeaders(additionalHeaders: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = { ...additionalHeaders };
   if (currentAuthToken) {
@@ -898,12 +907,11 @@ export const apiClient = {
         const data: AuthResponseDto = await response.json();
         this.setAuthToken(data.token);
         return data;
-      } else {
-        const errorText = await response.text();
-        throw new Error(errorText || 'Error autenticando con Google');
       }
+      await throwIfHttpError(response, 'Error autenticando con Google');
+      throw new ApiHttpError('Error autenticando con Google', response.status);
     } catch (err) {
-      if (err instanceof Error && !err.message.includes('fetch') && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError')) {
+      if (err instanceof ApiHttpError || !(err instanceof TypeError)) {
         throw err;
       }
       // Fallback para entornos offline o de prueba sin backend activo
@@ -934,12 +942,11 @@ export const apiClient = {
         const result: AuthResponseDto = await response.json();
         this.setAuthToken(result.token);
         return result;
-      } else {
-        const errorData = await response.json().catch(() => ({ detail: 'Error en el registro' }));
-        throw new Error(errorData.detail || errorData.title || 'Error en el registro');
       }
+      await throwIfHttpError(response, 'Error en el registro');
+      throw new ApiHttpError('Error en el registro', response.status);
     } catch (err) {
-      if (err instanceof Error && !err.message.includes('fetch') && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError')) {
+      if (err instanceof ApiHttpError || !(err instanceof TypeError)) {
         throw err;
       }
       const syntheticUser: AuthResponseDto = {
@@ -971,12 +978,11 @@ export const apiClient = {
         const result: AuthResponseDto = await response.json();
         this.setAuthToken(result.token);
         return result;
-      } else {
-        const errorData = await response.json().catch(() => ({ detail: 'Credenciales inválidas' }));
-        throw new Error(errorData.detail || errorData.title || 'Credenciales inválidas');
       }
+      await throwIfHttpError(response, 'Credenciales inválidas');
+      throw new ApiHttpError('Credenciales inválidas', response.status);
     } catch (err) {
-      if (err instanceof Error && !err.message.includes('fetch') && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError')) {
+      if (err instanceof ApiHttpError || !(err instanceof TypeError)) {
         throw err;
       }
       const syntheticUser: AuthResponseDto = {
@@ -1064,7 +1070,7 @@ export const apiClient = {
       });
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           inMemoryCreatures = data;
           return data;
         }
@@ -1376,7 +1382,7 @@ export const apiClient = {
       const response = await fetch(`${BASE_URL}/api/ingestion/weapons`, { signal });
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           return data;
         }
       }
@@ -1428,7 +1434,7 @@ export const apiClient = {
       const response = await fetch(`${BASE_URL}/api/ingestion/armors`, { signal });
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           return data;
         }
       }
@@ -1509,7 +1515,7 @@ export const apiClient = {
       const response = await fetch(`${API_BASE_URL}/dpr-baselines`, { signal });
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           return data;
         }
       }
@@ -1527,7 +1533,7 @@ export const apiClient = {
       const response = await fetch(`${API_BASE_URL}/dpr-baselines/archetypes`, { signal });
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           return data;
         }
       }
@@ -1590,8 +1596,9 @@ export const apiClient = {
       request.expectedDpr ??
       (request.archetype && request.level ? calculateExpectedDpr(request.archetype, request.level) : null);
 
+    const heroId = `hero-${Date.now()}`;
     const newHero: CreatureResponseDto = {
-      id: `hero-${Date.now()}`,
+      id: heroId,
       name: request.name,
       size: 'Medium',
       type: 'Humanoid',
@@ -1632,7 +1639,7 @@ export const apiClient = {
       actions: [
         {
           id: `act-${Date.now()}`,
-          creatureId: `hero-${Date.now()}`,
+          creatureId: heroId,
           name: request.attackName || (request.archetype ? `${request.archetype} Attack` : 'Ataque Principal'),
           type: 'Action',
           description: request.archetype
@@ -1882,6 +1889,11 @@ export const apiClient = {
       });
       if (response.ok) {
         inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+          } catch { }
+        }
         return;
       }
       await throwIfHttpError(response, 'Error al eliminar la Party');
@@ -1889,6 +1901,11 @@ export const apiClient = {
       if (err instanceof ApiHttpError) throw err;
     }
     inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+      } catch { }
+    }
   },
 
   /**
@@ -2303,6 +2320,19 @@ export const apiClient = {
    * Remueve un objeto del alijo compartido de la Party.
    */
   async deleteStashItem(partyId: string, itemId: string): Promise<void> {
+    const syncLocalStashDelete = () => {
+      inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
+      if (typeof window !== 'undefined') {
+        try {
+          const storageKey = `sparnarok_stash_${partyId}`;
+          const stored = safeParseJson<StashItemDto[]>(window.localStorage.getItem(storageKey), []);
+          const base = stored.length > 0 ? stored : inMemoryStashItems.filter((i) => i.partyId === partyId);
+          const next = base.filter((i) => i.id !== itemId);
+          window.localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch { }
+      }
+    };
+
     const item = inMemoryStashItems.find((i) => i.id === itemId);
     try {
       const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash/${itemId}`, {
@@ -2310,15 +2340,7 @@ export const apiClient = {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
-        inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
-        if (typeof window !== 'undefined') {
-          try {
-            window.localStorage.setItem(
-              `sparnarok_stash_items_${partyId}`,
-              JSON.stringify(inMemoryStashItems.filter((i) => i.partyId === partyId))
-            );
-          } catch { }
-        }
+        syncLocalStashDelete();
         return;
       }
       await throwIfHttpError(response, 'Error al eliminar ítem del Stash');
@@ -2326,15 +2348,7 @@ export const apiClient = {
       if (err instanceof ApiHttpError) throw err;
     }
 
-    inMemoryStashItems = inMemoryStashItems.filter((i) => i.id !== itemId);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(
-          `sparnarok_stash_items_${partyId}`,
-          JSON.stringify(inMemoryStashItems.filter((i) => i.partyId === partyId))
-        );
-      } catch { }
-    }
+    syncLocalStashDelete();
     if (item) {
       inMemoryActivityLogs = [
         {
@@ -2725,9 +2739,11 @@ export const apiClient = {
         const data: SessionNoteResponseDto = await response.json();
         inMemorySessionNotes = [data, ...inMemorySessionNotes.filter((n) => n.id !== data.id)];
         if (typeof window !== 'undefined') {
-          const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
-          const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
-          window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify([data, ...stored.filter(n => n.id !== data.id)]));
+          try {
+            const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
+            const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
+            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify([data, ...stored.filter(n => n.id !== data.id)]));
+          } catch { }
         }
         return data;
       }
@@ -2757,7 +2773,7 @@ export const apiClient = {
     if (typeof window !== 'undefined') {
       try {
         const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
-        const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
+        const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
         window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify([newNote, ...stored]));
       } catch { }
     }
@@ -2778,9 +2794,11 @@ export const apiClient = {
         const data: SessionNoteResponseDto = await response.json();
         inMemorySessionNotes = inMemorySessionNotes.map((n) => (n.id === noteId ? data : n));
         if (typeof window !== 'undefined') {
-          const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
-          const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
-          window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? data : n)));
+          try {
+            const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
+            const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
+            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? data : n)));
+          } catch { }
         }
         return data;
       }
@@ -2835,9 +2853,11 @@ export const apiClient = {
       if (response.ok) {
         inMemorySessionNotes = inMemorySessionNotes.filter((n) => n.id !== noteId);
         if (typeof window !== 'undefined') {
-          const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
-          const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
-          window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
+          try {
+            const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
+            const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
+            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
+          } catch { }
         }
         return;
       }
@@ -2868,7 +2888,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      await throwIfHttpError(response, 'Error al actualizar el perfil');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
     return {
@@ -2893,7 +2915,9 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      await throwIfHttpError(response, 'Error al consultar la invitación');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2932,7 +2956,9 @@ export const apiClient = {
         inMemoryParties = [data, ...inMemoryParties.filter((p) => p.id !== data.id)];
         return data;
       }
-    } catch {
+      await throwIfHttpError(response, 'Error al unirse a la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2956,6 +2982,9 @@ export const apiClient = {
     }
 
     const found = partiesList.find((p) => p.inviteToken === token || p.id === token) || partiesList[0];
+    if (!found) {
+      throw new ApiHttpError('No se encontró ninguna Party activa para el token de invitación.', 404);
+    }
     const joinedParty: PartyResponseDto = {
       ...found,
       partyMembers: [

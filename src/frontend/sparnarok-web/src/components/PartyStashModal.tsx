@@ -33,6 +33,7 @@ export interface PartyStashModalProps {
   partyId?: string;
   partyName?: string;
   parties?: PartyResponseDto[];
+  role?: 'DungeonMaster' | 'Player';
   onPartySelect?: (partyId: string) => void;
   onClose: () => void;
   isEmbedded?: boolean;
@@ -53,6 +54,7 @@ export function PartyStashModal({
   partyId: propPartyId,
   partyName: propPartyName,
   parties = [],
+  role: propRole,
   onPartySelect,
   onClose,
   isEmbedded = false,
@@ -77,14 +79,14 @@ export function PartyStashModal({
   const currentPartyObj = parties.find((p) => p.id === activePartyId);
   const activePartyName = currentPartyObj?.name || propPartyName || t('stash.defaultPartyName', 'Party');
   const isDm =
-    !currentPartyObj || !authUserId
-      ? true
-      : currentPartyObj.ownerUserId === authUserId ||
+    currentPartyObj && authUserId
+      ? currentPartyObj.ownerUserId === authUserId ||
         Boolean(
           currentPartyObj.partyMembers?.some(
             (m) => m.userId === authUserId && m.role === 'DungeonMaster'
           )
-        );
+        )
+      : propRole === 'DungeonMaster';
 
   // Tab State
   const [activeTab, setActiveTab] = useState<StashTab>('stash');
@@ -136,9 +138,7 @@ export function PartyStashModal({
       if (addedItems.length > 0) {
         setItems((prev) => {
           const existingIds = new Set(prev.map((i) => i.id));
-          const merged = [...addedItems.filter((i) => !existingIds.has(i.id)), ...prev];
-          setTotalWeight(merged.reduce((acc, cur) => acc + cur.weight * cur.quantity, 0));
-          return merged;
+          return [...addedItems.filter((i) => !existingIds.has(i.id)), ...prev];
         });
       }
 
@@ -211,6 +211,7 @@ export function PartyStashModal({
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   // Carga inicial y datos
   const loadInitialData = useCallback(async () => {
@@ -310,12 +311,13 @@ export function PartyStashModal({
     setTotalWeight(items.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
   }, [items]);
 
-  // Limpiar debounce timer al desmontar
+  // Limpiar debounce timer y búsqueda SRD en curso al desmontar
   useEffect(() => {
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
+      searchAbortRef.current?.abort();
     };
   }, []);
 
@@ -353,6 +355,7 @@ export function PartyStashModal({
     setReferenceIndex(null);
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    searchAbortRef.current?.abort();
     if (!value.trim()) {
       setSuggestions([]);
       setShowSuggestions(false);
@@ -361,15 +364,22 @@ export function PartyStashModal({
     }
 
     setIsSearching(true);
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     debounceTimerRef.current = setTimeout(async () => {
       try {
         const results = await apiClient.searchReferenceEquipment(value.trim());
+        if (controller.signal.aborted) return;
         setSuggestions(results);
         setShowSuggestions(results.length > 0);
       } catch {
-        setSuggestions([]);
+        if (!controller.signal.aborted) {
+          setSuggestions([]);
+        }
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
       }
     }, 250);
   };
@@ -416,9 +426,7 @@ export function PartyStashModal({
       const created = await apiClient.addStashItem(activePartyId, requestData);
       setItems((prev) => {
         if (prev.some((i) => i.id === created.id)) return prev;
-        const next = [created, ...prev];
-        setTotalWeight(next.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
-        return next;
+        return [created, ...prev];
       });
       setIsAddFormOpen(false);
       resetForm();
@@ -431,11 +439,7 @@ export function PartyStashModal({
   const handleDeleteItem = async (itemId: string) => {
     try {
       await apiClient.deleteStashItem(activePartyId, itemId);
-      setItems((prev) => {
-        const next = prev.filter((i) => i.id !== itemId);
-        setTotalWeight(next.reduce((acc, curr) => acc + curr.weight * curr.quantity, 0));
-        return next;
-      });
+      setItems((prev) => prev.filter((i) => i.id !== itemId));
     } catch {
       // Fallback
     }
@@ -833,7 +837,7 @@ export function PartyStashModal({
                   marginBottom: '1rem',
                   padding: '0.9rem 1rem',
                   borderRadius: '10px',
-                  background: 'rgba(15, 23, 42, 0.78)',
+                  background: 'var(--bg-panel)',
                   border: '1px solid rgba(212, 175, 55, 0.35)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -841,7 +845,7 @@ export function PartyStashModal({
                 }}
               >
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
-                  <strong style={{ fontSize: '0.9rem', color: '#f8fafc' }}>
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                     💎 {t('stash.lootGeneratorTitle', 'Generador de Botín D&D 2024')}
                   </strong>
                   <select
@@ -902,12 +906,12 @@ export function PartyStashModal({
                       gap: '0.5rem',
                       padding: '0.7rem',
                       borderRadius: '8px',
-                      background: 'rgba(30, 41, 59, 0.72)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      background: 'var(--bg-panel-elevated)',
+                      border: '1px solid var(--border-subtle)',
                       fontSize: '0.84rem',
                     }}
                   >
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', color: '#fde68a' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', color: 'var(--dnd-gold)' }}>
                       <span>🪙 <strong>{generatedLoot.totalGoldValue.toLocaleString()} {t('stash.goldAbbr', 'PO')}</strong>:</span>
                       {generatedLoot.coins.platinumPieces > 0 && <span>{generatedLoot.coins.platinumPieces} {t('stash.platinumAbbr', 'PL')}</span>}
                       {generatedLoot.coins.goldPieces > 0 && <span>{generatedLoot.coins.goldPieces} {t('stash.goldAbbr', 'PO')}</span>}
@@ -916,9 +920,9 @@ export function PartyStashModal({
                     </div>
 
                     {generatedLoot.items.length > 0 && (
-                      <ul style={{ margin: 0, paddingLeft: '1.2rem', color: '#e2e8f0' }}>
-                        {generatedLoot.items.map((item) => (
-                          <li key={item.name}>
+                      <ul style={{ margin: 0, paddingLeft: '1.2rem', color: 'var(--text-primary)' }}>
+                        {generatedLoot.items.map((item, idx) => (
+                          <li key={`${item.name}-${idx}`}>
                             <strong>{item.name}</strong> ({item.rarity} • {item.itemType})
                           </li>
                         ))}
@@ -1382,10 +1386,18 @@ export function PartyStashModal({
                     </thead>
                     <tbody>
                       {craftingQueue.map((item) => {
-                        const progressPercent = Math.min(
-                          100,
-                          Math.max(0, Math.round(((item.daysRequired - item.daysRemaining) / item.daysRequired) * 100))
-                        );
+                        const progressPercent =
+                          item.daysRequired > 0
+                            ? Math.min(
+                                100,
+                                Math.max(
+                                  0,
+                                  Math.round(
+                                    ((item.daysRequired - item.daysRemaining) / item.daysRequired) * 100
+                                  )
+                                )
+                              )
+                            : 100;
                         return (
                           <tr key={item.id} className="crafting-queue-row" id={`crafting-row-${item.id}`}>
                             <td>

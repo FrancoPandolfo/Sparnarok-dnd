@@ -39,17 +39,17 @@ export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
     if (!isRunning) return;
 
     const timerId = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          setIsRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setRemainingSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => window.clearInterval(timerId);
   }, [isRunning]);
+
+  useEffect(() => {
+    if (isRunning && remainingSeconds === 0) {
+      setIsRunning(false);
+    }
+  }, [isRunning, remainingSeconds]);
 
   useEffect(() => {
     const handleToggleEvent = () => {
@@ -94,7 +94,7 @@ export const LiveTurnTimer: React.FC<LiveTurnTimerProps> = ({
         gap: '0.45rem',
         padding: '0.35rem 0.65rem',
         borderRadius: '8px',
-        background: 'rgba(15, 23, 42, 0.72)',
+        background: 'var(--bg-panel)',
         border: `1px solid ${accentColor}`,
         fontSize: '0.82rem',
         maxWidth: '100%',
