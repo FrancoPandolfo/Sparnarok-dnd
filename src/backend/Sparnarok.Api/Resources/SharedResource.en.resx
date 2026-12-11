@@ -91,4 +91,13 @@
   <data name="CombatAccessDenied" xml:space="preserve">
     <value>You are not authorized to access or modify this live combat.</value>
   </data>
+  <data name="ConcurrencyConflictTitle" xml:space="preserve">
+    <value>Concurrency conflict</value>
+  </data>
+  <data name="ConcurrencyConflictDetail" xml:space="preserve">
+    <value>The resource was modified concurrently by another operation. Please retry your request.</value>
+  </data>
+  <data name="EncounterCreatureNotFoundDetail" xml:space="preserve">
+    <value>The requested creature to add to the Encounter was not found.</value>
+  </data>
 </root>

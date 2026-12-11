@@ -359,7 +359,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             var variancePercent = _random.Next(-15, 16);
             var factor = 1.0 + (variancePercent / 100.0);
             var damage = Math.Max(1, (int)Math.Round(baseDpr * factor, MidpointRounding.AwayFromZero));
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - damage);
+            defender.ApplyDamage(damage);
             return damage;
         }
 
@@ -367,11 +367,11 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (attackProfile == null)
             return 0;
 
-        var (weaponName, damageFormula, abilityMod, mastery, damageType) = attackProfile.Value;
+        var (weaponName, damageFormula, abilityMod, damageAdditionalMod, mastery, damageType, isRanged) = attackProfile.Value;
         _ = weaponName;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
-        var d20 = RollAttackD20(attacker, defender);
+        var d20 = RollAttackD20(attacker, defender, isRanged);
         bool isNatural20 = d20 == 20;
         bool isNatural1 = d20 == 1;
 
@@ -381,11 +381,11 @@ public class CombatSimulatorService : ICombatSimulatorService
         {
             var damageResult = _diceRoller.Roll(
                 damageFormula,
-                additionalModifier: abilityMod,
+                additionalModifier: damageAdditionalMod,
                 isCritical: isNatural20);
 
             var (damage, _) = defender.Creature.ApplyDamageModifiers(damageResult.Total, damageType);
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - damage);
+            defender.ApplyDamage(damage);
             ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
             return damage;
         }
@@ -393,7 +393,7 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (mastery == MasteryProperty.Graze && abilityMod > 0)
         {
             var (grazeDamage, _) = defender.Creature.ApplyDamageModifiers(abilityMod, damageType);
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - grazeDamage);
+            defender.ApplyDamage(grazeDamage);
             return grazeDamage;
         }
 
@@ -413,7 +413,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             var factor = 1.0 + (variancePercent / 100.0);
             var dprDamage = Math.Max(1, (int)Math.Round(baseDpr * factor, MidpointRounding.AwayFromZero));
 
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - dprDamage);
+            defender.ApplyDamage(dprDamage);
 
             var dprWeaponName = attacker.Weapon?.Name ?? $"DPR Baseline ({attacker.Creature.Archetype ?? "Hero"})";
             var sign = variancePercent >= 0 ? "+" : "";
@@ -442,10 +442,10 @@ public class CombatSimulatorService : ICombatSimulatorService
         if (attackProfile == null)
             throw new InvalidOperationException($"El combatiente {attacker.Creature.Name} no tiene un arma equipada, acción de ataque ni ExpectedDpr configurado.");
 
-        var (weaponName, damageFormula, abilityMod, mastery, damageType) = attackProfile.Value;
+        var (weaponName, damageFormula, abilityMod, damageAdditionalMod, mastery, damageType, isRanged) = attackProfile.Value;
         var attackBonus = abilityMod + attacker.Creature.ProficiencyBonus;
 
-        var d20 = RollAttackD20(attacker, defender);
+        var d20 = RollAttackD20(attacker, defender, isRanged);
         bool isNatural20 = d20 == 20;
         bool isNatural1 = d20 == 1;
 
@@ -473,12 +473,12 @@ public class CombatSimulatorService : ICombatSimulatorService
         {
             var damageResult = _diceRoller.Roll(
                 damageFormula,
-                additionalModifier: abilityMod,
+                additionalModifier: damageAdditionalMod,
                 isCritical: isNatural20);
 
             var (modifiedDamage, modifierTag) = defender.Creature.ApplyDamageModifiers(damageResult.Total, damageType);
             damageDealt = modifiedDamage;
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
+            defender.ApplyDamage(damageDealt);
 
             var masteryNote = ApplyOnHitMastery(mastery, attacker, defender, abilityMod);
 
@@ -495,7 +495,7 @@ public class CombatSimulatorService : ICombatSimulatorService
         {
             var (modifiedGraze, modifierTag) = defender.Creature.ApplyDamageModifiers(abilityMod, damageType);
             damageDealt = modifiedGraze;
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - damageDealt);
+            defender.ApplyDamage(damageDealt);
             description = $"{attacker.Creature.Name} falla con {weaponName} ({d20} + {attackBonus} = {totalAttack} vs CA {targetAc}), pero Maestría Graze inflige {damageDealt} de daño{modifierTag} a {defender.Creature.Name}. (HP restantes: {defender.CurrentHp})";
         }
         else
@@ -607,7 +607,7 @@ public class CombatSimulatorService : ICombatSimulatorService
             var saved = saveRoll >= saveDc;
             var damageAfterSave = saved ? (action.HalfDamageOnSave ? rawDamage / 2 : 0) : rawDamage;
             var (finalDamage, _) = defender.Creature.ApplyDamageModifiers(damageAfterSave, action.DamageType);
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - finalDamage);
+            defender.ApplyDamage(finalDamage);
             totalDealt += finalDamage;
         }
 
@@ -634,9 +634,11 @@ public class CombatSimulatorService : ICombatSimulatorService
             var saved = totalSave >= saveDc;
             var damageAfterSave = saved ? (action.HalfDamageOnSave ? rawDamage / 2 : 0) : rawDamage;
             var (finalDamage, modifierTag) = defender.Creature.ApplyDamageModifiers(damageAfterSave, action.DamageType);
-            defender.CurrentHp = Math.Max(0, defender.CurrentHp - finalDamage);
+            defender.ApplyDamage(finalDamage);
 
-            var outcome = saved ? "ÉXITO (mitad de daño)" : "FALLO";
+            var outcome = saved
+                ? (action.HalfDamageOnSave ? "ÉXITO (mitad de daño)" : "ÉXITO (sin daño)")
+                : "FALLO";
             var description = $"{attacker.Creature.Name} usa {action.Name} (Salvación {saveAbility} CD {saveDc}) sobre {defender.Creature.Name}: tirada {d20} + {saveMod} = {totalSave} → {outcome}. Inflige {finalDamage} de daño{modifierTag}. (HP restantes: {defender.CurrentHp})";
 
             logs.Add(new CombatEventLog(
@@ -657,16 +659,14 @@ public class CombatSimulatorService : ICombatSimulatorService
         }
     }
 
-    private static (string WeaponName, string DamageFormula, int AbilityMod, MasteryProperty? Mastery, DamageType? DamageType)? ResolveAttackProfile(CombatFighter attacker)
+    private static (string WeaponName, string DamageFormula, int AbilityMod, int DamageAdditionalMod, MasteryProperty? Mastery, DamageType? DamageType, bool IsRanged)? ResolveAttackProfile(CombatFighter attacker)
     {
         if (attacker.Weapon != null)
         {
             var abilityMod = GetWeaponAbilityModifier(attacker.Creature, attacker.Weapon);
-            var matchedMastery = attacker.Creature.KnownMasteries
-                .FirstOrDefault(m =>
-                    !string.IsNullOrWhiteSpace(m.PrerequisiteWeapon) &&
-                    attacker.Weapon.Name.Contains(m.PrerequisiteWeapon, StringComparison.OrdinalIgnoreCase));
-            return (attacker.Weapon.Name, attacker.Weapon.Damage, abilityMod, matchedMastery?.Property, attacker.Weapon.DamageType);
+            var matchedMastery = ResolveEquippedWeaponMastery(attacker.Creature, attacker.Weapon);
+            var isRanged = IsRangedWeapon(attacker.Weapon);
+            return (attacker.Weapon.Name, attacker.Weapon.Damage, abilityMod, abilityMod, matchedMastery?.Property, attacker.Weapon.DamageType, isRanged);
         }
 
         var action = attacker.Creature.Actions
@@ -677,13 +677,96 @@ public class CombatSimulatorService : ICombatSimulatorService
 
         var abilityType = action.AttackModifierAbility ?? AbilityScoreType.Strength;
         var actionAbilityMod = attacker.Creature.AbilityScores.GetModifier(abilityType);
-        return (action.Name, action.DamageFormula!, actionAbilityMod, action.AssociatedMastery?.Property, action.DamageType);
+        // Evitar doble suma de modificador cuando la acción (ej. Open5e o catálogo sembrado) ya incluye "+N"/"-N" en DamageFormula
+        var damageAdditionalMod = DiceRoller.HasExplicitFlatModifier(action.DamageFormula) ? 0 : actionAbilityMod;
+        var isRangedAction = action.ReachOrRangeFeet > 15;
+        return (action.Name, action.DamageFormula!, actionAbilityMod, damageAdditionalMod, action.AssociatedMastery?.Property, action.DamageType, isRangedAction);
     }
 
-    private int RollAttackD20(CombatFighter attacker, CombatFighter defender)
+    private static WeaponMastery? ResolveEquippedWeaponMastery(Creature attacker, Weapon weapon)
     {
-        bool hasAdvantage = attacker.HasAdvantageOnNextAttack || defender.IsProne;
-        bool hasDisadvantage = attacker.HasDisadvantageOnNextAttack;
+        if (attacker.KnownMasteries.Count == 0)
+            return null;
+
+        // 1. Mapeo canónico de armas D&D 5e (2024) por nombre (compatible con las 8 maestrías sembradas)
+        var canonicalProperty = Open5eSyncService.DetermineWeaponMastery(weapon.Name, string.Empty);
+        if (canonicalProperty.HasValue)
+        {
+            var canonicalMatch = attacker.KnownMasteries.FirstOrDefault(m => m.Property == canonicalProperty.Value);
+            if (canonicalMatch != null)
+            {
+                return canonicalMatch;
+            }
+        }
+
+        // 2. Coincidencia directa por nombre de arma en PrerequisiteWeapon (maestrías custom/homebrew)
+        var directNameMatch = attacker.KnownMasteries.FirstOrDefault(m =>
+            !string.IsNullOrWhiteSpace(m.PrerequisiteWeapon) &&
+            weapon.Name.Contains(m.PrerequisiteWeapon, StringComparison.OrdinalIgnoreCase));
+        if (directNameMatch != null)
+        {
+            return directNameMatch;
+        }
+
+        // 3. Coincidencia por propiedades tácticas del arma (ej. "Melee, Heavy", "Ammunition, Finesse or Light")
+        var props = weapon.Properties ?? string.Empty;
+        var isRanged = IsRangedWeapon(weapon);
+
+        return attacker.KnownMasteries.FirstOrDefault(m => MatchesMasteryPrerequisite(m.PrerequisiteWeapon, props, isRanged));
+    }
+
+    private static bool MatchesMasteryPrerequisite(string? prerequisite, string weaponProperties, bool isRanged)
+    {
+        if (string.IsNullOrWhiteSpace(prerequisite))
+            return false;
+
+        // Separar alternativas por " or " y luego requisitos por ","
+        var orClauses = prerequisite.Split(" or ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var clause in orClauses)
+        {
+            var tokens = clause.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (tokens.Length == 0) continue;
+
+            bool allMatch = true;
+            foreach (var token in tokens)
+            {
+                if (token.Equals("Melee", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (isRanged) { allMatch = false; break; }
+                }
+                else if (token.Equals("Ranged", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!isRanged) { allMatch = false; break; }
+                }
+                else if (!weaponProperties.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    allMatch = false;
+                    break;
+                }
+            }
+
+            if (allMatch)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsRangedWeapon(Weapon weapon)
+    {
+        var props = weapon.Properties ?? string.Empty;
+        return props.Contains("Ammunition", StringComparison.OrdinalIgnoreCase) ||
+               props.Contains("Ranged", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private int RollAttackD20(CombatFighter attacker, CombatFighter defender, bool isRangedAttack)
+    {
+        // D&D 5e (2024): Contra un objetivo Derribado (Prone), los ataques cuerpo a cuerpo tienen Ventaja
+        // y los ataques a distancia tienen Desventaja.
+        bool hasAdvantage = attacker.HasAdvantageOnNextAttack || (defender.IsProne && !isRangedAttack);
+        bool hasDisadvantage = attacker.HasDisadvantageOnNextAttack || (defender.IsProne && isRangedAttack);
 
         attacker.HasAdvantageOnNextAttack = false;
         attacker.HasDisadvantageOnNextAttack = false;

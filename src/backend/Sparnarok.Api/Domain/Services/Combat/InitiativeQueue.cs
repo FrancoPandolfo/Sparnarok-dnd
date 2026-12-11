@@ -33,7 +33,8 @@ public static class InitiativeQueue
 
     /// <summary>
     /// Ordena combatientes que ya poseen iniciativa asignada de mayor a menor,
-    /// aplicando desempate por Modificador de Destreza y aleatoriedad en caso de persistir el empate.
+    /// aplicando desempate por Modificador de Destreza y aleatoriedad (Fisher-Yates por grupo empatado)
+    /// para garantizar orden estricto y transitivo sin violar contratos de <see cref="IComparer{T}"/>.
     /// </summary>
     /// <param name="fighters">Combatientes con iniciativa asignada.</param>
     /// <param name="random">Proveedor de números aleatorios para desempates finales.</param>
@@ -42,29 +43,62 @@ public static class InitiativeQueue
     {
         ArgumentNullException.ThrowIfNull(fighters);
 
-        var list = new List<CombatFighter>(fighters);
-
-        list.Sort((a, b) =>
+        if (fighters.Count <= 1)
         {
-            // 1. Mayor iniciativa va primero
+            return new List<CombatFighter>(fighters);
+        }
+
+        // 1. Orden determinista y estrictamente transitivo por Iniciativa descendente y Modificador de Destreza descendente
+        var ordered = new List<CombatFighter>(fighters);
+        ordered.Sort((a, b) =>
+        {
             int initComparison = b.Initiative.CompareTo(a.Initiative);
             if (initComparison != 0) return initComparison;
 
-            // 2. Desempate: Mayor Modificador de Destreza
             int aDex = a.Creature.AbilityScores.GetModifier(AbilityScoreType.Dexterity);
             int bDex = b.Creature.AbilityScores.GetModifier(AbilityScoreType.Dexterity);
             int dexComparison = bDex.CompareTo(aDex);
             if (dexComparison != 0) return dexComparison;
 
-            // 3. Desempate final: Comparación determinista o aleatoria
-            if (random != null)
-            {
-                return random.Next(0, 2) == 0 ? -1 : 1;
-            }
-
             return a.InstanceId.CompareTo(b.InstanceId);
         });
 
-        return list;
+        if (random == null)
+        {
+            return ordered;
+        }
+
+        // 2. Desempate aleatorio sin sesgo (Fisher-Yates) únicamente dentro de subgrupos que empatan en Iniciativa y Destreza
+        int groupStart = 0;
+        while (groupStart < ordered.Count)
+        {
+            int groupInit = ordered[groupStart].Initiative;
+            int groupDex = ordered[groupStart].Creature.AbilityScores.GetModifier(AbilityScoreType.Dexterity);
+
+            int groupEnd = groupStart + 1;
+            while (groupEnd < ordered.Count &&
+                   ordered[groupEnd].Initiative == groupInit &&
+                   ordered[groupEnd].Creature.AbilityScores.GetModifier(AbilityScoreType.Dexterity) == groupDex)
+            {
+                groupEnd++;
+            }
+
+            int groupSize = groupEnd - groupStart;
+            if (groupSize > 1)
+            {
+                for (int i = groupEnd - 1; i > groupStart; i--)
+                {
+                    int swapIndex = random.Next(groupStart, i + 1);
+                    if (swapIndex != i)
+                    {
+                        (ordered[i], ordered[swapIndex]) = (ordered[swapIndex], ordered[i]);
+                    }
+                }
+            }
+
+            groupStart = groupEnd;
+        }
+
+        return ordered;
     }
 }

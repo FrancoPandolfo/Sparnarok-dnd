@@ -72,4 +72,27 @@ public class SavingThrowActionTests
         Assert.Equal(10, r1Logs.Single(l => l.DefenderName == "Warrior").DamageDealt);
         Assert.Equal(0, r1Logs.Single(l => l.DefenderName == "Fire Elemental").DamageDealt);
     }
+
+    [Fact]
+    public void SimulateEncounter_SavingThrowWithZeroDamageOnSave_LogsNoDamageInsteadOfHalfDamage()
+    {
+        var caster = CreateCreature("Cleric", hp: 60, dex: 16);
+        var sacredFlame = new DomainAction(caster.Id, "Sacred Flame", ActionType.Action, damageFormula: "1d8", damageType: DamageType.Radiant);
+        sacredFlame.ConfigureSavingThrow(AbilityScoreType.Dexterity, 13, halfDamageOnSave: false, isAreaOfEffect: false);
+        caster.AddAction(sacredFlame);
+
+        var target = CreateCreature("Goblin", hp: 20, dex: 14); // +2 Dex -> 15 + 2 = 17 >= 13 (Éxito -> 0 daño)
+        var sword = new Weapon("Shortsword", "1d6", DamageType.Piercing);
+
+        // Init caster=20, target=5; R1 Sacred Flame dmg=6, target save d20=15 -> saved (0 damage); target attacks d20=2; R2 dmg=8, save=1 -> fail (8); etc.
+        var rng = new DeterministicRandomProvider(new[] { 20, 5, 6, 15, 2, 8, 1, 2, 8, 1, 2, 8, 1 });
+        var simulator = new CombatSimulatorService(rng, new DiceRoller(rng));
+
+        var result = simulator.SimulateEncounter([(caster, null)], [(target, sword)], TargetingStrategy.LowestHp);
+
+        var firstSaveLog = result.Logs.First(l => l.AttackerName == "Cleric");
+        Assert.Equal(0, firstSaveLog.DamageDealt);
+        Assert.Contains("ÉXITO (sin daño)", firstSaveLog.Description);
+        Assert.DoesNotContain("mitad de daño", firstSaveLog.Description);
+    }
 }

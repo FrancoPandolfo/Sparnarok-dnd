@@ -1,6 +1,8 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
@@ -24,6 +26,7 @@ public class PartiesController : ControllerBase
     private readonly IValidator<UpdatePartyFundsRequest> _fundsValidator;
     private readonly IValidator<QueueCraftingItemRequest> _craftingValidator;
     private readonly IStashNotificationService _notificationService;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="PartiesController"/>.
@@ -35,7 +38,8 @@ public class PartiesController : ControllerBase
         IValidator<CreateStashItemRequest> stashItemValidator,
         IValidator<UpdatePartyFundsRequest> fundsValidator,
         IValidator<QueueCraftingItemRequest> craftingValidator,
-        IStashNotificationService notificationService)
+        IStashNotificationService notificationService,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _partyRepository = partyRepository;
         _creatureRepository = creatureRepository;
@@ -44,6 +48,14 @@ public class PartiesController : ControllerBase
         _fundsValidator = fundsValidator;
         _craftingValidator = craftingValidator;
         _notificationService = notificationService;
+        _localizer = localizer;
+    }
+
+    private string GetLocalizedMessage(string key, string fallback)
+    {
+        if (_localizer == null) return fallback;
+        var localized = _localizer[key];
+        return localized.ResourceNotFound ? fallback : localized.Value;
     }
 
     /// <summary>
@@ -300,7 +312,20 @@ public class PartiesController : ControllerBase
         party.AddPartyMember(newMember);
         await _partyRepository.AddPartyMemberAsync(newMember, ct);
 
-        await _partyRepository.SaveChangesAsync(ct);
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Usuario ya registrado",
+                Status = StatusCodes.Status409Conflict,
+                Detail = "El usuario ya es miembro de esta Party."
+            });
+        }
+
         return Ok(PartyResponseDto.FromEntity(party));
     }
 
@@ -562,7 +587,20 @@ public class PartiesController : ControllerBase
             $"Añadido {item.Quantity}x {item.Name} al alijo compartido."
         );
         await _partyRepository.AddActivityLogAsync(log, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("ConcurrencyConflictTitle", "Conflicto de concurrencia"),
+                Status = StatusCodes.Status409Conflict,
+                Detail = GetLocalizedMessage("ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.")
+            });
+        }
 
         var dto = StashItemResponseDto.FromEntity(item);
         await _notificationService.NotifyItemAddedAsync(party.Id, dto, ct);
@@ -637,7 +675,20 @@ public class PartiesController : ControllerBase
             $"Eliminado {item.Name} del alijo compartido."
         );
         await _partyRepository.AddActivityLogAsync(log, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("ConcurrencyConflictTitle", "Conflicto de concurrencia"),
+                Status = StatusCodes.Status409Conflict,
+                Detail = GetLocalizedMessage("ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.")
+            });
+        }
 
         await _notificationService.NotifyItemDeletedAsync(party.Id, itemId, ct);
         await _notificationService.NotifyActivityLoggedAsync(party.Id, StashActivityLogDto.FromEntity(log), ct);
@@ -722,15 +773,30 @@ public class PartiesController : ControllerBase
             $"Objeto identificado por el Dungeon Master: '{item.Name}'."
         );
         await _partyRepository.AddActivityLogAsync(log, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("ConcurrencyConflictTitle", "Conflicto de concurrencia"),
+                Status = StatusCodes.Status409Conflict,
+                Detail = GetLocalizedMessage("ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.")
+            });
+        }
 
         var dto = StashItemResponseDto.FromEntity(item);
+        var craftingQueue = await _partyRepository.GetCraftingQueueAsync(party.Id, ct) ?? Array.Empty<CraftingQueueItem>();
         var fullStashResponse = new PartyStashResponseDto(
             party.Id,
             party.Name,
             party.TotalStashWeight,
             party.StashItems.Select(StashItemResponseDto.FromEntity).ToList(),
-            PartyFundDto.FromEntity(party)
+            PartyFundDto.FromEntity(party),
+            craftingQueue.Select(CraftingQueueItemDto.FromEntity).ToList()
         );
         await _notificationService.NotifyStashUpdatedAsync(party.Id, fullStashResponse, ct);
         await _notificationService.NotifyActivityLoggedAsync(party.Id, StashActivityLogDto.FromEntity(log), ct);
@@ -837,7 +903,20 @@ public class PartiesController : ControllerBase
             $"Fondos actualizados: {party.GoldPieces} PO, {party.SilverPieces} PP, {party.CopperPieces} PC. Total: {party.TotalGoldEquivalent:F1} PO."
         );
         await _partyRepository.AddActivityLogAsync(log, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("ConcurrencyConflictTitle", "Conflicto de concurrencia"),
+                Status = StatusCodes.Status409Conflict,
+                Detail = GetLocalizedMessage("ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.")
+            });
+        }
 
         var dto = PartyFundDto.FromEntity(party);
         await _notificationService.NotifyFundsUpdatedAsync(party.Id, dto, ct);
@@ -974,7 +1053,20 @@ public class PartiesController : ControllerBase
             $"Iniciada fabricación de '{item.ItemName}' ({item.DaysRequired} días, -{item.GoldCost:F1} PO)."
         );
         await _partyRepository.AddActivityLogAsync(log, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = GetLocalizedMessage("ConcurrencyConflictTitle", "Conflicto de concurrencia"),
+                Status = StatusCodes.Status409Conflict,
+                Detail = GetLocalizedMessage("ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.")
+            });
+        }
 
         var itemDto = CraftingQueueItemDto.FromEntity(item);
         var fundsDto = PartyFundDto.FromEntity(party);

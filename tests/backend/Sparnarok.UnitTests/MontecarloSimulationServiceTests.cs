@@ -215,4 +215,33 @@ public class MontecarloSimulationServiceTests
         var act = () => service.Simulate(creature, weapon, creature, weapon, iterations);
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
+
+    [Fact]
+    public void SimulateEncounter_WithWeaponlessMonsterHavingAttackAction_Succeeds()
+    {
+        var rng = new DefaultRandomProvider();
+        var simulator = new CombatSimulatorService(rng, new DiceRoller(rng));
+        var service = new MontecarloSimulationService(simulator);
+
+        var wolf = CreateCreature("Dire Wolf", hp: 37, ac: 14);
+        wolf.AddAction(new Sparnarok.Api.Domain.Entities.Action(
+            wolf.Id,
+            "Bite",
+            ActionType.Action,
+            "Melee Weapon Attack",
+            isAttack: true,
+            reachOrRangeFeet: 5,
+            damageFormula: "2d6+3",
+            damageType: DamageType.Piercing,
+            attackModifierAbility: AbilityScoreType.Strength));
+
+        var fighter = CreateCreature("Guard", hp: 25, ac: 15);
+        var sword = CreateWeapon("Longsword", "1d8");
+
+        var result = service.Simulate(wolf, null, fighter, sword, iterations: 100);
+
+        result.TotalIterations.Should().Be(100);
+        result.WeaponAName.Should().Be("Bite");
+        (result.CombatantAWins + result.CombatantBWins + result.Draws).Should().Be(100);
+    }
 }

@@ -1134,6 +1134,68 @@ public class LiveCombatHubTests
         LiveCombatHub.TryResolvePartyId(expectedGuid.ToString(), out var guidResolved).Should().BeTrue();
         guidResolved.Should().Be(expectedGuid);
     }
+
+    [Fact]
+    public async Task LiveCombatManager_UnderHighConcurrency_MaintainsConsistentSortOrdersAndNoExceptions()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+        var seedCombatants = Enumerable.Range(1, 5)
+            .Select(i => new LiveCombatant(Guid.NewGuid(), $"Monster {i}", 50, 14, isPlayerCharacter: false, isVisibleToPlayers: true))
+            .ToList();
+        manager.InitializeCombat(partyId, "Stress Party", seedCombatants);
+        manager.StartCombat(partyId);
+
+        var tasks = Enumerable.Range(0, 30).Select(worker => Task.Run(() =>
+        {
+            for (int iter = 0; iter < 40; iter++)
+            {
+                var added = manager.AddCombatant(partyId, new LiveCombatant(Guid.NewGuid(), $"W{worker}-{iter}", 20, 12, isPlayerCharacter: false));
+                manager.ModifyCombatantHp(partyId, added.Id, -5);
+                manager.AutoRollMonsters(partyId);
+                manager.ReorderCombatant(partyId, added.Id, 0);
+                manager.NextTurn(partyId);
+                _ = manager.CreateDmProjection(partyId);
+                _ = manager.CreatePlayerProjection(partyId);
+                _ = manager.SerializeState(partyId);
+                manager.RemoveCombatant(partyId, added.Id);
+            }
+        })).ToArray();
+
+        await Task.WhenAll(tasks);
+
+        var finalDmProj = manager.CreateDmProjection(partyId);
+        finalDmProj.Combatants.Should().HaveCount(5);
+        finalDmProj.Combatants.Select(c => c.SortOrder).Should().BeEquivalentTo(new[] { 0, 1, 2, 3, 4 }, opts => opts.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void LiveCombatManager_EvictExpiredEndedSessions_RemovesEndedPartiesPastTtlAndKeepsActive()
+    {
+        var currentTime = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        var manager = new LiveCombatManager(TimeSpan.FromMinutes(30), () => currentTime);
+
+        var endedPartyId = Guid.NewGuid();
+        var activePartyId = Guid.NewGuid();
+
+        manager.InitializeCombat(endedPartyId, "Ended Party", new[] { new LiveCombatant(Guid.NewGuid(), "Hero A", 20, 14, true) });
+        manager.StartCombat(endedPartyId);
+        manager.EndCombat(endedPartyId);
+
+        manager.InitializeCombat(activePartyId, "Active Party", new[] { new LiveCombatant(Guid.NewGuid(), "Hero B", 20, 14, true) });
+        manager.StartCombat(activePartyId);
+
+        // Antes del TTL no se elimina
+        currentTime = currentTime.AddMinutes(15);
+        manager.EvictExpiredEndedSessions().Should().Be(0);
+        manager.GetState(endedPartyId).Should().NotBeNull();
+
+        // Pasado el TTL se elimina la sesión finalizada pero la activa permanece intacta
+        currentTime = currentTime.AddMinutes(20);
+        manager.EvictExpiredEndedSessions().Should().Be(1);
+        manager.GetState(endedPartyId).Should().BeNull();
+        manager.GetState(activePartyId).Should().NotBeNull();
+    }
 }
 
 

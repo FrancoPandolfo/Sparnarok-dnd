@@ -125,4 +125,52 @@ public class DiceRollerTests
         var act = () => roller.Roll(invalid);
         act.Should().Throw<ArgumentException>();
     }
+
+    [Fact]
+    public void Roll_FormulasWithWhitespaceAndCompoundDice_CalculatesExpectedTotal()
+    {
+        var rng = new DeterministicRandomProvider(new[] { 6, 5, 4 });
+        var roller = new DiceRoller(rng);
+
+        // "2d6 + 1d4 + 3" -> (6 + 5) + 4 + 3 = 18
+        var compound = roller.Roll("2d6 + 1d4 + 3");
+        compound.IndividualRolls.Should().ContainInOrder(6, 5, 4);
+        compound.DiceTotal.Should().Be(15);
+        compound.Modifier.Should().Be(3);
+        compound.Total.Should().Be(18);
+
+        // Critical doubles all dice terms: "1d8 + 1d4 + 2" -> 2d8 + 2d4 + 2
+        var critRng = new DeterministicRandomProvider(new[] { 8, 7, 4, 3 });
+        var critRoller = new DiceRoller(critRng);
+        var crit = critRoller.Roll("1d8 + 1d4 + 2", additionalModifier: 1, isCritical: true);
+        crit.IndividualRolls.Should().ContainInOrder(8, 7, 4, 3);
+        crit.DiceTotal.Should().Be(22);
+        crit.Modifier.Should().Be(3);
+        crit.Total.Should().Be(25);
+    }
+
+    [Theory]
+    [InlineData("1d0")]
+    [InlineData("0d6")]
+    [InlineData("101d6")]
+    [InlineData("1d1001")]
+    [InlineData("999999999d6")]
+    public void Roll_WithOutOfBoundsDiceCountOrSides_ThrowsArgumentOutOfRangeException(string invalid)
+    {
+        var roller = new DiceRoller(new DefaultRandomProvider());
+        var act = () => roller.Roll(invalid);
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("2d")]
+    [InlineData("d")]
+    [InlineData("2d6++3")]
+    public void Roll_WithMalformedSyntax_ThrowsFormatException(string malformed)
+    {
+        var roller = new DiceRoller(new DefaultRandomProvider());
+        var act = () => roller.Roll(malformed);
+        act.Should().Throw<FormatException>();
+    }
 }

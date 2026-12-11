@@ -70,14 +70,14 @@ public class MontecarloSimulationService : IMontecarloSimulationService
 
         foreach (var (creature, weapon) in teamA)
         {
-            if (weapon == null && (!creature.IsPlayerCharacter || !creature.ExpectedDpr.HasValue || creature.ExpectedDpr <= 0))
-                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr.");
+            if (weapon == null && !CanAttackWithoutWeapon(creature))
+                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr ni acciones de ataque.");
         }
 
         foreach (var (creature, weapon) in teamB)
         {
-            if (weapon == null && (!creature.IsPlayerCharacter || !creature.ExpectedDpr.HasValue || creature.ExpectedDpr <= 0))
-                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr.");
+            if (weapon == null && !CanAttackWithoutWeapon(creature))
+                throw new ArgumentNullException(nameof(weapon), $"El combatiente {creature.Name} requiere un arma al no poseer ExpectedDpr ni acciones de ataque.");
         }
 
         if (iterations <= 0 || iterations > 50000)
@@ -158,11 +158,11 @@ public class MontecarloSimulationService : IMontecarloSimulationService
             : $"Encuentro ({string.Join(", ", teamB.Select(t => t.Creature.Name))})";
 
         var weaponNameA = teamA.Count == 1
-            ? (teamA[0].Weapon?.Name ?? (teamA[0].Creature.ExpectedDpr.HasValue ? $"DPR Baseline ({teamA[0].Creature.Archetype ?? "Hero"})" : "Unarmed"))
+            ? ResolveCombatantWeaponLabel(teamA[0].Creature, teamA[0].Weapon)
             : "Arsenal de Party";
 
         var weaponNameB = teamB.Count == 1
-            ? (teamB[0].Weapon?.Name ?? (teamB[0].Creature.ExpectedDpr.HasValue ? $"DPR Baseline ({teamB[0].Creature.Archetype ?? "Hero"})" : "Unarmed"))
+            ? ResolveCombatantWeaponLabel(teamB[0].Creature, teamB[0].Weapon)
             : "Arsenal de Monstruos";
 
         return new MontecarloResultDto(
@@ -244,6 +244,7 @@ public class MontecarloSimulationService : IMontecarloSimulationService
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
             .Include(c => c.Actions)
+                .ThenInclude(a => a.AssociatedMastery)
             .Include(c => c.KnownMasteries)
             .Where(c => uniqueCreatureIds.Contains(c.Id) &&
                         (c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value)))
@@ -276,9 +277,9 @@ public class MontecarloSimulationService : IMontecarloSimulationService
                     throw new KeyNotFoundException($"No se encontró el arma con ID: {req.WeaponId.Value}");
                 }
             }
-            else if (!creature.IsPlayerCharacter || !creature.ExpectedDpr.HasValue || creature.ExpectedDpr.Value <= 0)
+            else if (!CanAttackWithoutWeapon(creature))
             {
-                throw new KeyNotFoundException($"Se requiere un arma para el combatiente {creature.Name} al no poseer ExpectedDpr.");
+                throw new KeyNotFoundException($"Se requiere un arma para el combatiente {creature.Name} al no poseer ExpectedDpr ni acciones de ataque.");
             }
 
             teamA.Add((creature, weapon));
@@ -301,15 +302,35 @@ public class MontecarloSimulationService : IMontecarloSimulationService
                     throw new KeyNotFoundException($"No se encontró el arma con ID: {req.WeaponId.Value}");
                 }
             }
-            else if (!creature.IsPlayerCharacter || !creature.ExpectedDpr.HasValue || creature.ExpectedDpr.Value <= 0)
+            else if (!CanAttackWithoutWeapon(creature))
             {
-                throw new KeyNotFoundException($"Se requiere un arma para el combatiente {creature.Name} al no poseer ExpectedDpr.");
+                throw new KeyNotFoundException($"Se requiere un arma para el combatiente {creature.Name} al no poseer ExpectedDpr ni acciones de ataque.");
             }
 
             teamB.Add((creature, weapon));
         }
 
         return SimulateEncounter(teamA, teamB, request.Iterations, request.TargetingStrategy);
+    }
+
+    private static bool CanAttackWithoutWeapon(Creature creature)
+    {
+        if (creature.IsPlayerCharacter && creature.ExpectedDpr.HasValue && creature.ExpectedDpr.Value > 0)
+            return true;
+
+        return creature.Actions.Any(a =>
+            !string.IsNullOrWhiteSpace(a.DamageFormula) &&
+            (a.IsAttack || (a.SaveAbility.HasValue && a.SaveDc.HasValue)));
+    }
+
+    private static string ResolveCombatantWeaponLabel(Creature creature, Weapon? weapon)
+    {
+        if (weapon != null) return weapon.Name;
+        if (creature.ExpectedDpr.HasValue) return $"DPR Baseline ({creature.Archetype ?? "Hero"})";
+        var primaryAction = creature.Actions.FirstOrDefault(a =>
+            !string.IsNullOrWhiteSpace(a.DamageFormula) &&
+            (a.IsAttack || (a.SaveAbility.HasValue && a.SaveDc.HasValue)));
+        return primaryAction?.Name ?? "Unarmed";
     }
 
     /// <summary>

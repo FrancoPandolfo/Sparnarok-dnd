@@ -40,6 +40,11 @@ public class CombatFighter
     public int CurrentHp { get; set; }
 
     /// <summary>
+    /// Puntos de golpe temporales (Temporary HP) que absorben daño antes de reducir <see cref="CurrentHp"/>.
+    /// </summary>
+    public int TemporaryHp { get; set; }
+
+    /// <summary>
     /// Puntos de golpe con los que inició el encuentro.
     /// </summary>
     public int StartingHp { get; }
@@ -80,6 +85,29 @@ public class CombatFighter
         InstanceId = instanceId ?? Guid.NewGuid();
         StartingHp = creature.HitPoints.Current;
         CurrentHp = StartingHp;
+        TemporaryHp = creature.HitPoints.Temporary;
         EffectiveAc = creature.EffectiveArmorClass;
+    }
+
+    /// <summary>
+    /// Aplica daño al combatiente absorbiendo primero con <see cref="TemporaryHp"/> y luego reduciendo <see cref="CurrentHp"/>.
+    /// </summary>
+    /// <param name="amount">Cantidad de daño recibido.</param>
+    public void ApplyDamage(int amount)
+    {
+        if (amount <= 0) return;
+
+        int remaining = amount;
+        if (TemporaryHp > 0)
+        {
+            int absorbed = Math.Min(TemporaryHp, remaining);
+            TemporaryHp -= absorbed;
+            remaining -= absorbed;
+        }
+
+        if (remaining > 0)
+        {
+            CurrentHp = Math.Max(0, CurrentHp - remaining);
+        }
     }
 }

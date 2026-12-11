@@ -40,6 +40,25 @@ public class EncounterRepository : IEncounterRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Encounter>> GetAllByPartyIdAsync(Guid partyId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Encounters
+            .Include(e => e.Creatures)
+                .ThenInclude(c => c.Actions)
+                    .ThenInclude(a => a.AssociatedMastery)
+            .Include(e => e.Creatures)
+                .ThenInclude(c => c.KnownMasteries)
+            .Include(e => e.Creatures)
+                .ThenInclude(c => c.EquippedArmor)
+            .Include(e => e.Creatures)
+                .ThenInclude(c => c.EquippedShield)
+            .Where(e => e.PartyId == partyId)
+            .OrderByDescending(e => e.CreatedAt)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<Encounter?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.Encounters

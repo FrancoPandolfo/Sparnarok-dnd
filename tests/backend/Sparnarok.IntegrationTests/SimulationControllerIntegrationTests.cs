@@ -316,4 +316,76 @@ public class SimulationControllerIntegrationTests : IClassFixture<CustomWebAppli
         cleanupDb.Weapons.RemoveRange(weaponsToRemove);
         await cleanupDb.SaveChangesAsync();
     }
+
+    [Fact]
+    public async Task RunMontecarlo_WithWeaponlessMonsterHavingAttackActionAndMastery_Succeeds()
+    {
+        var monster = new Creature(
+            $"Action Monster {Guid.NewGuid():N}",
+            CreatureSize.Large,
+            CreatureType.Monstrosity,
+            "Neutral Evil",
+            3.0,
+            30,
+            new AbilityScores(16, 12, 14, 6, 10, 6),
+            new HitPoints(45),
+            new ArmorClass(14, 0, false),
+            ownerUserId: null);
+
+        var opponent = new Creature(
+            $"Guard Target {Guid.NewGuid():N}",
+            CreatureSize.Medium,
+            CreatureType.Humanoid,
+            "Neutral",
+            1.0,
+            30,
+            new AbilityScores(14, 12, 12, 10, 10, 10),
+            new HitPoints(25),
+            new ArmorClass(13, 0, false),
+            ownerUserId: null);
+
+        var sword = new Weapon($"Guard Sword {Guid.NewGuid():N}", "1d8", DamageType.Slashing);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+            var vexMastery = await db.WeaponMasteries.FirstAsync(m => m.Property == MasteryProperty.Vex);
+            monster.AddAction(new Sparnarok.Api.Domain.Entities.Action(
+                monster.Id,
+                "Claw Rend",
+                ActionType.Action,
+                "Melee Attack",
+                isAttack: true,
+                reachOrRangeFeet: 5,
+                damageFormula: "2d6+3",
+                damageType: DamageType.Slashing,
+                attackModifierAbility: AbilityScoreType.Strength,
+                associatedMastery: vexMastery));
+
+            db.Creatures.AddRange(monster, opponent);
+            db.Weapons.Add(sword);
+            await db.SaveChangesAsync();
+        }
+
+        var request = new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: new List<CombatantRequestDto> { new(monster.Id, null) },
+            TeamB: new List<CombatantRequestDto> { new(opponent.Id, sword.Id) });
+
+        var response = await _client.PostAsJsonAsync("/api/simulation/montecarlo", request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<MontecarloResultDto>(_jsonOptions);
+        result.Should().NotBeNull();
+        result!.TotalIterations.Should().Be(100);
+        result.WeaponAName.Should().Be("Claw Rend");
+
+        using var cleanupScope = _factory.Services.CreateScope();
+        var cleanupDb = cleanupScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+        var creaturesToRemove = await cleanupDb.Creatures.Where(c => c.Id == monster.Id || c.Id == opponent.Id).ToListAsync();
+        var weaponsToRemove = await cleanupDb.Weapons.Where(w => w.Id == sword.Id).ToListAsync();
+        cleanupDb.Creatures.RemoveRange(creaturesToRemove);
+        cleanupDb.Weapons.RemoveRange(weaponsToRemove);
+        await cleanupDb.SaveChangesAsync();
+    }
 }

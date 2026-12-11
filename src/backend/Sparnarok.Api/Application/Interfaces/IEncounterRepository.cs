@@ -13,6 +13,11 @@ public interface IEncounterRepository
     Task<IReadOnlyList<Encounter>> GetAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Obtiene todos los encuentros tácticos asociados explícitamente a una Party específica.
+    /// </summary>
+    Task<IReadOnlyList<Encounter>> GetAllByPartyIdAsync(Guid partyId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Obtiene un encuentro por su identificador único junto a sus criaturas asociadas.
     /// </summary>
     Task<Encounter?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);

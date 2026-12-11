@@ -218,8 +218,8 @@ public class PartyAndEncounterTests
         var encounter2 = new Encounter(Guid.NewGuid(), "Caza en la Pradera", userId, "Fácil", otherPartyId);
 
         var encounterRepo = Substitute.For<IEncounterRepository>();
-        encounterRepo.GetAllByUserIdAsync(userId, Arg.Any<CancellationToken>())
-            .Returns(new List<Encounter> { encounter1, encounter2 });
+        encounterRepo.GetAllByPartyIdAsync(partyId, Arg.Any<CancellationToken>())
+            .Returns(new List<Encounter> { encounter1 });
 
         var creatureRepo = Substitute.For<ICreatureRepository>();
         var validator = new CreateEncounterRequestValidator();
@@ -278,6 +278,74 @@ public class PartyAndEncounterTests
             Arg.Any<CancellationToken>()
         );
         await encounterRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EncountersController_GetByPartyId_AsNonOwnerPartyMember_ReturnsDmEncountersAndExcludesPersonal()
+    {
+        var dmUserId = Guid.NewGuid();
+        var playerUserId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+
+        var party = new Party(partyId, "Aventureros", dmUserId);
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), partyId, dmUserId, "DungeonMaster", "DM"));
+        party.AddPartyMember(new PartyMember(Guid.NewGuid(), partyId, playerUserId, "Player", "Valeros"));
+
+        var partyEncounter = new Encounter(Guid.NewGuid(), "Emboscada del DM", dmUserId, "Alta", partyId);
+        var personalEncounter = new Encounter(Guid.NewGuid(), "Encuentro Personal", playerUserId, "Media", null);
+
+        var partyRepo = Substitute.For<IPartyRepository>();
+        partyRepo.GetByIdAsync(partyId, Arg.Any<CancellationToken>()).Returns(party);
+
+        var encounterRepo = Substitute.For<IEncounterRepository>();
+        encounterRepo.GetAllByPartyIdAsync(partyId, Arg.Any<CancellationToken>())
+            .Returns(new List<Encounter> { partyEncounter, personalEncounter });
+
+        var creatureRepo = Substitute.For<ICreatureRepository>();
+        var validator = new CreateEncounterRequestValidator();
+        var controller = new EncountersController(encounterRepo, creatureRepo, validator, partyRepo);
+
+        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, playerUserId.ToString()) }, "TestAuth");
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) }
+        };
+
+        var result = await controller.GetByPartyId(partyId, CancellationToken.None);
+
+        var okResult = result.Result as OkObjectResult;
+        okResult.Should().NotBeNull();
+        var list = okResult!.Value as IReadOnlyList<EncounterResponseDto>;
+        list.Should().NotBeNull();
+        list!.Should().ContainSingle(e => e.Id == partyEncounter.Id);
+        list.Should().NotContain(e => e.Id == personalEncounter.Id);
+    }
+
+    [Fact]
+    public async Task EncountersController_CreateForParty_WithMissingCreatureId_Returns400BadRequest()
+    {
+        var userId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+        var missingCreatureId = Guid.NewGuid();
+
+        var encounterRepo = Substitute.For<IEncounterRepository>();
+        var creatureRepo = Substitute.For<ICreatureRepository>();
+        creatureRepo.GetByIdAsync(missingCreatureId, userId, Arg.Any<CancellationToken>()).Returns((Creature?)null);
+
+        var validator = new CreateEncounterRequestValidator();
+        var controller = new EncountersController(encounterRepo, creatureRepo, validator);
+
+        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, "TestAuth");
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) }
+        };
+
+        var request = new CreateEncounterRequestDto("Encuentro Incompleto", null, new List<Guid> { missingCreatureId });
+        var result = await controller.CreateForParty(partyId, request, CancellationToken.None);
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        await encounterRepo.DidNotReceive().AddAsync(Arg.Any<Encounter>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
