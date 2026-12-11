@@ -542,12 +542,15 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
     await page.locator('#tab-live-combat').click();
     await expect(page.locator('#live-combat-log-panel')).toContainText('1d20 - 2');
 
-    // 7. Short Rest (+50% max HP a héroes -> Valeros pasa de 25/30 a 30/30) y Reset Encounter
-    page.on('dialog', (dialog) => dialog.accept());
+    // 7. Short Rest (+50% max HP a héroes -> Valeros pasa de 25/30 a 30/30) y Reset Encounter (usando ConfirmDialog accesible)
     await page.locator('#short-rest-btn').click();
+    await expect(page.locator('#confirm-dialog')).toBeVisible();
+    await page.locator('#confirm-dialog-confirm-btn').click();
     await expect(page.locator('#combatant-row-hero-valeros .hp-value')).toHaveText('30 / 30');
 
     await page.locator('#reset-encounter-btn').click();
+    await expect(page.locator('#confirm-dialog')).toBeVisible();
+    await page.locator('#confirm-dialog-confirm-btn').click();
     await expect(page.locator('#combat-status-badge')).toContainText(/Esperando Iniciativas|Waiting/i);
 
     // 8. Recargar la página (F5) y verificar persistencia de estado de combate y combat log

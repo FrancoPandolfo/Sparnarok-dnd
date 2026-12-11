@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Interfaces;
 using Sparnarok.Api.Domain.Models;
@@ -22,22 +24,28 @@ public class LiveCombatManager : ILiveCombatManager
     private readonly ConcurrentDictionary<Guid, DateTime> _endedSessionsUtc = new();
     private readonly TimeSpan _endedSessionTtl;
     private readonly Func<DateTime> _utcNow;
+    private readonly ILogger<LiveCombatManager>? _logger;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="LiveCombatManager"/> con la política por defecto de expiración.
     /// </summary>
-    public LiveCombatManager()
-        : this(DefaultEndedSessionTtl, () => DateTime.UtcNow)
+    [ActivatorUtilitiesConstructor]
+    public LiveCombatManager(ILogger<LiveCombatManager>? logger = null)
+        : this(DefaultEndedSessionTtl, () => DateTime.UtcNow, logger)
     {
     }
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="LiveCombatManager"/> con TTL y reloj configurables (útil para pruebas).
     /// </summary>
-    public LiveCombatManager(TimeSpan endedSessionTtl, Func<DateTime>? utcNowProvider = null)
+    public LiveCombatManager(
+        TimeSpan endedSessionTtl,
+        Func<DateTime>? utcNowProvider = null,
+        ILogger<LiveCombatManager>? logger = null)
     {
         _endedSessionTtl = endedSessionTtl < TimeSpan.Zero ? TimeSpan.Zero : endedSessionTtl;
         _utcNow = utcNowProvider ?? (() => DateTime.UtcNow);
+        _logger = logger;
     }
 
     private object GetPartyLock(Guid partyId) => _partyLocks.GetOrAdd(partyId, _ => new object());
@@ -730,8 +738,9 @@ public class LiveCombatManager : ILiveCombatManager
 
                 return state;
             }
-            catch
+            catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "No se pudo deserializar el estado persistido de combate en vivo para Party {PartyId}.", partyId);
                 return null;
             }
         }

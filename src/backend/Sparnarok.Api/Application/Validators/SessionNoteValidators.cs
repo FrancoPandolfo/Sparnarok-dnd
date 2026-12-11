@@ -15,7 +15,8 @@ public class CreateSessionNoteRequestValidator : AbstractValidator<CreateSession
             .MaximumLength(200).WithMessage("El título no puede superar los 200 caracteres.");
 
         RuleFor(x => x.Content)
-            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.");
+            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.")
+            .MaximumLength(100_000).WithMessage("El contenido de la nota no puede superar los 100,000 caracteres.");
     }
 }
 
@@ -31,6 +32,7 @@ public class UpdateSessionNoteRequestValidator : AbstractValidator<UpdateSession
             .MaximumLength(200).WithMessage("El título no puede superar los 200 caracteres.");
 
         RuleFor(x => x.Content)
-            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.");
+            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.")
+            .MaximumLength(100_000).WithMessage("El contenido de la nota no puede superar los 100,000 caracteres.");
     }
 }

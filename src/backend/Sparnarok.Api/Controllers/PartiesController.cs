@@ -271,6 +271,10 @@ public class PartiesController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.InGameName), "El nombre dentro de la partida (InGameName) es obligatorio.");
         }
+        else if (request.InGameName.Trim().Length > 150)
+        {
+            ModelState.AddModelError(nameof(request.InGameName), "El nombre dentro de la partida no puede exceder los 150 caracteres.");
+        }
 
         if (!ModelState.IsValid)
         {
@@ -558,6 +562,17 @@ public class PartiesController : ControllerBase
                 Title = "Acceso denegado",
                 Status = StatusCodes.Status403Forbidden,
                 Detail = "No tiene autorización para modificar el Stash de una Party a la que no pertenece."
+            });
+        }
+
+        if (request.AssignedCreatureId.HasValue &&
+            !party.Members.Any(m => m.Id == request.AssignedCreatureId.Value))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = _localizer?["Errors.BadRequestTitle"] ?? "Solicitud inválida",
+                Status = StatusCodes.Status400BadRequest,
+                Detail = _localizer?["AssignedCreatureNotInParty"] ?? "La criatura asignada no existe o no pertenece a esta Party."
             });
         }
 

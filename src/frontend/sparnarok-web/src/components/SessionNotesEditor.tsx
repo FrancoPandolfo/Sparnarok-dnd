@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
+import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import type { SessionNoteResponseDto } from '../types/liveCombat';
 
 export interface SessionNotesEditorProps {
@@ -13,6 +15,8 @@ export interface SessionNotesEditorProps {
  */
 export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId }) => {
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const { showToast } = useToast();
 
   const isQuickMode = !partyId || partyId === 'quick-session';
 
@@ -75,16 +79,37 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       }
     } catch (err) {
       console.error('[SessionNotes] Error cargando notas:', err);
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
     } finally {
       setIsLoading(false);
     }
-  }, [partyId, isQuickMode]);
+  }, [partyId, isQuickMode, showToast, t]);
 
   useEffect(() => {
     loadNotes();
   }, [loadNotes]);
 
-  const handleSelectNote = (note: SessionNoteResponseDto) => {
+  const confirmDiscardIfDirty = async (): Promise<boolean> => {
+    const isCurrentDirty =
+      title.trim() !== savedTitle.trim() || content.trim() !== savedContent.trim();
+    if (!isCurrentDirty) return true;
+    return confirm({
+      title: t('common.unsavedChangesTitle', 'Cambios sin guardar'),
+      message: t(
+        'common.unsavedChangesMessage',
+        'Tienes cambios sin guardar en esta nota. ¿Deseas descartarlos y continuar?'
+      ),
+      variant: 'danger',
+    });
+  };
+
+  const handleSelectNote = async (note: SessionNoteResponseDto) => {
+    if (note.id === selectedNoteId) return;
+    if (!(await confirmDiscardIfDirty())) return;
     setSelectedNoteId(note.id);
     setTitle(note.title);
     setContent(note.content);
@@ -93,7 +118,7 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
     setStatusMessage(null);
   };
 
-  const handleNewNote = () => {
+  const resetNoteEditor = () => {
     setSelectedNoteId(null);
     setTitle('');
     setContent('');
@@ -101,6 +126,11 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
     setSavedContent('');
     setPreviewMode(false);
     setStatusMessage(null);
+  };
+
+  const handleNewNote = async () => {
+    if (!(await confirmDiscardIfDirty())) return;
+    resetNoteEditor();
   };
 
   const handleSaveNote = async () => {
@@ -161,13 +191,22 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       }
     } catch (err) {
       console.error('[SessionNotes] Error guardando nota:', err);
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDeleteNote = async (noteId: string) => {
-    if (!window.confirm(t('liveCombat.confirmDeleteNote', '¿Estás seguro de eliminar esta nota de sesión?'))) {
+    const confirmed = await confirm({
+      message: t('liveCombat.confirmDeleteNote', '¿Estás seguro de eliminar esta nota de sesión?'),
+      variant: 'danger',
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -183,7 +222,7 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
           setSavedTitle(remaining[0].title);
           setSavedContent(remaining[0].content);
         } else {
-          handleNewNote();
+          resetNoteEditor();
         }
         return;
       }
@@ -200,10 +239,15 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
         setSavedTitle(remaining[0].title);
         setSavedContent(remaining[0].content);
       } else {
-        handleNewNote();
+        resetNoteEditor();
       }
     } catch (err) {
       console.error('[SessionNotes] Error eliminando nota:', err);
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
     }
   };
 

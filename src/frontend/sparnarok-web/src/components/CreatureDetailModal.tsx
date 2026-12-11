@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToast } from '../context/ToastContext';
+import { ApiHttpError } from '../services/apiClient';
 import type {
   ArmorDto,
   CreatureResponseDto,
@@ -34,6 +36,7 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
   onDuplicateCreature,
 }) => {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const [isEquipping, setIsEquipping] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
   const [equipError, setEquipError] = useState<string | null>(null);
@@ -82,6 +85,15 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
                   setIsDuplicating(true);
                   try {
                     await onDuplicateCreature(creature);
+                  } catch (err: unknown) {
+                    showToast({
+                      type: 'error',
+                      message:
+                        err instanceof Error
+                          ? err.message
+                          : t('errors.actionFailed', 'No se pudo completar la operación.'),
+                      correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+                    });
                   } finally {
                     setIsDuplicating(false);
                   }

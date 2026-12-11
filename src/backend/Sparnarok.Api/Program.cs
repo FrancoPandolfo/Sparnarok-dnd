@@ -19,8 +19,21 @@ builder.Configuration.AddJsonFile("appsettings.private.json", optional: true, re
 // 1. Configuración de Internacionalización (i18n)
 builder.Services.AddLocalization();
 
-// 1.1 Soporte de Memoria Caché para Endpoints de Referencia
-builder.Services.AddMemoryCache();
+// 1.1 Soporte de Memoria Caché acotada para Endpoints de Referencia
+builder.Services.AddMemoryCache(options =>
+{
+    options.SizeLimit = 2048;
+});
+
+// 1.2 Manejo global de excepciones RFC 7807 (ProblemDetails)
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = ctx =>
+    {
+        ctx.ProblemDetails.Extensions["correlationId"] = ctx.HttpContext.TraceIdentifier;
+    };
+});
+builder.Services.AddExceptionHandler<Sparnarok.Api.Middleware.GlobalExceptionHandler>();
 
 // 2. Persistencia relacional en PostgreSQL con EF Core (Soporte nativo y URI para Neon.tech y Render)
 builder.Services.AddDbContext<SparnarokDbContext>(options =>
@@ -225,7 +238,7 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 
 app.UseMiddleware<Sparnarok.Api.Middleware.CorrelationAndSecurityHeadersMiddleware>();
 
-// 3. Pipeline de Localización
+// 3. Pipeline de Localización (antes de ExceptionHandler para localizar ProblemDetails según Accept-Language)
 var supportedCultures = new[] { "es", "en" };
 var localizationOptions = new RequestLocalizationOptions()
     .SetDefaultCulture("es")
@@ -233,6 +246,7 @@ var localizationOptions = new RequestLocalizationOptions()
     .AddSupportedUICultures(supportedCultures);
 
 app.UseRequestLocalization(localizationOptions);
+app.UseExceptionHandler();
 
 // 4. Migración de Base de Datos y Sembrado Inicial (Desarrollo y Producción / Render)
 using (var scope = app.Services.CreateScope())
@@ -246,6 +260,11 @@ using (var scope = app.Services.CreateScope())
     catch (Exception ex)
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        if (app.Environment.IsProduction())
+        {
+            logger.LogCritical(ex, "Fallo crítico al aplicar migraciones o sembrar la base de datos en Producción. Abortando inicio.");
+            throw;
+        }
         logger.LogWarning(ex, "No se pudo migrar o sembrar la base de datos automáticamente en el inicio de la aplicación.");
     }
 }

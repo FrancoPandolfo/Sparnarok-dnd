@@ -64,6 +64,7 @@ public class IngestionController : ControllerBase
     [Authorize(Policy = "AdminOnly")]
     [HttpPost("weapons")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -140,6 +141,7 @@ public class IngestionController : ControllerBase
     [Authorize(Policy = "AdminOnly")]
     [HttpPost("armors")]
     [Consumes("multipart/form-data")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -203,12 +205,21 @@ public class IngestionController : ControllerBase
     [Authorize(Policy = "AdminOnly")]
     [HttpPost("open5e/monsters/sync")]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<IngestionResultDto>> SyncOpen5eMonsters(
         [FromQuery] int limit = 50,
         CancellationToken ct = default)
     {
+        if (limit < 1 || limit > 200)
+        {
+            ModelState.AddModelError(nameof(limit), _localizer["Open5eLimitOutOfRange"]);
+            return ValidationProblem(ModelState);
+        }
+
         var result = await _open5eSyncService.SyncMonstersAsync(limit, ct);
         return Ok(result);
     }

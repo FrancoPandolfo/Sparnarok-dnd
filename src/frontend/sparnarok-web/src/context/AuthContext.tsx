@@ -189,6 +189,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     stashHubService.stopConnection().catch(() => {});
   }, []);
 
+  // Interceptor global de expiración de sesión (HTTP 401 en endpoints protegidos)
+  useEffect(() => {
+    if (typeof apiClient.onUnauthorized !== 'function') return;
+    return apiClient.onUnauthorized(() => {
+      logout();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('sparnarok:session-expired'));
+      }
+    });
+  }, [logout]);
+
   /**
    * Actualiza el apodo o alias global del usuario (Fase 3.7).
    */

@@ -19,8 +19,11 @@ import { PartyOnboardingModal } from './components/PartyOnboardingModal';
 import { PartyManagerModal } from './components/PartyManagerModal';
 import { PartyStashModal } from './components/PartyStashModal';
 import { ServerStatusBadge } from './components/ServerStatusBadge';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { ConfirmProvider } from './context/ConfirmContext';
 
 const GOOGLE_CLIENT_ID =
   (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
@@ -195,29 +198,33 @@ export function AppContent() {
       {/* Vista Activa: Bestiario o Simulador */}
       <main>
         {activeTab === 'bestiary' ? (
-          <BestiaryView
-            creatures={creatures}
-            allMasteries={allMasteries}
-            isCreateModalOpen={isCreateModalOpen}
-            onCloseCreateModal={() => setIsCreateModalOpen(false)}
-            onCreateCreature={handleCreateCreature}
-            onDeleteCreature={handleDeleteCreature}
-            onAddAction={handleAddAction}
-            onLearnMastery={handleLearnMastery}
-            onCreatureUpdated={(updated) =>
-              setCreatures((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
-            }
-          />
+          <AppErrorBoundary sectionName={t('app.nav.bestiary')}>
+            <BestiaryView
+              creatures={creatures}
+              allMasteries={allMasteries}
+              isCreateModalOpen={isCreateModalOpen}
+              onCloseCreateModal={() => setIsCreateModalOpen(false)}
+              onCreateCreature={handleCreateCreature}
+              onDeleteCreature={handleDeleteCreature}
+              onAddAction={handleAddAction}
+              onLearnMastery={handleLearnMastery}
+              onCreatureUpdated={(updated) =>
+                setCreatures((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+              }
+            />
+          </AppErrorBoundary>
         ) : (
           <div className="simulation-tab-container fade-in">
             {/* Vista del Simulador Táctico de Montecarlo */}
-            <CombatSimulatorView
-              creatures={creatures}
-              weapons={weapons}
-              onRunSimulation={apiClient.runMontecarlo}
-              onSimulationCompleted={handleSimulationCompleted}
-              onHeroCreated={(hero) => setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])}
-            />
+            <AppErrorBoundary sectionName={t('app.nav.simulation')}>
+              <CombatSimulatorView
+                creatures={creatures}
+                weapons={weapons}
+                onRunSimulation={apiClient.runMontecarlo}
+                onSimulationCompleted={handleSimulationCompleted}
+                onHeroCreated={(hero) => setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])}
+              />
+            </AppErrorBoundary>
 
             {/* Grid de capacidades del motor de simulación */}
             <section className="features-grid">
@@ -278,14 +285,16 @@ export function AppContent() {
       />
 
       {/* Modal de Modo Partida Colaborativo (Tracker de Iniciativa & Mis Notas Privadas) */}
-      <LiveSessionModal
-        isOpen={isLiveSessionOpen}
-        parties={parties}
-        activePartyId={liveSessionPartyId}
-        currentUserId={user?.id}
-        onPartyChange={(newId) => setLiveSessionPartyId(newId)}
-        onClose={() => setIsLiveSessionOpen(false)}
-      />
+      <AppErrorBoundary sectionName="Live Session" onReset={() => setIsLiveSessionOpen(false)}>
+        <LiveSessionModal
+          isOpen={isLiveSessionOpen}
+          parties={parties}
+          activePartyId={liveSessionPartyId}
+          currentUserId={user?.id}
+          onPartyChange={(newId) => setLiveSessionPartyId(newId)}
+          onClose={() => setIsLiveSessionOpen(false)}
+        />
+      </AppErrorBoundary>
 
       {/* Modal de Gestión de Partys (CRUD, Enlaces de Invitación y Lanzador) */}
       <PartyManagerModal
@@ -325,14 +334,16 @@ export function AppContent() {
       />
 
       {/* Modal de Botín de Grupo (Stash, Fondos y Cola de Fabricación) */}
-      <PartyStashModal
-        isOpen={isStashModalOpen}
-        parties={parties}
-        partyId={liveSessionPartyId || (parties.length > 0 ? parties[0].id : '')}
-        partyName={parties.find((p) => p.id === liveSessionPartyId)?.name || (parties.length > 0 ? parties[0].name : 'Party')}
-        onPartySelect={(selectedId) => setLiveSessionPartyId(selectedId)}
-        onClose={() => setIsStashModalOpen(false)}
-      />
+      <AppErrorBoundary sectionName="Party Stash" onReset={() => setIsStashModalOpen(false)}>
+        <PartyStashModal
+          isOpen={isStashModalOpen}
+          parties={parties}
+          partyId={liveSessionPartyId || (parties.length > 0 ? parties[0].id : '')}
+          partyName={parties.find((p) => p.id === liveSessionPartyId)?.name || (parties.length > 0 ? parties[0].name : 'Party')}
+          onPartySelect={(selectedId) => setLiveSessionPartyId(selectedId)}
+          onClose={() => setIsStashModalOpen(false)}
+        />
+      </AppErrorBoundary>
 
       <footer
         style={{
@@ -351,11 +362,17 @@ export function AppContent() {
 
 export function App() {
   return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </GoogleOAuthProvider>
+    <AppErrorBoundary>
+      <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <AuthProvider>
+              <AppContent />
+            </AuthProvider>
+          </ConfirmProvider>
+        </ToastProvider>
+      </GoogleOAuthProvider>
+    </AppErrorBoundary>
   );
 }
 

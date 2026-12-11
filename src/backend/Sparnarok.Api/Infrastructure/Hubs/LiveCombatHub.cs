@@ -41,16 +41,34 @@ public class LiveCombatHub : Hub
         return localized.ResourceNotFound ? fallback : localized.Value;
     }
 
+    private HubException CreateHubException(string errorCode, string resourceKey, string fallback) =>
+        new($"[{errorCode}] {GetLocalizedMessage(resourceKey, fallback)}");
+
+    private Guid ResolvePartyIdOrThrow(string? partyId)
+    {
+        if (!TryResolvePartyId(partyId, out var id))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidPartyIdentifier", "El identificador de Party provisto no es válido.");
+        }
+        return id;
+    }
+
+    private async Task EnsureCallerIsDungeonMasterOrThrowAsync(Guid partyId)
+    {
+        if (!await IsCallerDungeonMasterAsync(partyId))
+        {
+            _logger.LogWarning("Acceso denegado en LiveCombatHub: se requiere rol de Dungeon Master para Party {PartyId}.", partyId);
+            throw CreateHubException("FORBIDDEN", "CombatDmRequired", "Solo el Dungeon Master puede ejecutar esta acción de combate.");
+        }
+    }
+
     /// <summary>
     /// Une la conexión a los canales correspondientes según su rol verificado ('DungeonMaster' o 'Player')
     /// y le envía inmediatamente el estado proyectado.
     /// </summary>
     public async Task JoinCombat(string? partyId, string role)
     {
-        if (!TryResolvePartyId(partyId, out var id))
-        {
-            return;
-        }
+        var id = ResolvePartyIdOrThrow(partyId);
 
         var effectiveRole = role;
 
@@ -60,7 +78,7 @@ public class LiveCombatHub : Hub
             if (!quickUserId.HasValue)
             {
                 _logger.LogWarning("Conexión anónima rechazada al intentar unirse a una sesión rápida de LiveCombat.");
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
         }
 
@@ -70,7 +88,7 @@ public class LiveCombatHub : Hub
             if (!currentUserId.HasValue)
             {
                 _logger.LogWarning("Conexión anónima rechazada al intentar unirse al combate de la Party {PartyId}", id);
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
 
             using var scope = _scopeFactory.CreateScope();
@@ -78,7 +96,7 @@ public class LiveCombatHub : Hub
             var party = await partyRepo.GetByIdAsync(id);
             if (party == null)
             {
-                return;
+                throw CreateHubException("NOT_FOUND", "Errors.NotFoundDetail", "El recurso solicitado no existe.");
             }
 
             var isOwner = party.OwnerUserId == currentUserId.Value;
@@ -86,7 +104,7 @@ public class LiveCombatHub : Hub
             if (!isOwner && member == null)
             {
                 _logger.LogWarning("Usuario {UserId} no pertenece a la Party {PartyId}; acceso a LiveCombat denegado", currentUserId.Value, id);
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
 
             var isActualDm = isOwner || string.Equals(member?.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
@@ -154,15 +172,12 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task InitializeCombat(string? partyId, InitializeLiveCombatRequest? request)
     {
-        if (!TryResolvePartyId(partyId, out var id))
-        {
-            throw new HubException(GetLocalizedMessage("InvalidPartyIdentifier", "El identificador de Party provisto no es válido."));
-        }
+        var id = ResolvePartyIdOrThrow(partyId);
         if (request is null || request.Combatants is null)
         {
-            throw new HubException(GetLocalizedMessage("InvalidCombatRequest", "La solicitud de combate en vivo no es válida."));
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
         }
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         var combatants = request.Combatants.Select(c => new LiveCombatant(
             c.Id,
@@ -193,7 +208,7 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task SubmitInitiative(string? partyId, Guid combatantId, decimal? initiative)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
 
         if (!await IsCallerDungeonMasterAsync(id))
         {
@@ -205,7 +220,7 @@ public class LiveCombatHub : Hub
 
             if (!isOwn)
             {
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
         }
 
@@ -221,8 +236,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task OverrideInitiative(string? partyId, Guid combatantId, decimal? initiative)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.SetInitiative(id, combatantId, initiative))
         {
@@ -238,15 +253,23 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task UpdateCombatantInitiative(string? partyId, string combatantId, decimal? newInitiative)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (string.IsNullOrWhiteSpace(combatantId)) return;
-        if (!Guid.TryParse(combatantId.Trim(), out var parsedCombatantId)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (string.IsNullOrWhiteSpace(combatantId) || !Guid.TryParse(combatantId.Trim(), out var parsedCombatantId))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
 
         var state = _combatManager.GetState(id);
-        if (state == null) return;
+        if (state == null)
+        {
+            throw CreateHubException("NOT_FOUND", "Errors.NotFoundDetail", "El recurso solicitado no existe.");
+        }
 
         var targetCombatant = state.Combatants.FirstOrDefault(c => c.Id == parsedCombatantId);
-        if (targetCombatant == null) return;
+        if (targetCombatant == null)
+        {
+            throw CreateHubException("NOT_FOUND", "CombatantNotFound", "El combatiente especificado no existe en este combate.");
+        }
 
         var isDm = await IsCallerDungeonMasterAsync(id);
 
@@ -270,7 +293,7 @@ public class LiveCombatHub : Hub
             if (!isOwnCombatant)
             {
                 _logger.LogWarning("Acceso no autorizado: El usuario {UserId} intentó modificar la iniciativa del combatiente {CombatantId} ajeno", currentUserId, combatantId);
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
         }
 
@@ -287,15 +310,23 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task UpdateCombatantConditions(string? partyId, string combatantId, string? conditions)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (string.IsNullOrWhiteSpace(combatantId)) return;
-        if (!Guid.TryParse(combatantId.Trim(), out var parsedCombatantId)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (string.IsNullOrWhiteSpace(combatantId) || !Guid.TryParse(combatantId.Trim(), out var parsedCombatantId))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
 
         var state = _combatManager.GetState(id);
-        if (state == null) return;
+        if (state == null)
+        {
+            throw CreateHubException("NOT_FOUND", "Errors.NotFoundDetail", "El recurso solicitado no existe.");
+        }
 
         var targetCombatant = state.Combatants.FirstOrDefault(c => c.Id == parsedCombatantId);
-        if (targetCombatant == null) return;
+        if (targetCombatant == null)
+        {
+            throw CreateHubException("NOT_FOUND", "CombatantNotFound", "El combatiente especificado no existe en este combate.");
+        }
 
         var isDm = await IsCallerDungeonMasterAsync(id);
         if (!isDm)
@@ -309,7 +340,7 @@ public class LiveCombatHub : Hub
             if (!isOwnCombatant)
             {
                 _logger.LogWarning("Acceso no autorizado: El usuario {UserId} intentó modificar las condiciones del combatiente {CombatantId} ajeno", currentUserId, combatantId);
-                return;
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
             }
         }
 
@@ -326,16 +357,13 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task RemoveCombatant(string? partyId, string combatantId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (string.IsNullOrWhiteSpace(combatantId)) return;
-        if (!Guid.TryParse(combatantId.Trim(), out var parsedCombatantId)) return;
-
-        var isDm = await IsCallerDungeonMasterAsync(id);
-        if (!isDm)
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (string.IsNullOrWhiteSpace(combatantId) || !Guid.TryParse(combatantId.Trim(), out var parsedCombatantId))
         {
-            _logger.LogWarning("Acceso no autorizado: Intento de eliminar combatiente {CombatantId} en Party {PartyId} sin rol de Dungeon Master", combatantId, id);
-            return;
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
         }
+
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.RemoveCombatant(id, parsedCombatantId))
         {
@@ -350,14 +378,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task AutoSortInitiative(string? partyId, SortMode mode)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-
-        var isDm = await IsCallerDungeonMasterAsync(id);
-        if (!isDm)
-        {
-            _logger.LogWarning("Acceso no autorizado: Intento de auto-ordenar iniciativas en Party {PartyId} sin rol de Dungeon Master", id);
-            return;
-        }
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.AutoSortInitiative(id, mode))
         {
@@ -423,15 +445,17 @@ public class LiveCombatHub : Hub
             }
         }
 
-        if (partyId.HasValue && Guid.TryParse(combatantId, out var cId))
+        if (!partyId.HasValue || !Guid.TryParse(combatantId, out var cId))
         {
-            if (!await IsCallerDungeonMasterAsync(partyId.Value)) return;
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
 
-            if (_combatManager.ReorderCombatant(partyId.Value, cId, newIndex))
-            {
-                await PersistCombatStateAsync(partyId.Value);
-                await BroadcastCombatStateAsync(partyId.Value);
-            }
+        await EnsureCallerIsDungeonMasterOrThrowAsync(partyId.Value);
+
+        if (_combatManager.ReorderCombatant(partyId.Value, cId, newIndex))
+        {
+            await PersistCombatStateAsync(partyId.Value);
+            await BroadcastCombatStateAsync(partyId.Value);
         }
     }
 
@@ -440,12 +464,13 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task ReorderCombatantInParty(string? partyId, string combatantId, int newIndex)
     {
-        if (!TryResolvePartyId(partyId, out var pId) || !Guid.TryParse(combatantId, out var cId))
+        var pId = ResolvePartyIdOrThrow(partyId);
+        if (!Guid.TryParse(combatantId, out var cId))
         {
-            return;
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
         }
 
-        if (!await IsCallerDungeonMasterAsync(pId)) return;
+        await EnsureCallerIsDungeonMasterOrThrowAsync(pId);
 
         if (_combatManager.ReorderCombatant(pId, cId, newIndex))
         {
@@ -460,9 +485,12 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task AddQuickCombatant(string? partyId, AddQuickCombatantRequest request)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
-        if (request is null || string.IsNullOrWhiteSpace(request.Name)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
+        if (request is null || string.IsNullOrWhiteSpace(request.Name))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
 
         var combatant = new LiveCombatant(
             Guid.NewGuid(),
@@ -485,8 +513,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task AutoRollMonsters(string? partyId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         _combatManager.AutoRollMonsters(id);
         await PersistCombatStateAsync(id);
@@ -498,8 +526,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task StartCombat(string? partyId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.StartCombat(id))
         {
@@ -526,9 +554,12 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task ForceAddPartyMemberToCombat(string? partyId, string partyMemberUserId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
-        if (string.IsNullOrWhiteSpace(partyMemberUserId)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
+        if (string.IsNullOrWhiteSpace(partyMemberUserId))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
 
         Guid.TryParse(partyMemberUserId.Trim(), out var memberUserId);
 
@@ -683,8 +714,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task NextTurn(string? partyId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.NextTurn(id))
         {
@@ -698,8 +729,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task PreviousTurn(string? partyId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.PreviousTurn(id))
         {
@@ -713,8 +744,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task ModifyHp(string? partyId, Guid combatantId, int deltaHp)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.ModifyCombatantHp(id, combatantId, deltaHp))
         {
@@ -728,8 +759,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task ToggleVisibility(string? partyId, Guid combatantId, bool isVisible)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.SetCombatantVisibility(id, combatantId, isVisible))
         {
@@ -743,8 +774,8 @@ public class LiveCombatHub : Hub
     /// </summary>
     public async Task EndCombat(string? partyId)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (!await IsCallerDungeonMasterAsync(id)) return;
+        var id = ResolvePartyIdOrThrow(partyId);
+        await EnsureCallerIsDungeonMasterOrThrowAsync(id);
 
         if (_combatManager.EndCombat(id))
         {
@@ -824,6 +855,7 @@ public class LiveCombatHub : Hub
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error al persistir el estado de combate para la Party {PartyId}", partyId);
+            throw CreateHubException("PERSISTENCE_ERROR", "CombatPersistenceFailed", "No se pudo persistir el estado del combate en vivo.");
         }
     }
 

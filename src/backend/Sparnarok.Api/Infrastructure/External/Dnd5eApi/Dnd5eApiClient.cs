@@ -59,7 +59,17 @@ public class Dnd5eApiClient : IDnd5eApiClient
                 .ToList();
         }
 
-        _memoryCache.Set(queryCacheKey, filtered, QueryCacheDuration);
+        if (allItems.Count > 0)
+        {
+            _memoryCache.Set(
+                queryCacheKey,
+                filtered,
+                new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = QueryCacheDuration,
+                    Size = 1
+                });
+        }
         return filtered;
     }
 
@@ -99,7 +109,14 @@ public class Dnd5eApiClient : IDnd5eApiClient
 
         if (detail is not null)
         {
-            _memoryCache.Set(detailCacheKey, detail, DetailCacheDuration);
+            _memoryCache.Set(
+                detailCacheKey,
+                detail,
+                new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = DetailCacheDuration,
+                    Size = 1
+                });
         }
 
         return detail;
@@ -144,7 +161,17 @@ public class Dnd5eApiClient : IDnd5eApiClient
         }
 
         var readOnlyResults = results.AsReadOnly();
-        _memoryCache.Set(AllItemsCacheKey, readOnlyResults, CatalogCacheDuration);
+        if (readOnlyResults.Count > 0)
+        {
+            _memoryCache.Set(
+                AllItemsCacheKey,
+                readOnlyResults,
+                new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = CatalogCacheDuration,
+                    Size = 1
+                });
+        }
         return readOnlyResults;
     }
 

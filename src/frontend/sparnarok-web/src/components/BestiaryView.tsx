@@ -16,7 +16,9 @@ import { CreatureFormModal } from './CreatureFormModal';
 import { ActionFormModal } from './ActionFormModal';
 import { CreatureCompareModal } from './CreatureCompareModal';
 import { useDebounce } from '../hooks/useDebounce';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiHttpError } from '../services/apiClient';
+import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { parseBestiaryImportJson } from '../utils/bestiaryImport';
 
 export interface BestiaryViewProps {
@@ -65,6 +67,8 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   onCreatureUpdated,
 }) => {
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const { showToast } = useToast();
 
   const [armors, setArmors] = useState<ArmorDto[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -219,12 +223,24 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   };
 
   const handleDeleteWithConfirm = async (id: string, name: string) => {
-    if (window.confirm(t('bestiary.confirmDelete', { name }))) {
+    const confirmed = await confirm({
+      message: t('bestiary.confirmDelete', { name }),
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    try {
       await onDeleteCreature(id, name);
       setSearchResults((prev) => (prev ? prev.filter((c) => c.id !== id) : null));
       if (selectedCreature?.id === id) {
         setSelectedCreature(null);
       }
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
     }
   };
 
@@ -233,11 +249,28 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   };
 
   const handleActionSubmit = async (creatureId: string, data: CreateActionRequestDto) => {
-    await onAddAction(creatureId, data);
+    try {
+      await onAddAction(creatureId, data);
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
+      throw err;
+    }
   };
 
   const handleLearnMasteryAndSync = async (creatureId: string, masteryId: string) => {
-    await onLearnMastery(creatureId, masteryId);
+    try {
+      await onLearnMastery(creatureId, masteryId);
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
+    }
   };
 
   const handleImportBestiaryJson = async (e: React.ChangeEvent<HTMLInputElement>) => {

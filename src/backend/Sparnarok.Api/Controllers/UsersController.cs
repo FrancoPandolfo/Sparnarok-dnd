@@ -76,6 +76,12 @@ public class UsersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
 
+        if (!string.IsNullOrWhiteSpace(request?.GlobalNickname) && request.GlobalNickname.Trim().Length > 100)
+        {
+            ModelState.AddModelError(nameof(request.GlobalNickname), "El apodo global no puede exceder los 100 caracteres.");
+            return ValidationProblem(ModelState);
+        }
+
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId.Value, ct);
         if (user is null)
         {

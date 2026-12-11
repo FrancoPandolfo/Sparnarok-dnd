@@ -9,6 +9,8 @@ import type {
   PartyStashDto,
 } from '../types/stash';
 
+import type { SignalRConnectionState } from './liveCombatHubService';
+
 /**
  * Callbacks para los eventos emitidos en tiempo real por el StashHub.
  */
@@ -20,6 +22,7 @@ export interface StashHubCallbacks {
   onActivityLogged?: (log: StashActivityLogDto) => void;
   onDowntimeAdvanced?: (result: DowntimeAdvanceResultDto) => void;
   onStashUpdated?: (stash: PartyStashDto) => void;
+  onConnectionStateChange?: (state: SignalRConnectionState) => void;
 }
 
 /**
@@ -31,6 +34,21 @@ class StashHubService {
   private currentPartyId: string | null = null;
   private callbacks: StashHubCallbacks | null = null;
   private connectionGeneration = 0;
+  private connectionState: SignalRConnectionState = 'disconnected';
+
+  getConnectionState(): SignalRConnectionState {
+    return this.connectionState;
+  }
+
+  private setConnectionState(next: SignalRConnectionState): void {
+    this.connectionState = next;
+    this.callbacks?.onConnectionStateChange?.(next);
+  }
+
+  async reconnect(): Promise<void> {
+    if (!this.currentPartyId || !this.callbacks) return;
+    await this.startConnection(this.currentPartyId, this.callbacks);
+  }
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -78,8 +96,10 @@ class StashHubService {
       this.currentPartyId = partyId;
       try {
         await activeConn.invoke('JoinPartyGroup', partyId);
+        this.setConnectionState('connected');
       } catch (err) {
         console.warn('[StashHub] Error al unirse al nuevo grupo de party:', err);
+        this.setConnectionState('disconnected');
       }
       return;
     }
@@ -141,13 +161,28 @@ class StashHubService {
       this.callbacks?.onStashUpdated?.(stash);
     });
 
+    connection.onreconnecting(() => {
+      if (myGen === this.connectionGeneration) {
+        this.setConnectionState('reconnecting');
+      }
+    });
+
     connection.onreconnected(async () => {
+      if (myGen !== this.connectionGeneration) return;
       if (this.currentPartyId) {
         try {
           await connection.invoke('JoinPartyGroup', this.currentPartyId);
+          this.setConnectionState('connected');
         } catch (err) {
           console.error('[StashHub] Error reconectando al grupo:', err);
+          this.setConnectionState('disconnected');
         }
+      }
+    });
+
+    connection.onclose(() => {
+      if (myGen === this.connectionGeneration && this.connection === connection) {
+        this.setConnectionState('disconnected');
       }
     });
 
@@ -164,10 +199,12 @@ class StashHubService {
         return;
       }
       this.connection = connection;
+      this.setConnectionState('connected');
     } catch (err) {
       if (myGen !== this.connectionGeneration) return;
       console.warn('[StashHub] Conexión SignalR no disponible (ejecución offline o fallback mock):', err);
       this.connection = null;
+      this.setConnectionState('offline-local');
     }
   }
 
@@ -180,6 +217,7 @@ class StashHubService {
     const conn = this.connection;
     this.connection = null;
     this.currentPartyId = null;
+    this.setConnectionState('disconnected');
     this.callbacks = null;
 
     if (conn) {

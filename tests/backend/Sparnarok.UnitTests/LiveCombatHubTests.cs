@@ -534,7 +534,8 @@ public class LiveCombatHubTests
         };
 
         // Act: Jugador A intenta cambiar la iniciativa del combatiente del Jugador B a 99
-        await hub.UpdateCombatantInitiative(partyId.ToString(), combatantB.Id.ToString(), 99);
+        var act = async () => await hub.UpdateCombatantInitiative(partyId.ToString(), combatantB.Id.ToString(), 99);
+        await act.Should().ThrowAsync<HubException>().WithMessage("*FORBIDDEN*");
 
         // Assert: La iniciativa de B permanece inalterada en 8
         var state = manager.GetState(partyId)!;
@@ -653,7 +654,8 @@ public class LiveCombatHubTests
         };
 
         // Act: Jugador intenta eliminar al Orco
-        await hub.RemoveCombatant(partyId.ToString(), c1.Id.ToString());
+        var act = async () => await hub.RemoveCombatant(partyId.ToString(), c1.Id.ToString());
+        await act.Should().ThrowAsync<HubException>().WithMessage("*FORBIDDEN*");
 
         // Assert: El combatiente NO se eliminó
         var state = manager.GetState(partyId)!;
@@ -820,7 +822,8 @@ public class LiveCombatHubTests
         };
 
         // Act: Jugador intenta auto-ordenar
-        await hub.AutoSortInitiative(partyId.ToString(), SortMode.PushNullsToBottom);
+        var act = async () => await hub.AutoSortInitiative(partyId.ToString(), SortMode.PushNullsToBottom);
+        await act.Should().ThrowAsync<HubException>().WithMessage("*FORBIDDEN*");
 
         // Assert: El orden no cambió
         var state = manager.GetState(partyId)!;
@@ -941,8 +944,11 @@ public class LiveCombatHubTests
             default);
 
         // Act 2: El jugador intenta ejecutar acciones exclusivas del DM
-        await hub.StartCombat(party.Id.ToString());
-        await hub.ModifyHp(party.Id.ToString(), hiddenBoss.Id, -20);
+        var actStart = async () => await hub.StartCombat(party.Id.ToString());
+        await actStart.Should().ThrowAsync<HubException>().WithMessage("*FORBIDDEN*");
+
+        var actHp = async () => await hub.ModifyHp(party.Id.ToString(), hiddenBoss.Id, -20);
+        await actHp.Should().ThrowAsync<HubException>().WithMessage("*FORBIDDEN*");
 
         // Assert: El combate sigue sin iniciar y el HP del boss no cambió
         var state = manager.GetState(party.Id)!;

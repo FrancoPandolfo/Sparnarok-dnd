@@ -313,18 +313,11 @@ test.describe('Live Combat Refinements Suite (Player Initiative Editing, Combata
     const deleteBtn = goblinRow.locator('button[id^="remove-combatant-btn-"]');
     await expect(deleteBtn).toBeVisible();
 
-    // Configurar listener para aceptar la confirmación
-    let deleteDialogHandled = false;
-    dmPage.once('dialog', async (dialog) => {
-      deleteDialogHandled = true;
-      expect(dialog.message()).toContain('Goblin Boss');
-      await dialog.accept();
-    });
-
+    // Hacer click en eliminar y confirmar en el ConfirmDialog accesible
     await deleteBtn.click();
-
-    // Confirmar que el diálogo fue interceptado y aceptado
-    expect(deleteDialogHandled).toBe(true);
+    await expect(dmPage.locator('#confirm-dialog')).toBeVisible();
+    await expect(dmPage.locator('#confirm-dialog-message')).toContainText('Goblin Boss');
+    await dmPage.locator('#confirm-dialog-confirm-btn').click();
 
     // Verificar que "Goblin Boss" desapareció de la tabla del DM
     await expect(dmTable).not.toContainText('Goblin Boss');

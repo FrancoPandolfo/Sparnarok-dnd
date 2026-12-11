@@ -51,13 +51,97 @@ import type {
 export const BASE_URL = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/+$/, '');
 export const API_BASE_URL = `${BASE_URL}/api/v1`;
 
+export interface ApiHttpErrorOptions {
+  errorCode?: string;
+  correlationId?: string;
+  validationErrors?: Record<string, string[]>;
+}
+
 export class ApiHttpError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  errorCode?: string;
+  correlationId?: string;
+  validationErrors?: Record<string, string[]>;
+
+  constructor(message: string, status: number, options?: ApiHttpErrorOptions) {
     super(message);
     this.name = 'ApiHttpError';
     this.status = status;
+    this.errorCode = options?.errorCode;
+    this.correlationId = options?.correlationId;
+    this.validationErrors = options?.validationErrors;
   }
+}
+
+const unauthorizedListeners = new Set<() => void>();
+
+function notifyUnauthorizedIfAuthenticated(response: Response): void {
+  if (response.status !== 401 || !currentAuthToken) return;
+  const url = response.url || '';
+  if (url.includes('/api/auth/login') || url.includes('/api/auth/register')) return;
+  unauthorizedListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // No interrumpir otros suscriptores
+    }
+  });
+}
+
+/**
+ * Parsea de forma uniforme respuestas RFC 7807 (ProblemDetails / ValidationProblemDetails)
+ * o errores HTTP planos en un <see cref="ApiHttpError"/> enriquecido con correlationId y errorCode.
+ */
+export async function parseApiError(
+  response: Response,
+  fallbackMessage: string
+): Promise<ApiHttpError> {
+  const contentType = response.headers.get('content-type') || '';
+  const isJson =
+    contentType.includes('application/json') ||
+    contentType.includes('application/problem+json');
+
+  const headerCorrelationId = response.headers.get('X-Correlation-ID') || undefined;
+
+  let errorData: Record<string, any> | null = null;
+  if (isJson) {
+    errorData = await response.json().catch(() => null);
+  } else {
+    const text = await response.text().catch(() => '');
+    if (text && text.trim().startsWith('{')) {
+      errorData = safeParseJson<Record<string, any> | null>(text, null);
+    }
+  }
+
+  let validationDetail: string | null = null;
+  let validationErrors: Record<string, string[]> | undefined;
+  if (errorData?.errors && typeof errorData.errors === 'object') {
+    validationErrors = errorData.errors as Record<string, string[]>;
+    const firstKey = Object.keys(validationErrors)[0];
+    const firstList = firstKey ? validationErrors[firstKey] : null;
+    if (Array.isArray(firstList) && typeof firstList[0] === 'string') {
+      validationDetail = firstList[0];
+    }
+  }
+
+  const msg =
+    errorData?.detail ||
+    validationDetail ||
+    errorData?.title ||
+    errorData?.message ||
+    `${fallbackMessage} (HTTP ${response.status})`;
+
+  const correlationId =
+    (typeof errorData?.correlationId === 'string' ? errorData.correlationId : undefined) ||
+    headerCorrelationId;
+  const errorCode =
+    typeof errorData?.errorCode === 'string' ? errorData.errorCode : undefined;
+
+  return new ApiHttpError(msg, response.status, {
+    errorCode,
+    correlationId,
+    validationErrors,
+  });
 }
 
 async function throwIfHttpError(response: Response, fallbackMessage: string): Promise<void> {
@@ -67,27 +151,24 @@ async function throwIfHttpError(response: Response, fallbackMessage: string): Pr
     contentType.includes('application/json') ||
     contentType.includes('application/problem+json');
 
-  // El proxy de Vite devuelve HTTP 500 vacío (no JSON) ante ECONNREFUSED cuando el backend está apagado (ej. E2E offline)
-  if (response.status >= 500 && !isJson) {
-    return;
-  }
-
-  const errorData = await response.json().catch(() => null);
-  let validationDetail: string | null = null;
-  if (errorData?.errors && typeof errorData.errors === 'object') {
-    const firstKey = Object.keys(errorData.errors)[0];
-    const firstList = firstKey ? errorData.errors[firstKey] : null;
-    if (Array.isArray(firstList) && typeof firstList[0] === 'string') {
-      validationDetail = firstList[0];
+  // El proxy de Vite en desarrollo devuelve HTTP 500/502 con cuerpo vacío (sin HTML ni JSON) ante ECONNREFUSED cuando el backend local está apagado (ej. E2E offline).
+  // Nunca confundir respuestas HTML de proxy en producción (502/503/504) ni JSON ProblemDetails con modo offline.
+  const isDevMode = Boolean((import.meta as any).env?.DEV);
+  if (
+    isDevMode &&
+    !isJson &&
+    !contentType.includes('text/html') &&
+    (response.status === 500 || response.status === 502)
+  ) {
+    const bodyText = await response.clone().text().catch(() => '');
+    if (bodyText.trim().length === 0) {
+      return;
     }
   }
-  const msg =
-    errorData?.detail ||
-    validationDetail ||
-    errorData?.title ||
-    errorData?.message ||
-    `${fallbackMessage} (HTTP ${response.status})`;
-  throw new ApiHttpError(msg, response.status);
+
+  const apiError = await parseApiError(response, fallbackMessage);
+  notifyUnauthorizedIfAuthenticated(response);
+  throw apiError;
 }
 
 let currentAuthToken: string | null = null;
@@ -890,6 +971,16 @@ export const apiClient = {
    */
   setAuthToken(token: string | null): void {
     currentAuthToken = token;
+  },
+
+  /**
+   * Suscribe un listener global que se dispara cuando cualquier endpoint protegido responde HTTP 401.
+   */
+  onUnauthorized(listener: () => void): () => void {
+    unauthorizedListeners.add(listener);
+    return () => {
+      unauthorizedListeners.delete(listener);
+    };
   },
 
   /**

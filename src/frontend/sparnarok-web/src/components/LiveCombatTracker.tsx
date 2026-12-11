@@ -18,6 +18,8 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { liveCombatHubService } from '../services/liveCombatHubService';
+import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { apiClient } from '../services/apiClient';
 import type {
   LiveCombatDmProjectionDto,
@@ -396,6 +398,18 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 }) => {
   const effectivePartyId = partyId || 'quick-session';
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const { showToast } = useToast();
+
+  const notifyCombatError = (err: unknown, fallback?: string) => {
+    showToast({
+      type: 'error',
+      message:
+        err instanceof Error
+          ? err.message
+          : fallback || t('errors.actionFailed', 'No se pudo completar la operación.'),
+    });
+  };
 
   // Estado local para actualización optimista del ordenamiento
   const [localCombatants, setLocalCombatants] = useState<
@@ -705,37 +719,58 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   };
 
   const handleStartCombat = async () => {
-    appendLog('turn', t('liveCombat.logCombatStarted', 'Combate iniciado.'));
-    await liveCombatHubService.startCombat(effectivePartyId);
+    try {
+      await liveCombatHubService.startCombat(effectivePartyId);
+      appendLog('turn', t('liveCombat.logCombatStarted', 'Combate iniciado.'));
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const handleNextTurn = async () => {
-    appendLog('turn', t('liveCombat.logNextTurn', 'Avance al siguiente turno.'));
-    await liveCombatHubService.nextTurn(effectivePartyId);
+    try {
+      await liveCombatHubService.nextTurn(effectivePartyId);
+      appendLog('turn', t('liveCombat.logNextTurn', 'Avance al siguiente turno.'));
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const handlePreviousTurn = async () => {
-    appendLog('turn', t('liveCombat.logPreviousTurn', 'Retroceso al turno anterior.'));
-    await liveCombatHubService.previousTurn(effectivePartyId);
+    try {
+      await liveCombatHubService.previousTurn(effectivePartyId);
+      appendLog('turn', t('liveCombat.logPreviousTurn', 'Retroceso al turno anterior.'));
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const handleEndCombat = async () => {
-    appendLog('info', t('liveCombat.logCombatEnded', 'Combate finalizado.'));
-    await liveCombatHubService.endCombat(effectivePartyId);
+    try {
+      await liveCombatHubService.endCombat(effectivePartyId);
+      appendLog('info', t('liveCombat.logCombatEnded', 'Combate finalizado.'));
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const handleResetEncounter = async () => {
-    const confirmed = window.confirm(
-      t(
+    const confirmed = await confirm({
+      message: t(
         'liveCombat.confirmResetEncounter',
         '¿Reiniciar el encuentro? Se restaurarán los HP al máximo, se limpiarán las condiciones y volverá a la Ronda 1.'
-      )
-    );
+      ),
+      variant: 'danger',
+    });
     if (!confirmed) return;
 
-    setConcentrationAlert(null);
-    appendLog('info', t('liveCombat.logEncounterReset', 'Encuentro reiniciado (HP al máximo y condiciones limpiadas).'));
-    await liveCombatHubService.resetEncounter(effectivePartyId);
+    try {
+      await liveCombatHubService.resetEncounter(effectivePartyId);
+      setConcentrationAlert(null);
+      appendLog('info', t('liveCombat.logEncounterReset', 'Encuentro reiniciado (HP al máximo y condiciones limpiadas).'));
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const handlePartyRest = async (restType: 'short' | 'long') => {
@@ -750,18 +785,23 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
             '¿Aplicar Descanso Corto a la Party? Los héroes recuperarán hasta un 50% de su HP máximo.'
           );
 
-    if (!window.confirm(msg)) return;
+    const confirmed = await confirm({ message: msg, variant: 'primary' });
+    if (!confirmed) return;
 
-    if (restType === 'long') {
-      setConcentrationAlert(null);
+    try {
+      await liveCombatHubService.applyPartyRest(effectivePartyId, restType);
+      if (restType === 'long') {
+        setConcentrationAlert(null);
+      }
+      appendLog(
+        'heal',
+        restType === 'long'
+          ? t('liveCombat.logLongRest', 'Descanso Largo aplicado a la Party (100% HP y estados limpiados).')
+          : t('liveCombat.logShortRest', 'Descanso Corto aplicado a la Party (+50% HP máx).')
+      );
+    } catch (err) {
+      notifyCombatError(err);
     }
-    appendLog(
-      'heal',
-      restType === 'long'
-        ? t('liveCombat.logLongRest', 'Descanso Largo aplicado a la Party (100% HP y estados limpiados).')
-        : t('liveCombat.logShortRest', 'Descanso Corto aplicado a la Party (+50% HP máx).')
-    );
-    await liveCombatHubService.applyPartyRest(effectivePartyId, restType);
   };
 
   useDmCombatHotkeys({
@@ -786,75 +826,98 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   const handleModifyHp = async (combatantId: string, delta: number) => {
     const target = localCombatants.find((c) => c.id === combatantId);
     let effectiveDelta = delta;
+    let pendingLog: { type: LiveCombatLogType; message: string } | null = null;
+    let pendingConcentrationAlert: { combatantName: string; dc: number; damage: number } | null = null;
 
-    if (target) {
-      if (delta < 0) {
-        const damage = Math.abs(delta);
-        const parsedStatus = parseCombatantStatus(target.conditions);
+    try {
+      if (target) {
+        if (delta < 0) {
+          const damage = Math.abs(delta);
+          const parsedStatus = parseCombatantStatus(target.conditions);
 
-        if (parsedStatus.tempHp > 0) {
-          const { nextTempHp, remainingDamageToHp, absorbed } = applyDamageWithTempHp(
-            parsedStatus.tempHp,
-            damage
-          );
-          const nextConditions = serializeCombatantStatus({
-            ...parsedStatus,
-            tempHp: nextTempHp,
-          });
-          setLocalCombatants((prev) =>
-            prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
-          );
-          await liveCombatHubService.updateCombatantConditions(
-            effectivePartyId,
-            combatantId,
-            nextConditions
-          );
-          appendLog(
-            'damage',
-            `${target.name} -${damage} HP (🛡️ ${absorbed} Temp HP absorbido, -${remainingDamageToHp} HP real)`
-          );
-          effectiveDelta = -remainingDamageToHp;
-        } else {
-          appendLog('damage', `${target.name} -${damage} HP`);
+          if (parsedStatus.tempHp > 0) {
+            const { nextTempHp, remainingDamageToHp, absorbed } = applyDamageWithTempHp(
+              parsedStatus.tempHp,
+              damage
+            );
+            const nextConditions = serializeCombatantStatus({
+              ...parsedStatus,
+              tempHp: nextTempHp,
+            });
+            await liveCombatHubService.updateCombatantConditions(
+              effectivePartyId,
+              combatantId,
+              nextConditions
+            );
+            setLocalCombatants((prev) =>
+              prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
+            );
+            pendingLog = {
+              type: 'damage',
+              message: `${target.name} -${damage} HP (🛡️ ${absorbed} Temp HP absorbido, -${remainingDamageToHp} HP real)`,
+            };
+            effectiveDelta = -remainingDamageToHp;
+          } else {
+            pendingLog = { type: 'damage', message: `${target.name} -${damage} HP` };
+          }
+
+          if (parsedStatus.isConcentrating) {
+            pendingConcentrationAlert = {
+              combatantName: target.name,
+              dc: calculateConcentrationDc(damage),
+              damage,
+            };
+          }
+        } else if (delta > 0) {
+          pendingLog = { type: 'heal', message: `${target.name} +${delta} HP` };
         }
-
-        if (parsedStatus.isConcentrating) {
-          setConcentrationAlert({
-            combatantName: target.name,
-            dc: calculateConcentrationDc(damage),
-            damage,
-          });
-        }
-      } else if (delta > 0) {
-        appendLog('heal', `${target.name} +${delta} HP`);
       }
-    }
 
-    if (effectiveDelta !== 0) {
-      await liveCombatHubService.modifyHp(effectivePartyId, combatantId, effectiveDelta);
+      if (effectiveDelta !== 0) {
+        await liveCombatHubService.modifyHp(effectivePartyId, combatantId, effectiveDelta);
+      }
+
+      if (pendingLog) {
+        appendLog(pendingLog.type, pendingLog.message);
+      }
+      if (pendingConcentrationAlert) {
+        setConcentrationAlert(pendingConcentrationAlert);
+      }
+    } catch (err) {
+      notifyCombatError(err);
     }
   };
 
   const handleUpdateConditions = async (combatantId: string, nextConditions: string | null) => {
     const target = localCombatants.find((c) => c.id === combatantId);
-    if (target) {
-      appendLog(
-        'condition',
-        `${target.name}: ${nextConditions || t('liveCombat.logConditionsCleared', 'sin estados activos')}`
-      );
-    }
+    const previousCombatants = localCombatants;
     setLocalCombatants((prev) =>
       prev.map((c) => (c.id === combatantId ? { ...c, conditions: nextConditions } : c))
     );
-    await liveCombatHubService.updateCombatantConditions(
-      effectivePartyId,
-      combatantId,
-      nextConditions
-    );
+    try {
+      await liveCombatHubService.updateCombatantConditions(
+        effectivePartyId,
+        combatantId,
+        nextConditions
+      );
+      if (target) {
+        appendLog(
+          'condition',
+          `${target.name}: ${nextConditions || t('liveCombat.logConditionsCleared', 'sin estados activos')}`
+        );
+      }
+    } catch (err) {
+      setLocalCombatants(previousCombatants);
+      notifyCombatError(err);
+    }
   };
 
   const handleToggleVisibility = async (combatantId: string, currentVisibility: boolean) => {
-    await liveCombatHubService.toggleVisibility(effectivePartyId, combatantId, !currentVisibility);
+    try {
+      await liveCombatHubService.toggleVisibility(effectivePartyId, combatantId, !currentVisibility);
+    } catch (err) {
+      notifyCombatError(err);
+    }
   };
 
   const isOwnCombatant = (c: LiveCombatantDmDto | LiveCombatantPlayerDto) => {
@@ -876,6 +939,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       await liveCombatHubService.updateCombatantInitiative(effectivePartyId, combatantId, numericInit);
     } catch (err) {
       console.error('[LiveCombatTracker] Error al actualizar iniciativa:', err);
+      notifyCombatError(err);
     }
   };
 
@@ -884,13 +948,14 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       'liveCombat.confirmRemoveCombatant',
       { name, defaultValue: `¿Estás seguro de que deseas eliminar a ${name} del combate?` }
     );
-    const confirmed = typeof window !== 'undefined' ? window.confirm(confirmMsg) : true;
+    const confirmed = await confirm({ message: confirmMsg, variant: 'danger' });
     if (!confirmed) return;
 
     try {
       await liveCombatHubService.removeCombatant(effectivePartyId, combatantId);
     } catch (err) {
       console.error('[LiveCombatTracker] Error al eliminar combatiente:', err);
+      notifyCombatError(err);
     }
   };
 

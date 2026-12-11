@@ -53,7 +53,7 @@ public class SimulationController : ControllerBase
     {
         if (request.Iterations <= 0 || request.Iterations > 50000)
         {
-            ModelState.AddModelError(nameof(request.Iterations), "El número de iteraciones debe ser entre 1 y 50,000.");
+            ModelState.AddModelError(nameof(request.Iterations), _localizer["SimulationIterationsRange"]);
             return ValidationProblem(ModelState);
         }
 
@@ -62,7 +62,7 @@ public class SimulationController : ControllerBase
 
         if (!hasTeamA || !hasTeamB)
         {
-            ModelState.AddModelError("Teams", "Se debe especificar al menos un combatiente para el Equipo A y para el Equipo B.");
+            ModelState.AddModelError("Teams", _localizer["SimulationTeamsRequired"]);
             return ValidationProblem(ModelState);
         }
 
@@ -82,7 +82,7 @@ public class SimulationController : ControllerBase
         {
             _logger.LogWarning(knf, "Entidad de combate no encontrada para simulación.");
             return Problem(
-                title: "Entidad no encontrada",
+                title: _localizer["Errors.NotFoundTitle"],
                 detail: knf.Message,
                 statusCode: StatusCodes.Status404NotFound);
         }

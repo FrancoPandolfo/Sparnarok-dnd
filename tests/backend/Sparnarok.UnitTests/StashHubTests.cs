@@ -76,9 +76,10 @@ public class StashHubTests
         };
 
         // Act
-        await hub.JoinPartyGroup("not-a-guid");
+        var act = async () => await hub.JoinPartyGroup("not-a-guid");
 
         // Assert
+        await act.Should().ThrowAsync<HubException>().WithMessage("*BAD_REQUEST*");
         await groupManager.DidNotReceiveWithAnyArgs().AddToGroupAsync(default!, default!, default);
     }
 
