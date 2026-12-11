@@ -949,6 +949,191 @@ public class LiveCombatHubTests
         state.Status.Should().Be(LiveCombatStatus.WaitingForInitiative);
         state.Combatants.First().CurrentHp.Should().Be(40);
     }
+
+    [Fact]
+    public async Task JoinCombat_WhenSwitchingFromDmToPlayer_RemovesConnectionFromDmGroup()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+        var hero = new LiveCombatant(Guid.NewGuid(), "Aragorn", 40, 16, true, true);
+        manager.InitializeCombat(partyId, "Party", new[] { hero });
+
+        var callerProxy = Substitute.For<ISingleClientProxy>();
+        var hubClients = Substitute.For<IHubCallerClients>();
+        hubClients.Caller.Returns(callerProxy);
+
+        var groups = Substitute.For<IGroupManager>();
+        var items = new Dictionary<object, object?>();
+        var context = Substitute.For<HubCallerContext>();
+        context.ConnectionId.Returns("conn-switch-1");
+        context.Items.Returns(items);
+
+        var hub = new LiveCombatHub(manager)
+        {
+            Clients = hubClients,
+            Groups = groups,
+            Context = context
+        };
+
+        await hub.JoinCombat(partyId.ToString(), "DungeonMaster");
+        await hub.JoinCombat(partyId.ToString(), "Player");
+
+        await groups.Received(1).RemoveFromGroupAsync("conn-switch-1", LiveCombatHub.GetDmGroupName(partyId), default);
+        await groups.Received(1).AddToGroupAsync("conn-switch-1", LiveCombatHub.GetPlayerGroupName(partyId), default);
+    }
+
+    [Fact]
+    public void CreatePlayerProjection_RemapsCurrentTurnIndexAndHidesHiddenMonsterPositions()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+
+        var hiddenBoss = new LiveCombatant(Guid.NewGuid(), "Hidden Boss", 60, 17, isPlayerCharacter: false, isVisibleToPlayers: false, initiative: 25);
+        var hero = new LiveCombatant(Guid.NewGuid(), "Gimli", 50, 18, isPlayerCharacter: true, isVisibleToPlayers: true, initiative: 12);
+
+        manager.InitializeCombat(partyId, "Party", new[] { hiddenBoss, hero });
+        manager.StartCombat(partyId); // DM index 0 = hiddenBoss
+
+        // Turno 0 (monstruo oculto): el índice para jugadores debe ser -1 (redactado)
+        var projDuringHidden = manager.CreatePlayerProjection(partyId);
+        projDuringHidden.CurrentTurnIndex.Should().Be(-1);
+        projDuringHidden.ActiveCombatantId.Should().BeNull();
+        projDuringHidden.Combatants.Should().ContainSingle(c => c.Name == "Gimli" && c.SortOrder == 0);
+
+        // Turno 1 (héroe): en DM es índice 1, pero en proyección de jugador debe ser índice 0 (sin delatar al monstruo oculto)
+        manager.NextTurn(partyId);
+        var projDuringHero = manager.CreatePlayerProjection(partyId);
+        projDuringHero.CurrentTurnIndex.Should().Be(0);
+        projDuringHero.ActiveCombatantId.Should().Be(hero.Id);
+    }
+
+    [Fact]
+    public async Task InitializeCombat_WithNullRequest_ThrowsHubException()
+    {
+        var manager = new LiveCombatManager();
+        var context = Substitute.For<HubCallerContext>();
+        context.Items.Returns(new Dictionary<object, object?> { ["Role"] = "DungeonMaster" });
+
+        var hub = new LiveCombatHub(manager) { Context = context };
+
+        var act = () => hub.InitializeCombat(Guid.NewGuid().ToString(), null);
+        await act.Should().ThrowAsync<HubException>();
+    }
+
+    [Fact]
+    public async Task JoinEncounter_WhenPlayerTriesToOverwriteBossOrOtherPlayerCombatant_ThrowsHubExceptionAndDoesNotMutate()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+        var attackerUserId = Guid.NewGuid();
+        var victimUserId = Guid.NewGuid();
+
+        var boss = new LiveCombatant(Guid.NewGuid(), "Ancient Red Dragon", maxHp: 500, armorClass: 22, isPlayerCharacter: false, isVisibleToPlayers: true, initiative: 20);
+        var victimHero = new LiveCombatant(Guid.NewGuid(), "Legolas", maxHp: 45, armorClass: 16, isPlayerCharacter: true, isVisibleToPlayers: true, assignedPlayerUserId: victimUserId, initiative: 18);
+        manager.InitializeCombat(partyId, "Party", new[] { boss, victimHero });
+
+        var claims = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity(new[]
+            {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, attackerUserId.ToString())
+            }, "TestAuth"));
+
+        var context = Substitute.For<HubCallerContext>();
+        context.User.Returns(claims);
+        context.Items.Returns(new Dictionary<object, object?> { ["PartyId"] = partyId, ["Role"] = "Player" });
+
+        var hub = new LiveCombatHub(manager)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        // Intento 1: Sobrescribir el jefe con 0 HP
+        var hijackBossDto = new LiveCombatantPlayerDto(boss.Id, "Dead Boss", 1, true, 0, 500, "Down", null);
+        await FluentActions.Awaiting(() => hub.JoinEncounter(partyId.ToString(), hijackBossDto))
+            .Should().ThrowAsync<HubException>();
+
+        // Intento 2: Sobrescribir el héroe de otro jugador
+        var hijackVictimDto = new LiveCombatantPlayerDto(victimHero.Id, "Hacked", 1, true, 0, 45, "Down", null);
+        await FluentActions.Awaiting(() => hub.JoinEncounter(partyId.ToString(), hijackVictimDto))
+            .Should().ThrowAsync<HubException>();
+
+        // Assert: Ni el jefe ni el héroe ajeno fueron modificados
+        var state = manager.GetState(partyId)!;
+        state.Combatants.First(c => c.Id == boss.Id).CurrentHp.Should().Be(500);
+        state.Combatants.First(c => c.Id == boss.Id).Name.Should().Be("Ancient Red Dragon");
+        state.Combatants.First(c => c.Id == victimHero.Id).CurrentHp.Should().Be(45);
+        state.Combatants.First(c => c.Id == victimHero.Id).Name.Should().Be("Legolas");
+    }
+
+    [Fact]
+    public async Task JoinEncounter_WhenCallerIsNotPartyMember_ThrowsHubException()
+    {
+        var dmUserId = Guid.NewGuid();
+        var outsiderUserId = Guid.NewGuid();
+        var party = new Sparnarok.Api.Domain.Entities.Party(Guid.NewGuid(), "Private Party", dmUserId);
+
+        var partyRepo = Substitute.For<Sparnarok.Api.Application.Interfaces.IPartyRepository>();
+        partyRepo.GetByIdAsync(party.Id, Arg.Any<CancellationToken>()).Returns(party);
+
+        var serviceProvider = Substitute.For<IServiceProvider>();
+        serviceProvider.GetService(typeof(Sparnarok.Api.Application.Interfaces.IPartyRepository)).Returns(partyRepo);
+        var scope = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+        scope.ServiceProvider.Returns(serviceProvider);
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactory.CreateScope().Returns(scope);
+
+        var manager = new LiveCombatManager();
+        manager.InitializeCombat(party.Id, party.Name, Array.Empty<LiveCombatant>());
+
+        var claims = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity(new[]
+            {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, outsiderUserId.ToString())
+            }, "TestAuth"));
+
+        var context = Substitute.For<HubCallerContext>();
+        context.User.Returns(claims);
+
+        var hub = new LiveCombatHub(manager, scopeFactory)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        var dto = new LiveCombatantPlayerDto(Guid.NewGuid(), "Intruder", 15, true, 30, 30, "Healthy", null);
+        await FluentActions.Awaiting(() => hub.JoinEncounter(party.Id.ToString(), dto))
+            .Should().ThrowAsync<HubException>();
+
+        manager.GetState(party.Id)!.Combatants.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("null")]
+    [InlineData("undefined")]
+    [InlineData("not-a-valid-guid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public void TryResolvePartyId_WithInvalidIdentifier_ReturnsFalse(string invalidId)
+    {
+        LiveCombatHub.TryResolvePartyId(invalidId, out var resolved).Should().BeFalse();
+        resolved.Should().Be(Guid.Empty);
+    }
+
+    [Fact]
+    public void TryResolvePartyId_WithNullQuickSessionOrValidGuid_ReturnsTrue()
+    {
+        LiveCombatHub.TryResolvePartyId(null, out var nullResolved).Should().BeTrue();
+        nullResolved.Should().Be(LiveCombatHub.QuickSessionGuid);
+
+        LiveCombatHub.TryResolvePartyId("quick-session", out var quickResolved).Should().BeTrue();
+        quickResolved.Should().Be(LiveCombatHub.QuickSessionGuid);
+
+        var expectedGuid = Guid.NewGuid();
+        LiveCombatHub.TryResolvePartyId(expectedGuid.ToString(), out var guidResolved).Should().BeTrue();
+        guidResolved.Should().Be(expectedGuid);
+    }
 }
 
 

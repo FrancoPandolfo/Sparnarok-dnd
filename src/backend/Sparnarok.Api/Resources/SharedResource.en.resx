@@ -46,4 +46,49 @@
   <data name="InvalidCsvFile" xml:space="preserve">
     <value>The provided file is not a valid CSV or is empty.</value>
   </data>
+  <data name="AccessDeniedTitle" xml:space="preserve">
+    <value>Access denied</value>
+  </data>
+  <data name="CreatureModifyForbidden" xml:space="preserve">
+    <value>You are not authorized to modify a creature belonging to another user.</value>
+  </data>
+  <data name="CreatureDeleteForbidden" xml:space="preserve">
+    <value>You are not authorized to delete a creature belonging to another user.</value>
+  </data>
+  <data name="CreatureEquipForbidden" xml:space="preserve">
+    <value>You are not authorized to equip a creature belonging to another user.</value>
+  </data>
+  <data name="GlobalCreatureModifyForbidden" xml:space="preserve">
+    <value>Global catalog creatures can only be modified by an administrator.</value>
+  </data>
+  <data name="GlobalCreatureDeleteForbidden" xml:space="preserve">
+    <value>Global catalog creatures can only be deleted by an administrator.</value>
+  </data>
+  <data name="GlobalCreatureEquipForbidden" xml:space="preserve">
+    <value>Global catalog creatures can only be equipped by an administrator.</value>
+  </data>
+  <data name="CurrentPasswordRequired" xml:space="preserve">
+    <value>You must provide your current password to change it.</value>
+  </data>
+  <data name="CurrentPasswordInvalidTitle" xml:space="preserve">
+    <value>Incorrect current password</value>
+  </data>
+  <data name="CurrentPasswordInvalidDetail" xml:space="preserve">
+    <value>The current password provided is not valid.</value>
+  </data>
+  <data name="GoogleEmailNotVerifiedTitle" xml:space="preserve">
+    <value>Unverified Google email</value>
+  </data>
+  <data name="GoogleEmailNotVerifiedDetail" xml:space="preserve">
+    <value>Your Google account must have a verified email address to sign in or link.</value>
+  </data>
+  <data name="InvalidCombatRequest" xml:space="preserve">
+    <value>The live combat request is invalid.</value>
+  </data>
+  <data name="InvalidPartyIdentifier" xml:space="preserve">
+    <value>The provided Party identifier is invalid.</value>
+  </data>
+  <data name="CombatAccessDenied" xml:space="preserve">
+    <value>You are not authorized to access or modify this live combat.</value>
+  </data>
 </root>

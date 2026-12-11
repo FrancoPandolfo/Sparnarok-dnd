@@ -110,4 +110,33 @@ public class ConventionalAuthTests
         // Assert
         result.Should().BeNull();
     }
+
+    [Fact]
+    public async Task GoogleAuthService_WhenEnvironmentIsNull_RejectsMockTokensByDefault()
+    {
+        var config = new ConfigurationBuilder().Build();
+        var service = new Sparnarok.Api.Infrastructure.Services.GoogleAuthService(
+            config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Sparnarok.Api.Infrastructure.Services.GoogleAuthService>.Instance,
+            environment: null);
+
+        var result = await service.ValidateGoogleTokenAsync("mock-google-token:victim@sparnarok.dnd:Attacker:sub-1");
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GoogleAuthService_WhenInStagingWithoutClientId_RejectsToken()
+    {
+        var config = new ConfigurationBuilder().Build();
+        var env = Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        env.EnvironmentName.Returns(Microsoft.Extensions.Hosting.Environments.Staging);
+
+        var service = new Sparnarok.Api.Infrastructure.Services.GoogleAuthService(
+            config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Sparnarok.Api.Infrastructure.Services.GoogleAuthService>.Instance,
+            env);
+
+        var result = await service.ValidateGoogleTokenAsync("real.looking.jwt.token");
+        result.Should().BeNull();
+    }
 }

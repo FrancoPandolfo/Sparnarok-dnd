@@ -61,6 +61,18 @@ public class CreatureRepository : ICreatureRepository
     }
 
     /// <inheritdoc />
+    public async Task<Creature?> GetByIdUnfilteredAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.Creatures
+            .Include(c => c.Actions)
+                .ThenInclude(a => a.AssociatedMastery)
+            .Include(c => c.KnownMasteries)
+            .Include(c => c.EquippedArmor)
+            .Include(c => c.EquippedShield)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task AddAsync(Creature creature, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(creature);

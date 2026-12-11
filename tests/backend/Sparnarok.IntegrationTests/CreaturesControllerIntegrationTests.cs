@@ -226,4 +226,120 @@ public class CreaturesControllerIntegrationTests : IClassFixture<CustomWebApplic
         var syncRes = await anonClient.PostAsync("/api/ingestion/open5e/monsters/sync?limit=1", null);
         syncRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task MutatingGlobalCatalogCreature_AsNonAdminUser_Returns403Forbidden()
+    {
+        // Arrange: Crear criatura del catálogo global (OwnerUserId == null)
+        var globalCreature = new Sparnarok.Api.Domain.Entities.Creature(
+            $"Global SRD Monster {Guid.NewGuid():N}",
+            CreatureSize.Medium,
+            CreatureType.Beast,
+            "Unaligned",
+            1,
+            30,
+            new Sparnarok.Api.Domain.ValueObjects.AbilityScores(14, 12, 12, 3, 10, 5),
+            new Sparnarok.Api.Domain.ValueObjects.HitPoints(22),
+            new Sparnarok.Api.Domain.ValueObjects.ArmorClass(13, 0, false),
+            ownerUserId: null);
+
+        Guid masteryId;
+        using (var setupScope = _factory.Services.CreateScope())
+        {
+            var db = setupScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+            db.Creatures.Add(globalCreature);
+            await db.SaveChangesAsync();
+            masteryId = await db.WeaponMasteries.Select(m => m.Id).FirstAsync();
+        }
+
+        using var regularClient = _factory.CreateAuthenticatedClient($"nonadmin_{Guid.NewGuid():N}@sparnarok.dnd", "Non Admin");
+
+        var updateRequest = new UpdateCreatureRequestDto(
+            Name: "Hacked SRD Monster",
+            Size: CreatureSize.Medium,
+            Type: CreatureType.Beast,
+            Alignment: "Unaligned",
+            ChallengeRating: 1,
+            SpeedFeet: 30,
+            Strength: 14,
+            Dexterity: 12,
+            Constitution: 12,
+            Intelligence: 3,
+            Wisdom: 10,
+            Charisma: 5,
+            MaxHitPoints: 1,
+            ArmorClassBase: 10,
+            ShieldBonus: 0,
+            AllowsDexterityModifier: false,
+            MaxDexterityModifier: null);
+
+        var actionRequest = new CreateActionRequestDto(
+            Name: "Injected Attack",
+            Type: ActionType.Action,
+            Description: "Unauthorized",
+            IsAttack: true,
+            ReachOrRangeFeet: 5,
+            DamageFormula: "1d4",
+            DamageType: DamageType.Slashing,
+            AttackModifierAbility: AbilityScoreType.Strength);
+
+        // Act & Assert: Todas las operaciones mutantes sobre catálogo global retornan 403 Forbidden
+        (await regularClient.PutAsJsonAsync($"/api/v1/creatures/{globalCreature.Id}", updateRequest, _jsonOptions)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await regularClient.DeleteAsync($"/api/v1/creatures/{globalCreature.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await regularClient.PostAsJsonAsync($"/api/v1/creatures/{globalCreature.Id}/actions", actionRequest, _jsonOptions)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await regularClient.DeleteAsync($"/api/v1/creatures/{globalCreature.Id}/actions/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await regularClient.PostAsync($"/api/v1/creatures/{globalCreature.Id}/masteries/{masteryId}", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await regularClient.PostAsync($"/api/v1/creatures/{globalCreature.Id}/equip?armorId={Guid.Empty}", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Verificar que Admin SÍ puede actualizar la criatura global
+        using var adminClient = _factory.CreateAdminClient();
+        var adminUpdateRes = await adminClient.PutAsJsonAsync($"/api/v1/creatures/{globalCreature.Id}", updateRequest, _jsonOptions);
+        adminUpdateRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Teardown
+        using var cleanupScope = _factory.Services.CreateScope();
+        var cleanupDb = cleanupScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+        var entity = await cleanupDb.Creatures.FirstOrDefaultAsync(c => c.Id == globalCreature.Id);
+        if (entity != null)
+        {
+            cleanupDb.Creatures.Remove(entity);
+            await cleanupDb.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MutatingAnotherUsersPrivateCreature_Returns403Forbidden()
+    {
+        using var ownerClient = _factory.CreateAuthenticatedClient($"owner_{Guid.NewGuid():N}@sparnarok.dnd", "Owner");
+        using var otherClient = _factory.CreateAuthenticatedClient($"other_{Guid.NewGuid():N}@sparnarok.dnd", "Other");
+
+        var createRes = await ownerClient.PostAsJsonAsync("/api/v1/creatures", new CreateCreatureRequestDto(
+            Name: "Owner Private Drake",
+            Size: CreatureSize.Large,
+            Type: CreatureType.Dragon,
+            Alignment: "Neutral",
+            ChallengeRating: 3,
+            SpeedFeet: 40,
+            Strength: 16,
+            Dexterity: 12,
+            Constitution: 14,
+            Intelligence: 8,
+            Wisdom: 10,
+            Charisma: 10,
+            MaxHitPoints: 45,
+            ArmorClassBase: 15), _jsonOptions);
+
+        createRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = await createRes.Content.ReadFromJsonAsync<CreatureResponseDto>(_jsonOptions);
+
+        var deleteByOther = await otherClient.DeleteAsync($"/api/v1/creatures/{created!.Id}");
+        deleteByOther.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var equipByOther = await otherClient.PostAsync($"/api/v1/creatures/{created.Id}/equip?armorId={Guid.Empty}", null);
+        equipByOther.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Cleanup by owner
+        var deleteByOwner = await ownerClient.DeleteAsync($"/api/v1/creatures/{created.Id}");
+        deleteByOwner.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
 }

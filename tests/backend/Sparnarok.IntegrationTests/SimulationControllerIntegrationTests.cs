@@ -29,6 +29,7 @@ public class SimulationControllerIntegrationTests : IClassFixture<CustomWebAppli
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 
         using var scope = factory.Services.CreateScope();
@@ -245,5 +246,74 @@ public class SimulationControllerIntegrationTests : IClassFixture<CustomWebAppli
 
         var response = await _client.PostAsJsonAsync("/api/simulation/montecarlo", request);
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task RunMontecarlo_WithAnotherUsersPrivateHero_ReturnsNotFound()
+    {
+        // Arrange: Usuario A crea un héroe privado y existe un monstruo global
+        using var userAClient = _factory.CreateAuthenticatedClient($"sim_owner_{Guid.NewGuid():N}@sparnarok.dnd", "Sim Owner");
+        using var userBClient = _factory.CreateAuthenticatedClient($"sim_other_{Guid.NewGuid():N}@sparnarok.dnd", "Sim Attacker");
+
+        var createHeroRes = await userAClient.PostAsJsonAsync("/api/v1/creatures/custom", new CreateCustomHeroRequestDto
+        {
+            Name = $"Private Hero {Guid.NewGuid():N}",
+            MaxHitPoints = 40,
+            ArmorClass = 16,
+            Strength = 16,
+            Dexterity = 12,
+            Constitution = 14,
+            Intelligence = 10,
+            Wisdom = 10,
+            Charisma = 10,
+            Level = 5,
+            ExpectedDpr = 18.5,
+            Archetype = "Fighter 2H"
+        });
+        createHeroRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var privateHero = await createHeroRes.Content.ReadFromJsonAsync<CreatureResponseDto>(_jsonOptions);
+
+        var publicMonster = new Creature(
+            $"Public Sim Target {Guid.NewGuid():N}",
+            CreatureSize.Medium,
+            CreatureType.Humanoid,
+            "Neutral Evil",
+            1.0,
+            30,
+            new AbilityScores(14, 12, 12, 10, 10, 10),
+            new HitPoints(25),
+            new ArmorClass(13, 0, false),
+            ownerUserId: null);
+        var publicWeapon = new Weapon($"Public Sim Sword {Guid.NewGuid():N}", "1d8", DamageType.Slashing);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+            db.Creatures.Add(publicMonster);
+            db.Weapons.Add(publicWeapon);
+            await db.SaveChangesAsync();
+        }
+
+        var request = new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: new List<CombatantRequestDto> { new(privateHero!.Id) },
+            TeamB: new List<CombatantRequestDto> { new(publicMonster.Id, publicWeapon.Id) });
+
+        // Act: Usuario B intenta simular usando el ID del héroe privado de Usuario A
+        var forbiddenSimRes = await userBClient.PostAsJsonAsync("/api/simulation/montecarlo", request);
+        forbiddenSimRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Act 2: Usuario A (propietario) sí puede simular con su propio héroe
+        var ownerSimRes = await userAClient.PostAsJsonAsync("/api/simulation/montecarlo", request);
+        ownerSimRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Teardown
+        using var cleanupScope = _factory.Services.CreateScope();
+        var cleanupDb = cleanupScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+        var creaturesToRemove = await cleanupDb.Creatures.Where(c => c.Id == privateHero.Id || c.Id == publicMonster.Id).ToListAsync();
+        var weaponsToRemove = await cleanupDb.Weapons.Where(w => w.Id == publicWeapon.Id).ToListAsync();
+        cleanupDb.Creatures.RemoveRange(creaturesToRemove);
+        cleanupDb.Weapons.RemoveRange(weaponsToRemove);
+        await cleanupDb.SaveChangesAsync();
     }
 }

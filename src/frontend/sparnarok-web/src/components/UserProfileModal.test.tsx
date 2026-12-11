@@ -70,4 +70,40 @@ describe('UserProfileModal Component Suite', () => {
       expect(screen.getByText(/¡Apodo global actualizado correctamente!/)).toBeInTheDocument();
     });
   });
+
+  it('requires currentPassword when user already has a password and sends both values', async () => {
+    setPasswordMock.mockReset();
+    setPasswordMock.mockResolvedValue({
+      token: 'jwt-token-2',
+      userId: 'user-xyz',
+      email: 'hero@dnd.com',
+      displayName: 'Aventurero Principal',
+      hasPassword: true,
+      hasGoogleLinked: false,
+    });
+
+    render(
+      <GoogleOAuthProvider clientId="mock-test-client-id">
+        <UserProfileModal isOpen={true} onClose={vi.fn()} />
+      </GoogleOAuthProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar Contraseña' }));
+
+    const currentPassInput = document.getElementById('current-password-input') as HTMLInputElement;
+    expect(currentPassInput).toBeInTheDocument();
+
+    const newPassInput = screen.getByPlaceholderText('Nueva contraseña (min. 6 caracteres)');
+    const confirmPassInput = screen.getByPlaceholderText('Confirmar nueva contraseña');
+
+    await userEvent.type(currentPassInput, 'OldPassword123!');
+    await userEvent.type(newPassInput, 'NewPassword456!');
+    await userEvent.type(confirmPassInput, 'NewPassword456!');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Contraseña' }));
+
+    await waitFor(() => {
+      expect(setPasswordMock).toHaveBeenCalledWith('NewPassword456!', 'OldPassword123!');
+    });
+  });
 });

@@ -26,10 +26,12 @@ builder.Services.AddMemoryCache();
 builder.Services.AddDbContext<SparnarokDbContext>(options =>
 {
     var databaseUrl = builder.Configuration["DATABASE_URL"];
+    var configuredConn = builder.Configuration.GetConnectionString("DefaultConnection");
     var rawConnectionString = !string.IsNullOrWhiteSpace(databaseUrl)
         ? databaseUrl
-        : builder.Configuration.GetConnectionString("DefaultConnection")
-          ?? "Host=localhost;Port=5432;Database=sparnarok_dev_db;Username=sparnarok;Password=sparnarok_secret";
+        : !string.IsNullOrWhiteSpace(configuredConn)
+            ? configuredConn
+            : "Host=localhost;Port=5432;Database=sparnarok_dev_db;Username=sparnarok;Password=sparnarok_secret";
     var connectionString = PostgresConnectionHelper.NormalizeConnectionString(rawConnectionString);
     options.UseNpgsql(connectionString);
 });
@@ -76,8 +78,26 @@ builder.Services.AddSingleton<IJwtTokenService, Sparnarok.Api.Infrastructure.Ser
 builder.Services.AddScoped<IGoogleAuthService, Sparnarok.Api.Infrastructure.Services.GoogleAuthService>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Sparnarok.Api.Domain.Entities.ApplicationUser>, Microsoft.AspNetCore.Identity.PasswordHasher<Sparnarok.Api.Domain.Entities.ApplicationUser>>();
 
-var jwtKey = builder.Configuration["Authentication:Jwt:Key"]
-    ?? Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultDevKey;
+var configuredJwtKey = builder.Configuration["Authentication:Jwt:Key"];
+var jwtKey = string.IsNullOrWhiteSpace(configuredJwtKey)
+    ? Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultDevKey
+    : configuredJwtKey;
+
+if (builder.Environment.IsProduction() &&
+    (string.IsNullOrWhiteSpace(configuredJwtKey) ||
+     configuredJwtKey == Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultDevKey ||
+     System.Text.Encoding.UTF8.GetByteCount(configuredJwtKey) < Sparnarok.Api.Infrastructure.Services.JwtTokenService.MinimumKeyLengthBytes))
+{
+    throw new InvalidOperationException(
+        "Configuración de seguridad inválida: Authentication:Jwt:Key debe establecerse en Producción con una clave segura de al menos 32 bytes distinta a la clave de desarrollo.");
+}
+
+if (System.Text.Encoding.UTF8.GetByteCount(jwtKey) < Sparnarok.Api.Infrastructure.Services.JwtTokenService.MinimumKeyLengthBytes)
+{
+    throw new InvalidOperationException(
+        $"Authentication:Jwt:Key debe tener al menos {Sparnarok.Api.Infrastructure.Services.JwtTokenService.MinimumKeyLengthBytes} bytes (256 bits).");
+}
+
 var jwtIssuer = builder.Configuration["Authentication:Jwt:Issuer"]
     ?? Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultIssuer;
 var jwtAudience = builder.Configuration["Authentication:Jwt:Audience"]
@@ -118,7 +138,10 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
+});
 
 // 5.2 Tiempo Real (SignalR) para Alijo Colaborativo y Sesiones en Vivo
 builder.Services.AddSignalR()
@@ -194,11 +217,6 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
-
-if (app.Environment.IsProduction() && jwtKey == Sparnarok.Api.Infrastructure.Services.JwtTokenService.DefaultDevKey)
-{
-    app.Logger.LogCritical("ALERTA DE SEGURIDAD: Authentication:Jwt:Key está usando la clave por defecto de desarrollo en Producción. Configure Authentication__Jwt__Key en las variables de entorno.");
-}
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {

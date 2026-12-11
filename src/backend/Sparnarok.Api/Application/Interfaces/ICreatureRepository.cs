@@ -29,6 +29,12 @@ public interface ICreatureRepository
     Task<Creature?> GetByIdAsync(Guid id, Guid? currentUserId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Obtiene una criatura por su identificador único sin aplicar filtros de propiedad,
+    /// permitiendo distinguir entre recurso inexistente (404) y acceso denegado (403) en operaciones mutantes.
+    /// </summary>
+    Task<Creature?> GetByIdUnfilteredAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Agrega una nueva criatura al almacén de persistencia.
     /// </summary>
     Task AddAsync(Creature creature, CancellationToken cancellationToken = default);

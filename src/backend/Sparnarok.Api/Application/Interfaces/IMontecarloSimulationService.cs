@@ -46,4 +46,17 @@ public interface IMontecarloSimulationService
     Task<MontecarloResultDto> SimulateAsync(
         MontecarloRequestDto request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Carga criaturas autorizadas para el usuario actual (catálogo global o propias) y armas desde la base de datos
+    /// relacional para ejecutar la simulación masiva de Monte Carlo.
+    /// </summary>
+    /// <param name="request">Parámetros de la simulación (individual 1v1 o grupal Party vs Encounter).</param>
+    /// <param name="currentUserId">Identificador del usuario autenticado para aislamiento multi-tenant.</param>
+    /// <param name="cancellationToken">Token de cancelación.</param>
+    /// <returns>Métricas consolidadas de la simulación.</returns>
+    Task<MontecarloResultDto> SimulateAsync(
+        MontecarloRequestDto request,
+        Guid? currentUserId,
+        CancellationToken cancellationToken = default);
 }

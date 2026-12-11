@@ -308,7 +308,7 @@ public class CreaturesController : ControllerBase
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -319,14 +319,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         var newAbilities = new AbilityScores(
@@ -381,7 +377,7 @@ public class CreaturesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
 
-        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -392,14 +388,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Delete");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para eliminar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         await _creatureRepository.DeleteAsync(creature, ct);
@@ -440,7 +432,7 @@ public class CreaturesController : ControllerBase
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -451,14 +443,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         WeaponMastery? associatedMastery = null;
@@ -516,7 +504,7 @@ public class CreaturesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
 
-        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -527,14 +515,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         creature.RemoveAction(actionId);
@@ -564,7 +548,7 @@ public class CreaturesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue) return Unauthorized();
 
-        var creature = await _creatureRepository.GetByIdAsync(id, userId, ct);
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
             return NotFound(new ProblemDetails
@@ -575,14 +559,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         var mastery = await _masteryRepository.GetByIdAsync(masteryId, ct);
@@ -636,7 +616,7 @@ public class CreaturesController : ControllerBase
             .Include(c => c.KnownMasteries)
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
-            .FirstOrDefaultAsync(c => c.Id == id && (c.OwnerUserId == null || c.OwnerUserId == userId.Value), ct);
+            .FirstOrDefaultAsync(c => c.Id == id, ct);
 
         if (creature is null)
         {
@@ -648,14 +628,10 @@ public class CreaturesController : ControllerBase
             });
         }
 
-        if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value != userId.Value)
+        var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Equip");
+        if (forbiddenResult is not null)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para equipar una criatura perteneciente a otro usuario."
-            });
+            return forbiddenResult;
         }
 
         if (armorId.HasValue)
@@ -704,5 +680,49 @@ public class CreaturesController : ControllerBase
 
         await _context.SaveChangesAsync(ct);
         return Ok(CreatureResponseDto.FromEntity(creature));
+    }
+
+    private ObjectResult? ValidateCreatureMutationAccess(Creature creature, Guid userId, string actionKind)
+    {
+        if (User.IsInRole("Admin"))
+        {
+            return null;
+        }
+
+        if (!creature.OwnerUserId.HasValue)
+        {
+            var globalKey = actionKind switch
+            {
+                "Delete" => "GlobalCreatureDeleteForbidden",
+                "Equip" => "GlobalCreatureEquipForbidden",
+                _ => "GlobalCreatureModifyForbidden"
+            };
+
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = _localizer["AccessDeniedTitle"],
+                Status = StatusCodes.Status403Forbidden,
+                Detail = _localizer[globalKey]
+            });
+        }
+
+        if (creature.OwnerUserId.Value != userId)
+        {
+            var ownerKey = actionKind switch
+            {
+                "Delete" => "CreatureDeleteForbidden",
+                "Equip" => "CreatureEquipForbidden",
+                _ => "CreatureModifyForbidden"
+            };
+
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = _localizer["AccessDeniedTitle"],
+                Status = StatusCodes.Status403Forbidden,
+                Detail = _localizer[ownerKey]
+            });
+        }
+
+        return null;
     }
 }

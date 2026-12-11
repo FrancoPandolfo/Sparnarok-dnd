@@ -198,8 +198,8 @@ public class Open5eAndCustomHeroIntegrationTests : IClassFixture<CustomWebApplic
         using (var authScope = customFactory.Services.CreateScope())
         {
             var jwtService = authScope.ServiceProvider.GetRequiredService<IJwtTokenService>();
-            var testUser = Sparnarok.Api.Domain.Entities.ApplicationUser.CreateConventional("sync-tester@sparnarok.dnd", "hash", "Sync Tester");
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwtService.GenerateToken(testUser));
+            var adminUser = Sparnarok.Api.Domain.Entities.ApplicationUser.CreateConventional(CustomWebApplicationFactory.DefaultAdminEmail, "hash", "Sync Admin");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwtService.GenerateToken(adminUser));
         }
 
         // Act
@@ -299,5 +299,113 @@ public class Open5eAndCustomHeroIntegrationTests : IClassFixture<CustomWebApplic
         // Teardown
         db.Creatures.Remove(dbHero);
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task SyncOpen5eMonsters_WhenCalledByNonAdminUser_Returns403Forbidden()
+    {
+        using var regularClient = _factory.CreateAuthenticatedClient($"regular_open5e_{Guid.NewGuid():N}@sparnarok.dnd", "Regular User");
+        var response = await regularClient.PostAsync("/api/ingestion/open5e/monsters/sync?limit=1", null);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task SyncOpen5eMonsters_DoesNotOverwritePrivateUserCreatureWithSameName()
+    {
+        var privateOwner = Sparnarok.Api.Domain.Entities.ApplicationUser.CreateConventional(
+            $"private_owner_{Guid.NewGuid():N}@sparnarok.dnd",
+            "hash",
+            "Private Owner");
+        var privateOwnerId = privateOwner.Id;
+        var sharedName = $"Shared Monster {Guid.NewGuid():N}";
+
+        using (var setupScope = _factory.Services.CreateScope())
+        {
+            var db = setupScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+            db.Users.Add(privateOwner);
+            var privateCreature = new Sparnarok.Api.Domain.Entities.Creature(
+                sharedName,
+                CreatureSize.Medium,
+                CreatureType.Humanoid,
+                "Chaotic Good",
+                5,
+                30,
+                new Sparnarok.Api.Domain.ValueObjects.AbilityScores(14, 14, 14, 10, 10, 10),
+                new Sparnarok.Api.Domain.ValueObjects.HitPoints(99, 99),
+                new Sparnarok.Api.Domain.ValueObjects.ArmorClass(18, 0, false),
+                ownerUserId: privateOwnerId);
+            db.Creatures.Add(privateCreature);
+            await db.SaveChangesAsync();
+        }
+
+        var mockJson = $$"""
+        {
+            "count": 1,
+            "results": [
+                {
+                    "slug": "shared-monster",
+                    "name": "{{sharedName}}",
+                    "size": "Small",
+                    "type": "Beast",
+                    "alignment": "unaligned",
+                    "armor_class": 11,
+                    "hit_points": 7,
+                    "speed": { "walk": 30 },
+                    "strength": 8,
+                    "dexterity": 12,
+                    "constitution": 10,
+                    "intelligence": 2,
+                    "wisdom": 10,
+                    "charisma": 4,
+                    "cr": 0.25,
+                    "actions": []
+                }
+            ]
+        }
+        """;
+
+        var mockHandler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(mockJson, System.Text.Encoding.UTF8, "application/json")
+        });
+
+        var customFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(IOpen5eBestiaryClient));
+                if (descriptor != null) services.Remove(descriptor);
+
+                services.AddScoped<IOpen5eBestiaryClient>(_ =>
+                    new Open5eBestiaryClient(new HttpClient(mockHandler) { BaseAddress = new Uri("https://api.open5e.com/v1/") }, NullLogger<Open5eBestiaryClient>.Instance));
+            });
+        });
+
+        var adminClient = customFactory.CreateClient();
+        using (var authScope = customFactory.Services.CreateScope())
+        {
+            var jwtService = authScope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+            var adminUser = Sparnarok.Api.Domain.Entities.ApplicationUser.CreateConventional(CustomWebApplicationFactory.DefaultAdminEmail, "hash", "Sync Admin");
+            adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwtService.GenerateToken(adminUser));
+        }
+
+        // Act
+        var postResponse = await adminClient.PostAsync("/api/ingestion/open5e/monsters/sync?limit=1", null);
+        postResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Assert: La criatura privada del usuario debe permanecer intacta y se creó una global separada
+        using var verifyScope = customFactory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<SparnarokDbContext>();
+        var matching = await verifyDb.Creatures.Where(c => c.Name == sharedName).ToListAsync();
+        matching.Should().HaveCount(2);
+
+        var privateStillIntact = matching.Single(c => c.OwnerUserId == privateOwnerId);
+        privateStillIntact.HitPoints.Max.Should().Be(99);
+
+        var globalSynced = matching.Single(c => c.OwnerUserId == null);
+        globalSynced.HitPoints.Max.Should().Be(7);
+
+        verifyDb.Creatures.RemoveRange(matching);
+        await verifyDb.SaveChangesAsync();
     }
 }

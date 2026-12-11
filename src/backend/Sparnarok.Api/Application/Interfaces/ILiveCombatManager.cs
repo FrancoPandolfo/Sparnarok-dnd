@@ -40,6 +40,13 @@ public interface ILiveCombatManager
     LiveCombatant AddCombatant(Guid partyId, LiveCombatant combatant);
 
     /// <summary>
+    /// Inserta o actualiza de forma segura y sincronizada el combatiente de un jugador que se une al encuentro.
+    /// Impide sobrescribir monstruos o combatientes pertenecientes a otros jugadores cuando el llamador no es DM.
+    /// </summary>
+    /// <returns><c>true</c> si se aplicó el alta o actualización; <c>false</c> si el llamador no posee permisos sobre el combatiente objetivo.</returns>
+    bool UpsertPlayerCombatant(Guid partyId, Guid? callerUserId, bool callerIsDm, LiveCombatant incomingCombatant);
+
+    /// <summary>
     /// Incorpora directamente a un miembro de la Party al combate activo con iniciativa nula (null)
     /// y asignándole el SortOrder al final de la lista posicional.
     /// </summary>

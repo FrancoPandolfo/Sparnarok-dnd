@@ -41,6 +41,7 @@ export interface LoginRequestDto {
  */
 export interface SetPasswordRequestDto {
   newPassword: string;
+  currentPassword?: string;
 }
 
 /**

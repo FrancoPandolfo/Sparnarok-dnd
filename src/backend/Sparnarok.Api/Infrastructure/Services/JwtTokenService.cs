@@ -17,6 +17,12 @@ public class JwtTokenService : IJwtTokenService
     private readonly string _issuer;
     private readonly string _audience;
     private readonly int _expiryDays;
+    private readonly HashSet<string> _adminEmails;
+
+    /// <summary>
+    /// Longitud mínima obligatoria en bytes para claves simétricas HMAC-SHA256 (256 bits).
+    /// </summary>
+    public const int MinimumKeyLengthBytes = 32;
 
     /// <summary>
     /// Clave predeterminada de desarrollo seguro para entornos locales sin archivo de configuración.
@@ -32,8 +38,15 @@ public class JwtTokenService : IJwtTokenService
     {
         _configuration = configuration;
 
-        var keyString = _configuration["Authentication:Jwt:Key"] ?? DefaultDevKey;
+        var configuredKey = _configuration["Authentication:Jwt:Key"];
+        var keyString = string.IsNullOrWhiteSpace(configuredKey) ? DefaultDevKey : configuredKey;
         _keyBytes = Encoding.UTF8.GetBytes(keyString);
+        if (_keyBytes.Length < MinimumKeyLengthBytes)
+        {
+            throw new InvalidOperationException(
+                $"La clave JWT (Authentication:Jwt:Key) debe tener al menos {MinimumKeyLengthBytes} bytes (256 bits).");
+        }
+
         _issuer = _configuration["Authentication:Jwt:Issuer"] ?? DefaultIssuer;
         _audience = _configuration["Authentication:Jwt:Audience"] ?? DefaultAudience;
 
@@ -41,6 +54,36 @@ public class JwtTokenService : IJwtTokenService
         {
             _expiryDays = 7;
         }
+
+        _adminEmails = ParseAdminEmails(_configuration);
+    }
+
+    private static HashSet<string> ParseAdminEmails(IConfiguration configuration)
+    {
+        var admins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var rawList = configuration["Authentication:AdminEmails"];
+        if (!string.IsNullOrWhiteSpace(rawList))
+        {
+            foreach (var email in rawList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                admins.Add(email);
+            }
+        }
+
+        var arraySection = configuration.GetSection("Authentication:AdminEmails").Get<string[]>();
+        if (arraySection is { Length: > 0 })
+        {
+            foreach (var email in arraySection)
+            {
+                if (!string.IsNullOrWhiteSpace(email))
+                {
+                    admins.Add(email.Trim());
+                }
+            }
+        }
+
+        return admins;
     }
 
     /// <inheritdoc />
@@ -60,6 +103,11 @@ public class JwtTokenService : IJwtTokenService
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (_adminEmails.Contains(user.Email))
+        {
+            claims.Add(new Claim(ClaimTypes.Role, "Admin"));
+        }
 
         if (!string.IsNullOrWhiteSpace(user.AvatarUrl))
         {

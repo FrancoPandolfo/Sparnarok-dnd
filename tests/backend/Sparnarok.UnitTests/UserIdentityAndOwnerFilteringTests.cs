@@ -206,4 +206,42 @@ public class UserIdentityAndOwnerFilteringTests
         fetchedPublicMonster.Should().NotBeNull();
         fetchedPublicMonster!.Name.Should().Be("Bugbear Stalker");
     }
+
+    [Fact]
+    public void JwtTokenService_WhenKeyTooShort_ThrowsInvalidOperationException()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Jwt:Key"] = "too-short-key"
+            })
+            .Build();
+
+        var act = () => new JwtTokenService(config);
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void JwtTokenService_WhenUserIsConfiguredAdmin_EmitsAdminRoleClaim()
+    {
+        var key = "Sparnarok_Testing_Key_For_Unit_Tests_Minimum_256_Bits_2026!";
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:Jwt:Key"] = key,
+                ["Authentication:AdminEmails:0"] = "admin@sparnarok.dnd"
+            })
+            .Build();
+
+        var jwtService = new JwtTokenService(config);
+        var adminUser = ApplicationUser.CreateConventional("admin@sparnarok.dnd", "hash", "Admin");
+        var regularUser = ApplicationUser.CreateConventional("player@sparnarok.dnd", "hash", "Player");
+
+        var handler = new JwtSecurityTokenHandler();
+        var adminJwt = handler.ReadJwtToken(jwtService.GenerateToken(adminUser));
+        var regularJwt = handler.ReadJwtToken(jwtService.GenerateToken(regularUser));
+
+        adminJwt.Claims.Should().Contain(c => (c.Type == ClaimTypes.Role || c.Type == "role") && c.Value == "Admin");
+        regularJwt.Claims.Should().NotContain(c => (c.Type == ClaimTypes.Role || c.Type == "role") && c.Value == "Admin");
+    }
 }

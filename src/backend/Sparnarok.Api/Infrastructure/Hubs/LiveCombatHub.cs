@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
@@ -19,15 +20,25 @@ public class LiveCombatHub : Hub
     private readonly ILiveCombatManager _combatManager;
     private readonly IServiceScopeFactory? _scopeFactory;
     private readonly ILogger<LiveCombatHub> _logger;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     public LiveCombatHub(
         ILiveCombatManager combatManager,
         IServiceScopeFactory? scopeFactory = null,
-        ILogger<LiveCombatHub>? logger = null)
+        ILogger<LiveCombatHub>? logger = null,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _combatManager = combatManager;
         _scopeFactory = scopeFactory;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveCombatHub>.Instance;
+        _localizer = localizer;
+    }
+
+    private string GetLocalizedMessage(string key, string fallback)
+    {
+        if (_localizer == null) return fallback;
+        var localized = _localizer[key];
+        return localized.ResourceNotFound ? fallback : localized.Value;
     }
 
     /// <summary>
@@ -42,6 +53,16 @@ public class LiveCombatHub : Hub
         }
 
         var effectiveRole = role;
+
+        if (_scopeFactory != null && id == QuickSessionGuid)
+        {
+            var quickUserId = Context.User?.GetUserId();
+            if (!quickUserId.HasValue)
+            {
+                _logger.LogWarning("Conexión anónima rechazada al intentar unirse a una sesión rápida de LiveCombat.");
+                return;
+            }
+        }
 
         if (_scopeFactory != null && id != QuickSessionGuid)
         {
@@ -99,12 +120,14 @@ public class LiveCombatHub : Hub
 
         if (isDm)
         {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, GetPlayerGroupName(id));
             await Groups.AddToGroupAsync(Context.ConnectionId, GetDmGroupName(id));
             var dmProjection = _combatManager.CreateDmProjection(id);
             await Clients.Caller.SendAsync("CombatStateUpdated", dmProjection);
         }
         else
         {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, GetDmGroupName(id));
             await Groups.AddToGroupAsync(Context.ConnectionId, GetPlayerGroupName(id));
             var playerProjection = _combatManager.CreatePlayerProjection(id);
             await Clients.Caller.SendAsync("CombatStateUpdated", playerProjection);
@@ -129,9 +152,16 @@ public class LiveCombatHub : Hub
     /// <summary>
     /// Inicializa un combate con la lista de combatientes provista (Acción del DM).
     /// </summary>
-    public async Task InitializeCombat(string? partyId, InitializeLiveCombatRequest request)
+    public async Task InitializeCombat(string? partyId, InitializeLiveCombatRequest? request)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
+        if (!TryResolvePartyId(partyId, out var id))
+        {
+            throw new HubException(GetLocalizedMessage("InvalidPartyIdentifier", "El identificador de Party provisto no es válido."));
+        }
+        if (request is null || request.Combatants is null)
+        {
+            throw new HubException(GetLocalizedMessage("InvalidCombatRequest", "La solicitud de combate en vivo no es válida."));
+        }
         if (!await IsCallerDungeonMasterAsync(id)) return;
 
         var combatants = request.Combatants.Select(c => new LiveCombatant(
@@ -507,6 +537,16 @@ public class LiveCombatHub : Hub
         int currentHp = 20;
         int armorClass = 14;
 
+        if (_scopeFactory != null && id == QuickSessionGuid)
+        {
+            var quickUserId = Context.User?.GetUserId();
+            if (!quickUserId.HasValue)
+            {
+                _logger.LogWarning("Conexión anónima rechazada al intentar unirse a una sesión rápida de LiveCombat.");
+                return;
+            }
+        }
+
         if (_scopeFactory != null && id != QuickSessionGuid)
         {
             try
@@ -559,17 +599,61 @@ public class LiveCombatHub : Hub
     }
 
     /// <summary>
-    /// Permite que un Jugador se agregue voluntariamente a la lista de iniciativa del combate activo (Fase Lobby).
+    /// Permite que un Jugador miembro verificado de la Party se agregue voluntariamente a la lista de iniciativa del combate activo (Fase Lobby).
     /// </summary>
-    public async Task JoinEncounter(string? partyId, LiveCombatantPlayerDto playerStats)
+    public async Task JoinEncounter(string? partyId, LiveCombatantPlayerDto? playerStats)
     {
-        if (!TryResolvePartyId(partyId, out var id)) return;
-        if (playerStats == null) return;
+        if (!TryResolvePartyId(partyId, out var id))
+        {
+            throw new HubException(GetLocalizedMessage("InvalidPartyIdentifier", "El identificador de Party provisto no es válido."));
+        }
+        if (playerStats == null)
+        {
+            throw new HubException(GetLocalizedMessage("InvalidCombatRequest", "La solicitud de combate en vivo no es válida."));
+        }
 
         var userId = Context.User?.GetUserId();
+        var isDm = false;
+
+        if (_scopeFactory != null && id != QuickSessionGuid)
+        {
+            if (!userId.HasValue)
+            {
+                _logger.LogWarning("Conexión anónima rechazada en JoinEncounter para la Party {PartyId}", id);
+                throw new HubException(GetLocalizedMessage("CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo."));
+            }
+
+            using var scope = _scopeFactory.CreateScope();
+            var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
+            var party = await partyRepo.GetByIdAsync(id);
+            if (party == null)
+            {
+                throw new HubException(GetLocalizedMessage("CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo."));
+            }
+
+            var isOwner = party.OwnerUserId == userId.Value;
+            var member = party.PartyMembers.FirstOrDefault(m => m.UserId == userId.Value);
+            if (!isOwner && member == null)
+            {
+                _logger.LogWarning("Usuario {UserId} no pertenece a la Party {PartyId}; JoinEncounter denegado.", userId.Value, id);
+                throw new HubException(GetLocalizedMessage("CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo."));
+            }
+
+            isDm = isOwner || string.Equals(member?.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            if (_scopeFactory != null && !userId.HasValue)
+            {
+                throw new HubException(GetLocalizedMessage("CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo."));
+            }
+
+            isDm = await IsCallerDungeonMasterAsync(id);
+        }
+
         var displayName = Context.User?.GetDisplayName() ?? "Héroe";
         var name = !string.IsNullOrWhiteSpace(playerStats.Name) ? playerStats.Name.Trim() : displayName;
-        var maxHp = playerStats.MaxHp ?? 10;
+        var maxHp = Math.Max(1, playerStats.MaxHp ?? 10);
         var currentHp = playerStats.CurrentHp ?? maxHp;
 
         var combatant = new LiveCombatant(
@@ -584,20 +668,10 @@ public class LiveCombatHub : Hub
         );
         combatant.CurrentHp = Math.Clamp(currentHp, 0, combatant.MaxHp);
 
-        var state = _combatManager.GetState(id);
-        var existing = state?.Combatants.FirstOrDefault(c =>
-            (c.Id != Guid.Empty && c.Id == combatant.Id) ||
-            (userId.HasValue && c.AssignedPlayerUserId == userId.Value));
-
-        if (existing != null)
+        if (!_combatManager.UpsertPlayerCombatant(id, userId, isDm, combatant))
         {
-            existing.Initiative = playerStats.Initiative ?? existing.Initiative;
-            existing.CurrentHp = Math.Clamp(currentHp, 0, existing.MaxHp);
-            existing.Name = name;
-        }
-        else
-        {
-            _combatManager.AddCombatant(id, combatant);
+            _logger.LogWarning("Usuario {UserId} intentó sobrescribir un combatiente ajeno ({CombatantId}) en JoinEncounter para Party {PartyId}.", userId, playerStats.Id, id);
+            throw new HubException(GetLocalizedMessage("CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo."));
         }
 
         await PersistCombatStateAsync(id);
@@ -754,26 +828,30 @@ public class LiveCombatHub : Hub
     }
 
     /// <summary>
-    /// Resuelve de forma determinística identificadores alfanuméricos ("quick-session") a un GUID válido para SignalR y el CombatManager.
+    /// Resuelve un identificador de Party válido (GUID no vacío) o el modo explícito de sesión rápida (<c>null</c> / <c>"quick-session"</c>).
+    /// Rechaza cadenas arbitrarias, <c>"null"</c>, <c>"undefined"</c> o vacías para evitar colisiones silenciosas.
     /// </summary>
     public static bool TryResolvePartyId(string? partyId, out Guid id)
     {
-        if (string.IsNullOrWhiteSpace(partyId) ||
-            string.Equals(partyId.Trim(), "null", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(partyId.Trim(), "undefined", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(partyId.Trim(), "quick-session", StringComparison.OrdinalIgnoreCase))
+        if (partyId is null)
         {
             id = QuickSessionGuid;
             return true;
         }
 
-        if (Guid.TryParse(partyId.Trim(), out id))
+        var trimmed = partyId.Trim();
+        if (string.Equals(trimmed, "quick-session", StringComparison.OrdinalIgnoreCase))
+        {
+            id = QuickSessionGuid;
+            return true;
+        }
+
+        if (Guid.TryParse(trimmed, out id) && id != Guid.Empty)
         {
             return true;
         }
 
-        using var md5 = System.Security.Cryptography.MD5.Create();
-        id = new Guid(md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(partyId.Trim())));
-        return true;
+        id = Guid.Empty;
+        return false;
     }
 }

@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sparnarok.Api.Application.Interfaces;
 using Sparnarok.Api.Domain.Entities;
@@ -27,6 +28,21 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     {
         await DbFixture.DisposeAsync();
         await base.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Correo de administrador preconfigurado en el entorno de pruebas de integración.
+    /// </summary>
+    public const string DefaultAdminEmail = "admin@sparnarok.dnd";
+
+    /// <summary>
+    /// Crea un HttpClient pre-autenticado con rol Admin para pruebas de catálogo global e ingesta.
+    /// </summary>
+    public HttpClient CreateAdminClient(
+        string email = DefaultAdminEmail,
+        string displayName = "Integration Admin")
+    {
+        return CreateAuthenticatedClient(email, displayName);
     }
 
     /// <summary>
@@ -69,6 +85,14 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+
+        builder.ConfigureAppConfiguration((_, configBuilder) =>
+        {
+            configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:AdminEmails:0"] = DefaultAdminEmail
+            });
+        });
 
         builder.ConfigureServices(services =>
         {
