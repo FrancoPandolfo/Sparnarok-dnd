@@ -1,9 +1,11 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Application.Exceptions;
 
 namespace Sparnarok.Api.Infrastructure.External.Dnd5eApi;
 
@@ -130,6 +132,10 @@ public class Dnd5eApiClient : IDnd5eApiClient
         }
 
         var results = new List<ReferenceItemSummaryDto>();
+        Exception? lastException = null;
+        var equipmentFailed = false;
+        var magicItemsFailed = false;
+        var timedOut = false;
 
         // 1. Obtener listado de equipo estándar (/equipment)
         try
@@ -137,8 +143,28 @@ public class Dnd5eApiClient : IDnd5eApiClient
             var equipmentList = await FetchSummaryListAsync("equipment", cancellationToken);
             results.AddRange(equipmentList);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TaskCanceledException ex)
+        {
+            equipmentFailed = true;
+            timedOut = true;
+            lastException = ex;
+            _logger.LogWarning(ex, "Timeout al consultar /equipment desde D&D 5e API externa.");
+        }
+        catch (UpstreamServiceException ex)
+        {
+            equipmentFailed = true;
+            if (ex.StatusCode == StatusCodes.Status503ServiceUnavailable) timedOut = true;
+            lastException = ex;
+            _logger.LogWarning(ex, "Error upstream al consultar /equipment desde D&D 5e API externa.");
+        }
         catch (Exception ex)
         {
+            equipmentFailed = true;
+            lastException = ex;
             _logger.LogWarning(ex, "Error al consultar /equipment desde D&D 5e API externa.");
         }
 
@@ -155,9 +181,38 @@ public class Dnd5eApiClient : IDnd5eApiClient
                 }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TaskCanceledException ex)
+        {
+            magicItemsFailed = true;
+            timedOut = true;
+            lastException = ex;
+            _logger.LogWarning(ex, "Timeout al consultar /magic-items desde D&D 5e API externa.");
+        }
+        catch (UpstreamServiceException ex)
+        {
+            magicItemsFailed = true;
+            if (ex.StatusCode == StatusCodes.Status503ServiceUnavailable) timedOut = true;
+            lastException = ex;
+            _logger.LogWarning(ex, "Error upstream al consultar /magic-items desde D&D 5e API externa.");
+        }
         catch (Exception ex)
         {
+            magicItemsFailed = true;
+            lastException = ex;
             _logger.LogWarning(ex, "Error al consultar /magic-items desde D&D 5e API externa.");
+        }
+
+        if (equipmentFailed && magicItemsFailed)
+        {
+            throw new UpstreamServiceException(
+                "Dnd5eApi",
+                "No se pudo consultar el catálogo de equipamiento en D&D 5e API.",
+                timedOut ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status502BadGateway,
+                lastException);
         }
 
         var readOnlyResults = results.AsReadOnly();
@@ -181,7 +236,13 @@ public class Dnd5eApiClient : IDnd5eApiClient
         if (!response.IsSuccessStatusCode)
         {
             _logger.LogWarning("Respuesta fallida de D&D 5e API ({Endpoint}): {StatusCode}", endpoint, response.StatusCode);
-            return Array.Empty<ReferenceItemSummaryDto>();
+            var upstreamStatus = response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+                ? StatusCodes.Status503ServiceUnavailable
+                : StatusCodes.Status502BadGateway;
+            throw new UpstreamServiceException(
+                "Dnd5eApi",
+                $"D&D 5e API respondió {(int)response.StatusCode} en '{endpoint}'.",
+                upstreamStatus);
         }
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -220,7 +281,13 @@ public class Dnd5eApiClient : IDnd5eApiClient
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Error al consultar {Uri}: {StatusCode}", relativeUri, response.StatusCode);
-                return null;
+                var upstreamStatus = response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+                    ? StatusCodes.Status503ServiceUnavailable
+                    : StatusCodes.Status502BadGateway;
+                throw new UpstreamServiceException(
+                    "Dnd5eApi",
+                    $"D&D 5e API respondió {(int)response.StatusCode} al consultar '{relativeUri}'.",
+                    upstreamStatus);
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -229,10 +296,31 @@ public class Dnd5eApiClient : IDnd5eApiClient
 
             return MapJsonToDetailDto(root, fallbackIndex);
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Excepción al consultar detalle en {Uri}", relativeUri);
-            return null;
+            throw;
+        }
+        catch (TaskCanceledException ex)
+        {
+            _logger.LogWarning(ex, "Timeout al consultar detalle en {Uri}", relativeUri);
+            throw new UpstreamServiceException(
+                "Dnd5eApi",
+                $"Timeout al consultar '{relativeUri}' en D&D 5e API.",
+                StatusCodes.Status503ServiceUnavailable,
+                ex);
+        }
+        catch (UpstreamServiceException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            _logger.LogWarning(ex, "Error de red o JSON al consultar detalle en {Uri}", relativeUri);
+            throw new UpstreamServiceException(
+                "Dnd5eApi",
+                $"Error al consultar '{relativeUri}' en D&D 5e API.",
+                StatusCodes.Status502BadGateway,
+                ex);
         }
     }
 
@@ -308,7 +396,9 @@ public class Dnd5eApiClient : IDnd5eApiClient
         string? costStr = null;
         if (root.TryGetProperty("cost", out var costProp) && costProp.ValueKind == JsonValueKind.Object)
         {
-            var quantity = costProp.TryGetProperty("quantity", out var q) ? q.GetInt32().ToString() : string.Empty;
+            var quantity = costProp.TryGetProperty("quantity", out var q) && q.ValueKind == JsonValueKind.Number && q.TryGetInt32(out var qVal)
+                ? qVal.ToString()
+                : string.Empty;
             var unit = costProp.TryGetProperty("unit", out var u) ? u.GetString() : string.Empty;
             if (!string.IsNullOrWhiteSpace(quantity) && !string.IsNullOrWhiteSpace(unit))
             {

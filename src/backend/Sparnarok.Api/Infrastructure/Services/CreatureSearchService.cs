@@ -79,6 +79,10 @@ public class CreatureSearchService : ICreatureSearchService
         {
             open5eResponse = await _open5eClient.SearchMonstersAsync(trimmed, limit: 15, ct);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Fallo al consultar Open5e durante Lazy Ingestion de '{Term}'. Retornando resultados locales.", trimmed);
