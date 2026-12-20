@@ -246,6 +246,7 @@ var localizationOptions = new RequestLocalizationOptions()
     .AddSupportedUICultures(supportedCultures);
 
 app.UseRequestLocalization(localizationOptions);
+app.UseCors("AllowFrontendOrigins");
 app.UseExceptionHandler();
 
 // 4. Migración de Base de Datos y Sembrado Inicial (Desarrollo y Producción / Render)
@@ -280,8 +281,6 @@ if (enableSwagger)
         c.RoutePrefix = "swagger";
     });
 }
-
-app.UseCors("AllowFrontendOrigins");
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -172,4 +172,40 @@
   <data name="Open5eLimitOutOfRange" xml:space="preserve">
     <value>The limit parameter must be between 1 and 200.</value>
   </data>
+  <data name="Errors.InvalidJsonTitle" xml:space="preserve">
+    <value>Malformed JSON</value>
+  </data>
+  <data name="Errors.InvalidJsonDetail" xml:space="preserve">
+    <value>The submitted JSON body has an invalid format.</value>
+  </data>
+  <data name="Errors.InvalidCsvTitle" xml:space="preserve">
+    <value>Invalid CSV file</value>
+  </data>
+  <data name="Errors.InvalidCsvDetail" xml:space="preserve">
+    <value>The CSV file contains malformed columns or invalid values.</value>
+  </data>
+  <data name="Errors.GatewayTimeoutTitle" xml:space="preserve">
+    <value>Request timed out</value>
+  </data>
+  <data name="Errors.GatewayTimeoutDetail" xml:space="preserve">
+    <value>The operation exceeded the maximum wait time. Please try again.</value>
+  </data>
+  <data name="Errors.ConstraintViolationTitle" xml:space="preserve">
+    <value>Data constraint violation</value>
+  </data>
+  <data name="Errors.ConstraintViolationDetail" xml:space="preserve">
+    <value>The submitted data violates an integrity or length constraint.</value>
+  </data>
+  <data name="Errors.ClientClosedRequestTitle" xml:space="preserve">
+    <value>Request cancelled</value>
+  </data>
+  <data name="Errors.ClientClosedRequestDetail" xml:space="preserve">
+    <value>The request was cancelled by the client before completion.</value>
+  </data>
+  <data name="Open5eRowInvalidName" xml:space="preserve">
+    <value>Row #{0}: Invalid or blank creature name.</value>
+  </data>
+  <data name="Open5eRowSyncError" xml:space="preserve">
+    <value>Error syncing '{0}': {1}</value>
+  </data>
 </root>

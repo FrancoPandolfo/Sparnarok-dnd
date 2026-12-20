@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Exceptions;
@@ -22,15 +23,18 @@ public class Open5eSyncService : IOpen5eSyncService
     private readonly IOpen5eBestiaryClient _bestiaryClient;
     private readonly SparnarokDbContext _context;
     private readonly ILogger<Open5eSyncService> _logger;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     public Open5eSyncService(
         IOpen5eBestiaryClient bestiaryClient,
         SparnarokDbContext context,
-        ILogger<Open5eSyncService> logger)
+        ILogger<Open5eSyncService> logger,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _bestiaryClient = bestiaryClient;
         _context = context;
         _logger = logger;
+        _localizer = localizer;
     }
 
     /// <inheritdoc />
@@ -71,7 +75,12 @@ public class Open5eSyncService : IOpen5eSyncService
         var masteries = await _context.WeaponMasteries.ToDictionaryAsync(m => m.Property, ct);
 
         // Cargar solo criaturas del catálogo global (OwnerUserId == null) y agrupar defensivamente ante duplicados
-        var monsterNames = response.Results.Select(r => r.Name.Trim()).Distinct().ToList();
+        var monsterNames = response.Results
+            .Select(r => r.Name?.Trim())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct()
+            .Cast<string>()
+            .ToList();
         var existingGlobalCreatures = await _context.Creatures
             .Include(c => c.Actions)
             .Include(c => c.KnownMasteries)
@@ -89,10 +98,10 @@ public class Open5eSyncService : IOpen5eSyncService
             totalProcessed++;
             try
             {
-                var creatureName = monsterDto.Name.Trim();
+                var creatureName = monsterDto.Name?.Trim() ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(creatureName))
                 {
-                    errors.Add($"Fila #{totalProcessed}: Nombre de criatura inválido o en blanco.");
+                    errors.Add(FormatLocalized("Open5eRowInvalidName", "Fila #{0}: Nombre de criatura inválido o en blanco.", totalProcessed));
                     continue;
                 }
 
@@ -140,7 +149,7 @@ public class Open5eSyncService : IOpen5eSyncService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error al sincronizar criatura '{Name}'.", monsterDto.Name);
-                errors.Add($"Error al sincronizar '{monsterDto.Name}': {ex.Message}");
+                errors.Add(FormatLocalized("Open5eRowSyncError", "Error al sincronizar '{0}': {1}", monsterDto.Name ?? string.Empty, ex.Message));
             }
         }
 
@@ -344,16 +353,30 @@ public class Open5eSyncService : IOpen5eSyncService
         {
             if (elem.TryGetProperty("walk", out var walkElem))
             {
-                if (walkElem.ValueKind == JsonValueKind.Number) return walkElem.GetInt32();
+                if (walkElem.ValueKind == JsonValueKind.Number && walkElem.TryGetInt32(out var walkInt)) return walkInt;
                 if (walkElem.ValueKind == JsonValueKind.String && int.TryParse(walkElem.GetString()?.Split(' ')[0], out var speed))
                     return speed;
             }
         }
-        else if (elem.ValueKind == JsonValueKind.Number)
+        else if (elem.ValueKind == JsonValueKind.Number && elem.TryGetInt32(out var directSpeed))
         {
-            return elem.GetInt32();
+            return directSpeed;
         }
 
         return 30;
+    }
+
+    private string FormatLocalized(string key, string fallbackFormat, params object[] args)
+    {
+        if (_localizer is not null)
+        {
+            var localized = _localizer[key, args];
+            if (!localized.ResourceNotFound && !string.IsNullOrWhiteSpace(localized.Value))
+            {
+                return localized.Value;
+            }
+        }
+
+        return string.Format(CultureInfo.CurrentCulture, fallbackFormat, args);
     }
 }

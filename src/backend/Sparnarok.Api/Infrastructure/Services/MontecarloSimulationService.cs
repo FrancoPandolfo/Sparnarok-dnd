@@ -59,6 +59,17 @@ public class MontecarloSimulationService : IMontecarloSimulationService
         TargetingStrategy targetingStrategy = TargetingStrategy.LowestHp,
         ICombatSimulatorService? simulatorOverride = null)
     {
+        return SimulateEncounterInternal(teamA, teamB, iterations, targetingStrategy, simulatorOverride, CancellationToken.None);
+    }
+
+    private MontecarloResultDto SimulateEncounterInternal(
+        IReadOnlyList<(Creature Creature, Weapon? Weapon)> teamA,
+        IReadOnlyList<(Creature Creature, Weapon? Weapon)> teamB,
+        int iterations,
+        TargetingStrategy targetingStrategy,
+        ICombatSimulatorService? simulatorOverride,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(teamA);
         ArgumentNullException.ThrowIfNull(teamB);
 
@@ -99,6 +110,7 @@ public class MontecarloSimulationService : IMontecarloSimulationService
         Parallel.For(
             0,
             iterations,
+            new ParallelOptions { CancellationToken = cancellationToken },
             () => new ThreadLocalAccumulator(),
             (i, loopState, local) =>
             {
@@ -310,7 +322,7 @@ public class MontecarloSimulationService : IMontecarloSimulationService
             teamB.Add((creature, weapon));
         }
 
-        return SimulateEncounter(teamA, teamB, request.Iterations, request.TargetingStrategy);
+        return SimulateEncounterInternal(teamA, teamB, request.Iterations, request.TargetingStrategy, null, cancellationToken);
     }
 
     private static bool CanAttackWithoutWeapon(Creature creature)

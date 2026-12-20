@@ -1,5 +1,7 @@
 using Google.Apis.Auth;
+using Microsoft.AspNetCore.Http;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Application.Exceptions;
 using Sparnarok.Api.Application.Interfaces;
 
 namespace Sparnarok.Api.Infrastructure.Services;
@@ -101,10 +103,36 @@ public class GoogleAuthService : IGoogleAuthService
             _logger.LogWarning(ex, "Token de Google rechazado por firma o expiración inválida.");
             return null;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TaskCanceledException ex)
+        {
+            _logger.LogError(ex, "Timeout al contactar los servidores de validación de Google.");
+            throw new UpstreamServiceException(
+                "GoogleOAuth",
+                "Timeout al contactar los servidores de validación de Google.",
+                StatusCodes.Status503ServiceUnavailable,
+                ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Error de red al contactar los servidores de validación de Google.");
+            throw new UpstreamServiceException(
+                "GoogleOAuth",
+                "No se pudo contactar a los servidores de validación de Google.",
+                StatusCodes.Status502BadGateway,
+                ex);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error inesperado al contactar los servidores de validación de Google.");
-            return null;
+            throw new UpstreamServiceException(
+                "GoogleOAuth",
+                "Error inesperado al validar identidad con Google.",
+                StatusCodes.Status502BadGateway,
+                ex);
         }
     }
 }

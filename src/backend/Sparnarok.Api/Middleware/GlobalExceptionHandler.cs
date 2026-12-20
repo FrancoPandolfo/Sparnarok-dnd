@@ -1,3 +1,5 @@
+using System.Text.Json;
+using CsvHelper;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,10 +38,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
-        var correlationId = ResolveCorrelationId(httpContext);
-        var (statusCode, errorCode, title, detail) = MapException(exception);
+        if (httpContext.Response.HasStarted)
+        {
+            return false;
+        }
 
-        if (statusCode >= StatusCodes.Status500InternalServerError)
+        var correlationId = ResolveCorrelationId(httpContext);
+        var (statusCode, errorCode, title, detail) = MapException(exception, httpContext);
+
+        if (statusCode == StatusCodes.Status499ClientClosedRequest)
+        {
+            _logger.LogInformation(
+                "Solicitud cancelada por el cliente [{ErrorCode}] en {Method} {Path} (CorrelationId={CorrelationId})",
+                errorCode,
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                correlationId);
+        }
+        else if (statusCode >= StatusCodes.Status500InternalServerError)
         {
             _logger.LogError(
                 exception,
@@ -76,6 +92,11 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         httpContext.Response.StatusCode = statusCode;
         httpContext.Response.Headers[CorrelationAndSecurityHeadersMiddleware.CorrelationIdHeaderName] = correlationId;
 
+        if (statusCode == StatusCodes.Status499ClientClosedRequest)
+        {
+            return true;
+        }
+
         if (_problemDetailsService is not null)
         {
             var written = await _problemDetailsService.TryWriteAsync(new ProblemDetailsContext
@@ -96,18 +117,56 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         return true;
     }
 
-    private (int StatusCode, string ErrorCode, string Title, string Detail) MapException(Exception exception)
+    private (int StatusCode, string ErrorCode, string Title, string Detail) MapException(Exception exception, HttpContext httpContext)
     {
         switch (exception)
         {
-            case ArgumentException or FormatException:
+            case OperationCanceledException when httpContext.RequestAborted.IsCancellationRequested:
+                return (
+                    StatusCodes.Status499ClientClosedRequest,
+                    "CLIENT_CLOSED_REQUEST",
+                    LocalizeOrDefault("Errors.ClientClosedRequestTitle", "Solicitud cancelada"),
+                    LocalizeOrDefault("Errors.ClientClosedRequestDetail", "La solicitud fue cancelada por el cliente antes de completarse.")
+                );
+
+            case JsonException:
+                return (
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_JSON",
+                    LocalizeOrDefault("Errors.InvalidJsonTitle", "JSON malformado"),
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.InvalidJsonDetail", "El cuerpo JSON enviado tiene un formato inválido.")
+                );
+
+            case CsvHelperException:
+                return (
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_CSV",
+                    LocalizeOrDefault("Errors.InvalidCsvTitle", "Archivo CSV inválido"),
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.InvalidCsvDetail", "El archivo CSV contiene columnas o valores con formato inválido.")
+                );
+
+            case FormatException:
                 return (
                     StatusCodes.Status400BadRequest,
                     "BAD_REQUEST",
                     LocalizeOrDefault("Errors.BadRequestTitle", "Solicitud inválida"),
-                    string.IsNullOrWhiteSpace(exception.Message)
-                        ? LocalizeOrDefault("Errors.BadRequestDetail", "Los parámetros enviados no son válidos.")
-                        : exception.Message
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.BadRequestDetail", "Los parámetros enviados no son válidos.")
+                );
+
+            case ArgumentException:
+                return (
+                    StatusCodes.Status400BadRequest,
+                    "BAD_REQUEST",
+                    LocalizeOrDefault("Errors.BadRequestTitle", "Solicitud inválida"),
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.BadRequestDetail", "Los parámetros enviados no son válidos.")
                 );
 
             case UnauthorizedAccessException:
@@ -123,9 +182,9 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     StatusCodes.Status404NotFound,
                     "NOT_FOUND",
                     LocalizeOrDefault("Errors.NotFoundTitle", "Recurso no encontrado"),
-                    string.IsNullOrWhiteSpace(exception.Message)
-                        ? LocalizeOrDefault("Errors.NotFoundDetail", "El recurso solicitado no existe.")
-                        : exception.Message
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.NotFoundDetail", "El recurso solicitado no existe.")
                 );
 
             case DbUpdateConcurrencyException:
@@ -142,6 +201,34 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     "DUPLICATE_CONFLICT",
                     LocalizeOrDefault("Errors.DuplicateConflictTitle", "Conflicto de duplicidad"),
                     LocalizeOrDefault("Errors.DuplicateConflictDetail", "Ya existe un registro con el mismo identificador único.")
+                );
+
+            case DbUpdateException dbEx when IsDataConstraintViolation(dbEx):
+                return (
+                    StatusCodes.Status400BadRequest,
+                    "DB_CONSTRAINT_VIOLATION",
+                    LocalizeOrDefault("Errors.ConstraintViolationTitle", "Violación de restricción de datos"),
+                    LocalizeOrDefault("Errors.ConstraintViolationDetail", "Los datos enviados incumplen una restricción de integridad o longitud.")
+                );
+
+            case TimeoutException:
+                return (
+                    StatusCodes.Status504GatewayTimeout,
+                    "GATEWAY_TIMEOUT",
+                    LocalizeOrDefault("Errors.GatewayTimeoutTitle", "Tiempo de espera agotado"),
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.GatewayTimeoutDetail", "La operación excedió el tiempo máximo de espera. Intenta nuevamente.")
+                );
+
+            case HttpRequestException:
+                return (
+                    StatusCodes.Status502BadGateway,
+                    "UPSTREAM_UNAVAILABLE",
+                    LocalizeOrDefault("Errors.UpstreamUnavailableTitle", "Servicio externo no disponible"),
+                    _environment.IsDevelopment() && !string.IsNullOrWhiteSpace(exception.Message)
+                        ? exception.Message
+                        : LocalizeOrDefault("Errors.UpstreamUnavailableDetail", "El servicio externo no respondió correctamente. Intenta nuevamente en unos momentos.")
                 );
 
             case UpstreamServiceException upstreamEx:
@@ -218,6 +305,34 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             // Soporte defensivo para SQLite (tests de integración)
             if (inner.GetType().Name == "SqliteException" &&
                 inner.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            inner = inner.InnerException;
+        }
+
+        return false;
+    }
+
+    private static bool IsDataConstraintViolation(DbUpdateException ex)
+    {
+        var inner = ex.InnerException;
+        while (inner is not null)
+        {
+            if (inner is PostgresException pgEx &&
+                (pgEx.SqlState == PostgresErrorCodes.ForeignKeyViolation ||
+                 pgEx.SqlState == PostgresErrorCodes.CheckViolation ||
+                 pgEx.SqlState == PostgresErrorCodes.StringDataRightTruncation ||
+                 pgEx.SqlState == PostgresErrorCodes.NotNullViolation))
+            {
+                return true;
+            }
+
+            if (inner.GetType().Name == "SqliteException" &&
+                (inner.Message.Contains("FOREIGN KEY constraint failed", StringComparison.OrdinalIgnoreCase) ||
+                 inner.Message.Contains("CHECK constraint failed", StringComparison.OrdinalIgnoreCase) ||
+                 inner.Message.Contains("NOT NULL constraint failed", StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }

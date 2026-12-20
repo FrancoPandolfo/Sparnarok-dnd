@@ -60,6 +60,10 @@ public class Open5eBestiaryClient : IOpen5eBestiaryClient
             var data = await response.Content.ReadFromJsonAsync<Open5eMonsterListResponse>(JsonOptions, ct);
             return data ?? new Open5eMonsterListResponse();
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error al buscar monstruos en Open5e con término '{Search}'", search);

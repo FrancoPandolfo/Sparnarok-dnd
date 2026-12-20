@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
@@ -120,5 +121,82 @@ public class ErrorHandlingAndValidationIntegrationTests : IClassFixture<CustomWe
         problem.Should().NotBeNull();
         problem!.Status.Should().Be(400);
         problem.Detail.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task IngestWeapons_WithMalformedRowData_ReturnsRowErrorsWithout500()
+    {
+        var adminClient = _factory.CreateAdminClient();
+        const string malformedCsv = """
+            Name,Damage,DamageType,Properties,Weight,Cost
+            BrokenSword,1d8,Slashing,Versatile,NOT_A_NUMBER,15 gp
+            """;
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(malformedCsv));
+        fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse("text/csv");
+        content.Add(fileContent, "file", "broken_weapons.csv");
+
+        var response = await adminClient.PostAsync("/api/ingestion/weapons", content);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<IngestionResultDto>(_jsonOptions);
+        result.Should().NotBeNull();
+        result!.TotalProcessed.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Open5eSync_WithOutOfRangeLimit_Returns400LocalizedValidationProblemDetails()
+    {
+        var adminClient = _factory.CreateAdminClient();
+        using var reqEn = new HttpRequestMessage(HttpMethod.Post, "/api/ingestion/open5e/monsters/sync?limit=999");
+        reqEn.Headers.AcceptLanguage.ParseAdd("en");
+
+        var response = await adminClient.SendAsync(reqEn);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(_jsonOptions);
+        problem.Should().NotBeNull();
+        problem!.Status.Should().Be(400);
+        problem.Errors.Should().ContainKey("limit");
+        problem.Errors["limit"].Should().ContainMatch("*between 1 and 200*");
+    }
+
+    [Fact]
+    public async Task PostCreatures_WithMalformedJsonBody_Returns400ProblemDetailsWithCorrelationId()
+    {
+        var adminClient = _factory.CreateAdminClient();
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/creatures");
+        req.Content = new StringContent("{not-valid-json", Encoding.UTF8, "application/json");
+
+        var response = await adminClient.SendAsync(req);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        problem.Should().NotBeNull();
+        problem!.Status.Should().Be(400);
+        problem.Extensions.Should().ContainKey("correlationId");
+    }
+
+    [Fact]
+    public async Task DprBaselinesCalculate_AcceptLanguageEnAndEs_ReturnsLocalizedProblemDetailsAndCorsHeader()
+    {
+        using var reqEn = new HttpRequestMessage(HttpMethod.Get, "/api/v1/dpr-baselines/calculate?archetype=Missing&level=5");
+        reqEn.Headers.AcceptLanguage.ParseAdd("en");
+        reqEn.Headers.Add("Origin", "http://localhost:5173");
+
+        var resEn = await _client.SendAsync(reqEn);
+        resEn.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        resEn.Headers.Contains("Access-Control-Allow-Origin").Should().BeTrue();
+        var probEn = await resEn.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        probEn!.Title.Should().Be("DPR baseline not found");
+
+        using var reqEs = new HttpRequestMessage(HttpMethod.Get, "/api/v1/dpr-baselines/calculate?archetype=Missing&level=5");
+        reqEs.Headers.AcceptLanguage.ParseAdd("es");
+
+        var resEs = await _client.SendAsync(reqEs);
+        resEs.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var probEs = await resEs.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        probEs!.Title.Should().Be("DPR baseline no encontrado");
     }
 }
