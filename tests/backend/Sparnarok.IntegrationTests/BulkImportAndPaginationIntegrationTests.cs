@@ -161,4 +161,82 @@ public class BulkImportAndPaginationIntegrationTests : IClassFixture<CustomWebAp
         problem.Should().NotBeNull();
         problem!.Detail.Should().Contain("5000");
     }
+
+    [Fact]
+    public async Task BulkImport_UpsertsExistingCreaturesByNameCaseInsensitiveWithoutDuplicating()
+    {
+        var email = $"bulk-upsert-{Guid.NewGuid():N}@sparnarok.dnd";
+        var client = _factory.CreateAuthenticatedClient(email, "Bulk Upsert User");
+        var sharedName = $"UpsertGoblin_{Guid.NewGuid():N}";
+        var secondName = $"UpsertOrc_{Guid.NewGuid():N}";
+
+        var firstBatch = new BulkImportCreaturesRequestDto(new[]
+        {
+            MakeCreature(sharedName) with { MaxHitPoints = 15 },
+            MakeCreature(sharedName.ToUpperInvariant()) with { MaxHitPoints = 22 }
+        });
+
+        var firstResp = await client.PostAsJsonAsync("/api/v1/creatures/bulk", firstBatch);
+        firstResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var firstResult = await firstResp.Content.ReadFromJsonAsync<BulkImportCreaturesResponseDto>(_jsonOptions);
+        firstResult.Should().NotBeNull();
+        firstResult!.Inserted.Should().Be(1);
+        firstResult.Updated.Should().Be(1);
+        firstResult.Creatures.Should().HaveCount(1);
+        firstResult.Creatures[0].HitPoints.Max.Should().Be(22);
+
+        var secondBatch = new BulkImportCreaturesRequestDto(new[]
+        {
+            MakeCreature(sharedName.ToLowerInvariant()) with { MaxHitPoints = 35 },
+            MakeCreature(secondName) with { MaxHitPoints = 40 }
+        });
+
+        var secondResp = await client.PostAsJsonAsync("/api/v1/creatures/bulk", secondBatch);
+        secondResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var secondResult = await secondResp.Content.ReadFromJsonAsync<BulkImportCreaturesResponseDto>(_jsonOptions);
+        secondResult.Should().NotBeNull();
+        secondResult!.Inserted.Should().Be(1);
+        secondResult.Updated.Should().Be(1);
+        secondResult.Creatures.Should().HaveCount(2);
+        secondResult.Creatures.Single(c => c.Name.Equals(sharedName, StringComparison.OrdinalIgnoreCase))
+            .HitPoints.Max.Should().Be(35);
+    }
+
+    [Fact]
+    public async Task CreateCreatureAndAddAction_RejectDuplicateNamesWith409ConflictProblemDetails()
+    {
+        var email = $"dup-check-{Guid.NewGuid():N}@sparnarok.dnd";
+        var client = _factory.CreateAuthenticatedClient(email, "Dup Check User");
+        var creatureName = $"UniqueHydra_{Guid.NewGuid():N}";
+
+        var firstCreate = await client.PostAsJsonAsync("/api/v1/creatures", MakeCreature(creatureName));
+        firstCreate.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = await firstCreate.Content.ReadFromJsonAsync<CreatureResponseDto>(_jsonOptions);
+        created.Should().NotBeNull();
+
+        var duplicateCreate = await client.PostAsJsonAsync("/api/v1/creatures", MakeCreature(creatureName.ToLowerInvariant()));
+        duplicateCreate.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var dupProblem = await duplicateCreate.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        dupProblem.Should().NotBeNull();
+        dupProblem!.Status.Should().Be((int)HttpStatusCode.Conflict);
+
+        var actionDto = new CreateActionRequestDto(
+            Name: "Multi-Bite",
+            Type: ActionType.Action,
+            Description: "Bites twice.",
+            IsAttack: true,
+            ReachOrRangeFeet: 10,
+            DamageFormula: "2d6+4",
+            DamageType: DamageType.Piercing,
+            AttackModifierAbility: AbilityScoreType.Strength,
+            AssociatedMasteryId: null);
+
+        var firstAction = await client.PostAsJsonAsync($"/api/v1/creatures/{created!.Id}/actions", actionDto);
+        firstAction.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var dupAction = await client.PostAsJsonAsync(
+            $"/api/v1/creatures/{created.Id}/actions",
+            actionDto with { Name = "multi-bite" });
+        dupAction.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
 }

@@ -217,7 +217,11 @@ public sealed class CatalogMcpTools
                 .Where(w => candidateNames.Contains(w.Name.ToLower()))
                 .ToListAsync(token);
 
-            var lookup = existingWeapons.ToDictionary(w => w.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+            var lookup = new Dictionary<string, Weapon>(StringComparer.OrdinalIgnoreCase);
+            foreach (var existing in existingWeapons)
+            {
+                lookup.TryAdd(existing.Name.Trim(), existing);
+            }
 
             int inserted = 0;
             int updated = 0;
@@ -318,7 +322,11 @@ public sealed class CatalogMcpTools
                 .Where(a => candidateNames.Contains(a.Name.ToLower()))
                 .ToListAsync(token);
 
-            var lookup = existingArmors.ToDictionary(a => a.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+            var lookup = new Dictionary<string, Armor>(StringComparer.OrdinalIgnoreCase);
+            foreach (var existing in existingArmors)
+            {
+                lookup.TryAdd(existing.Name.Trim(), existing);
+            }
 
             int inserted = 0;
             int updated = 0;

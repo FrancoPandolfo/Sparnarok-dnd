@@ -170,6 +170,15 @@ public class CreaturesController : ControllerBase
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
+        if (await _creatureRepository.ExistsByNameAsync(request.Name, userId.Value, excludeCreatureId: null, ct))
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "CreatureDuplicateTitle", "Criatura duplicada",
+                "CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.",
+                request.Name.Trim());
+        }
+
         var abilityScores = new AbilityScores(
             request.Strength,
             request.Dexterity,
@@ -245,7 +254,7 @@ public class CreaturesController : ControllerBase
         }
 
         var errors = new List<string>();
-        var createdEntities = new List<Creature>();
+        var validItems = new List<CreateCreatureRequestDto>();
 
         for (int i = 0; i < request.Creatures.Count; i++)
         {
@@ -264,33 +273,92 @@ public class CreaturesController : ControllerBase
                 continue;
             }
 
-            var creature = new Creature(
-                item.Name,
-                item.Size,
-                item.Type,
-                item.Alignment,
-                item.ChallengeRating,
-                item.SpeedFeet,
-                new AbilityScores(item.Strength, item.Dexterity, item.Constitution, item.Intelligence, item.Wisdom, item.Charisma),
-                new HitPoints(item.MaxHitPoints),
-                new ArmorClass(item.ArmorClassBase, item.ShieldBonus, item.AllowsDexterityModifier, item.MaxDexterityModifier),
-                ownerUserId: userId.Value);
-
-            await _creatureRepository.AddAsync(creature, ct);
-            createdEntities.Add(creature);
+            validItems.Add(item);
         }
 
-        if (createdEntities.Count > 0)
+        if (validItems.Count == 0)
+        {
+            return Ok(new BulkImportCreaturesResponseDto(
+                Processed: request.Creatures.Count,
+                Inserted: 0,
+                Failed: errors.Count,
+                Errors: errors,
+                Creatures: Array.Empty<CreatureResponseDto>(),
+                Updated: 0));
+        }
+
+        var candidateNames = validItems
+            .Select(v => v.Name.Trim().ToLowerInvariant())
+            .Distinct()
+            .ToList();
+
+        var existingCreatures = await _creatureRepository.GetByNamesForOwnerAsync(candidateNames, userId.Value, ct)
+            ?? Array.Empty<Creature>();
+        var lookup = new Dictionary<string, Creature>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in existingCreatures)
+        {
+            lookup.TryAdd(existing.Name.Trim(), existing);
+        }
+
+        int insertedCount = 0;
+        int updatedCount = 0;
+        var affectedById = new Dictionary<Guid, Creature>();
+
+        foreach (var item in validItems)
+        {
+            var trimmedName = item.Name.Trim();
+            var abilities = new AbilityScores(item.Strength, item.Dexterity, item.Constitution, item.Intelligence, item.Wisdom, item.Charisma);
+            var hp = new HitPoints(item.MaxHitPoints);
+            var ac = new ArmorClass(item.ArmorClassBase, item.ShieldBonus, item.AllowsDexterityModifier, item.MaxDexterityModifier);
+
+            if (lookup.TryGetValue(trimmedName, out var existing))
+            {
+                existing.UpdateStatistics(
+                    trimmedName,
+                    item.Size,
+                    item.Type,
+                    item.Alignment,
+                    item.ChallengeRating,
+                    item.SpeedFeet,
+                    abilities,
+                    hp,
+                    ac);
+                updatedCount++;
+                affectedById[existing.Id] = existing;
+            }
+            else
+            {
+                var creature = new Creature(
+                    trimmedName,
+                    item.Size,
+                    item.Type,
+                    item.Alignment,
+                    item.ChallengeRating,
+                    item.SpeedFeet,
+                    abilities,
+                    hp,
+                    ac,
+                    ownerUserId: userId.Value);
+
+                await _creatureRepository.AddAsync(creature, ct);
+                lookup[trimmedName] = creature;
+                insertedCount++;
+                affectedById[creature.Id] = creature;
+            }
+        }
+
+        if (insertedCount > 0 || updatedCount > 0)
         {
             await _creatureRepository.SaveChangesAsync(ct);
         }
 
         var response = new BulkImportCreaturesResponseDto(
             Processed: request.Creatures.Count,
-            Inserted: createdEntities.Count,
+            Inserted: insertedCount,
             Failed: errors.Count,
             Errors: errors,
-            Creatures: createdEntities.Select(CreatureResponseDto.FromEntity).ToList());
+            Creatures: affectedById.Values.Select(CreatureResponseDto.FromEntity).ToList(),
+            Updated: updatedCount);
 
         return Ok(response);
     }
@@ -325,6 +393,15 @@ public class CreaturesController : ControllerBase
         if (!validationResult.IsValid)
         {
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
+        }
+
+        if (await _creatureRepository.ExistsByNameAsync(request.Name, userId.Value, excludeCreatureId: null, ct))
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "CreatureDuplicateTitle", "Criatura duplicada",
+                "CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.",
+                request.Name.Trim());
         }
 
         var abilityScores = new AbilityScores(
@@ -435,6 +512,15 @@ public class CreaturesController : ControllerBase
         if (forbiddenResult is not null)
         {
             return forbiddenResult;
+        }
+
+        if (await _creatureRepository.ExistsByNameAsync(request.Name, creature.OwnerUserId, excludeCreatureId: creature.Id, ct))
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "CreatureDuplicateTitle", "Criatura duplicada",
+                "CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.",
+                request.Name.Trim());
         }
 
         var newAbilities = new AbilityScores(
@@ -549,6 +635,16 @@ public class CreaturesController : ControllerBase
         if (forbiddenResult is not null)
         {
             return forbiddenResult;
+        }
+
+        var trimmedActionName = request.Name.Trim();
+        if (creature.Actions.Any(a => string.Equals(a.Name.Trim(), trimmedActionName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "ActionDuplicateTitle", "Acción duplicada",
+                "ActionDuplicateDetail", "La criatura ya posee una acción llamada '{0}'.",
+                trimmedActionName);
         }
 
         WeaponMastery? associatedMastery = null;

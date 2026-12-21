@@ -44,6 +44,24 @@ public interface ICreatureRepository
     Task<Creature?> GetByIdUnfilteredAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Verifica si ya existe una criatura con el mismo nombre (sin distinguir mayúsculas) para el dueño indicado
+    /// (o en el catálogo global si <paramref name="ownerUserId"/> es <c>null</c>).
+    /// </summary>
+    Task<bool> ExistsByNameAsync(
+        string name,
+        Guid? ownerUserId,
+        Guid? excludeCreatureId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene las criaturas rastreadas del dueño indicado cuyos nombres normalizados (minúsculas) coincidan con la lista provista.
+    /// </summary>
+    Task<IReadOnlyList<Creature>> GetByNamesForOwnerAsync(
+        IReadOnlyCollection<string> normalizedLowerNames,
+        Guid? ownerUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Agrega una nueva criatura al almacén de persistencia.
     /// </summary>
     Task AddAsync(Creature creature, CancellationToken cancellationToken = default);

@@ -166,6 +166,7 @@
     "importProgress": "Importing batch {{current}} of {{total}} ({{imported}} saved)...",
     "importCancelled": "Import cancelled ({{imported}} creature(s) saved).",
     "importPartialSummary": "Imported {{imported}} creature(s) with {{failed}} error(s).",
+    "importUpsertSummary": "Imported {{inserted}} new creature(s) and updated {{updated}} existing creature(s).",
     "cancelImport": "Cancel",
     "paginationPrev": "← Previous",
     "paginationNext": "Next →",

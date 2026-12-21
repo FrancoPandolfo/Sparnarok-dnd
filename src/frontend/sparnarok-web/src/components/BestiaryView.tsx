@@ -323,6 +323,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     setImportProgress(null);
 
     let importedCount = 0;
+    let updatedCount = 0;
     let failedCount = 0;
 
     try {
@@ -357,7 +358,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
           setImportProgress({
             currentBatch: batchIdx + 1,
             totalBatches,
-            importedSoFar: importedCount,
+            importedSoFar: importedCount + updatedCount,
           });
 
           const chunk = parsed.creatures.slice(
@@ -366,6 +367,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
           );
           const batchResult = await apiClient.bulkImportCreatures(chunk, controller.signal);
           importedCount += batchResult.inserted;
+          updatedCount += batchResult.updated ?? 0;
           failedCount += batchResult.failed;
           if (batchResult.creatures.length > 0) {
             onCreaturesImported(batchResult.creatures);
@@ -383,11 +385,12 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
       setSearchResults(null);
       setCurrentPage(1);
 
+      const totalSaved = importedCount + updatedCount;
       if (controller.signal.aborted) {
         setImportFeedback({
           type: 'error',
           message: t('bestiary.importCancelled', {
-            imported: importedCount,
+            imported: totalSaved,
             defaultValue: 'Importación cancelada ({{imported}} criatura(s) guardadas).',
           }),
         });
@@ -396,13 +399,19 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
 
       const totalNotImported = parsed.skipped + failedCount;
       setImportFeedback({
-        type: failedCount > 0 && importedCount === 0 ? 'error' : 'success',
+        type: failedCount > 0 && totalSaved === 0 ? 'error' : 'success',
         message:
           failedCount > 0
             ? t('bestiary.importPartialSummary', {
-                imported: importedCount,
+                imported: totalSaved,
                 failed: failedCount,
                 defaultValue: 'Se importaron {{imported}} criatura(s) con {{failed}} error(es).',
+              })
+            : updatedCount > 0
+            ? t('bestiary.importUpsertSummary', {
+                inserted: importedCount,
+                updated: updatedCount,
+                defaultValue: 'Se importaron {{inserted}} criatura(s) nueva(s) y se actualizaron {{updated}} existente(s).',
               })
             : totalNotImported > 0
             ? t('bestiary.importJsonSuccessSkipped', {

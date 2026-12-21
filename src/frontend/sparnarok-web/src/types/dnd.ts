@@ -236,6 +236,7 @@ export interface CreateCreatureRequestDto {
 export interface BulkImportCreaturesResponseDto {
   processed: number;
   inserted: number;
+  updated?: number;
   failed: number;
   errors: string[];
   creatures: CreatureResponseDto[];

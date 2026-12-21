@@ -211,7 +211,16 @@ public sealed class BestiaryMcpTools
                     validation.ToDictionary());
             }
 
-            var creature = BuildCreatureEntity(dto, ownerUserId: isGlobal ? null : caller.UserId);
+            var targetOwnerId = isGlobal ? (Guid?)null : caller.UserId;
+            if (await _creatureRepository.ExistsByNameAsync(dto.Name, targetOwnerId, excludeCreatureId: null, token))
+            {
+                throw new McpToolErrorException(
+                    "DUPLICATE_CONFLICT",
+                    _mcp.Localize("CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.", dto.Name.Trim()),
+                    caller.CorrelationId);
+            }
+
+            var creature = BuildCreatureEntity(dto, ownerUserId: targetOwnerId);
             await _creatureRepository.AddAsync(creature, token);
             await _creatureRepository.SaveChangesAsync(token);
 
@@ -301,7 +310,11 @@ public sealed class BestiaryMcpTools
                 .Where(c => c.OwnerUserId == null && candidateNames.Contains(c.Name.ToLower()))
                 .ToListAsync(token);
 
-            var lookup = existingGlobal.ToDictionary(c => c.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+            var lookup = new Dictionary<string, Creature>(StringComparer.OrdinalIgnoreCase);
+            foreach (var existing in existingGlobal)
+            {
+                lookup.TryAdd(existing.Name.Trim(), existing);
+            }
 
             int inserted = 0;
             int updated = 0;
@@ -400,6 +413,15 @@ public sealed class BestiaryMcpTools
             }
 
             EnsureCanMutateCreature(creature, caller);
+
+            var trimmedActionName = request.Name.Trim();
+            if (creature.Actions.Any(a => string.Equals(a.Name.Trim(), trimmedActionName, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new McpToolErrorException(
+                    "DUPLICATE_CONFLICT",
+                    _mcp.Localize("ActionDuplicateDetail", "La criatura ya posee una acción llamada '{0}'.", trimmedActionName),
+                    caller.CorrelationId);
+            }
 
             WeaponMastery? mastery = null;
             if (associatedMasteryId.HasValue)
@@ -559,6 +581,14 @@ public sealed class BestiaryMcpTools
                     _mcp.Localize("Mcp.ValidationFailed", "Los datos enviados no superaron la validación."),
                     caller.CorrelationId,
                     validation.ToDictionary());
+            }
+
+            if (await _creatureRepository.ExistsByNameAsync(request.Name, caller.UserId, excludeCreatureId: null, token))
+            {
+                throw new McpToolErrorException(
+                    "DUPLICATE_CONFLICT",
+                    _mcp.Localize("CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.", request.Name.Trim()),
+                    caller.CorrelationId);
             }
 
             var safeLevel = request.Level is >= 1 and <= 20 ? request.Level : 1;

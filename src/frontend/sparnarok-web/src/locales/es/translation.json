@@ -166,6 +166,7 @@
     "importProgress": "Importando lote {{current}} de {{total}} ({{imported}} cargadas)...",
     "importCancelled": "Importación cancelada ({{imported}} criatura(s) guardadas).",
     "importPartialSummary": "Se importaron {{imported}} criatura(s) con {{failed}} error(es).",
+    "importUpsertSummary": "Se importaron {{inserted}} criatura(s) nueva(s) y se actualizaron {{updated}} existente(s).",
     "cancelImport": "Cancelar",
     "paginationPrev": "← Anterior",
     "paginationNext": "Siguiente →",

@@ -802,4 +802,16 @@
   <data name="Import.CsvRowLimitDetail" xml:space="preserve">
     <value>El archivo CSV supera el límite máximo permitido de {0} filas.</value>
   </data>
+  <data name="CreatureDuplicateTitle" xml:space="preserve">
+    <value>Criatura duplicada</value>
+  </data>
+  <data name="CreatureDuplicateDetail" xml:space="preserve">
+    <value>Ya existe una criatura llamada '{0}' en este Bestiario.</value>
+  </data>
+  <data name="ActionDuplicateTitle" xml:space="preserve">
+    <value>Acción duplicada</value>
+  </data>
+  <data name="ActionDuplicateDetail" xml:space="preserve">
+    <value>La criatura ya posee una acción llamada '{0}'.</value>
+  </data>
 </root>
