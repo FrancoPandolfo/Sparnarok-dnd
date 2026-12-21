@@ -186,6 +186,23 @@ builder.Services.AddSignalR()
 builder.Services.AddScoped<IStashNotificationService, Sparnarok.Api.Infrastructure.Hubs.StashNotificationService>();
 builder.Services.AddSingleton<ILiveCombatManager, Sparnarok.Api.Infrastructure.Services.LiveCombatManager>();
 
+// 5.3 Servidor MCP (Model Context Protocol - Streamable HTTP en /mcp, ADR-0022)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Sparnarok.Api.Mcp.IMcpToolExecutionHelper, Sparnarok.Api.Mcp.McpToolExecutionHelper>();
+builder.Services.AddMcpServer(options =>
+{
+    options.ServerInfo = new ModelContextProtocol.Protocol.Implementation
+    {
+        Name = "sparnarok-mcp",
+        Version = "1.0.0"
+    };
+})
+.WithHttpTransport(options =>
+{
+    options.Stateless = true;
+})
+.WithToolsFromAssembly();
+
 // 6. Validadores de Aplicación (FluentValidation)
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCreatureRequestValidator>();
 
@@ -310,6 +327,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymo
 app.MapControllers();
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.StashHub>("/hubs/stash");
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.LiveCombatHub>("/hubs/live-combat");
+app.MapMcp("/mcp").RequireAuthorization();
 
 app.Run();
 
