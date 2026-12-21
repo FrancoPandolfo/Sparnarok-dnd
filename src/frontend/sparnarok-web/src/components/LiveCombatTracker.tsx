@@ -577,6 +577,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       await liveCombatHubService.forceAddPartyMemberToCombat(effectivePartyId, targetUserId);
     } catch (err) {
       console.error('[LiveCombatTracker] Error adding party member to combat:', err);
+      notifyCombatError(err);
     }
   };
 
@@ -617,7 +618,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       setIsJoinModalOpen(false);
     } catch (err) {
       console.error('[LiveCombatTracker] Error joining encounter:', err);
-      setJoinError('Error al unirse al combate');
+      setJoinError(t('liveCombat.joinError', 'Error al unirse al combate'));
+      notifyCombatError(err);
     }
   };
 
@@ -640,6 +642,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       } catch (err) {
         console.error('[LiveCombatTracker] Error al sincronizar reordenamiento:', err);
         setLocalCombatants(previousCombatants);
+        notifyCombatError(err);
       }
     }
   };
@@ -655,17 +658,32 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 
     const numericInit =
       playerInitiativeValue === '' ? null : Number(playerInitiativeValue);
-    await liveCombatHubService.submitInitiative(effectivePartyId, targetHeroId, numericInit);
+    try {
+      await liveCombatHubService.submitInitiative(effectivePartyId, targetHeroId, numericInit);
+    } catch (err) {
+      console.error('[LiveCombatTracker] Error submitting initiative:', err);
+      notifyCombatError(err);
+    }
   };
 
   const handleDmOverrideInitiative = async (combatantId: string) => {
     const numericInit = overrideValue === '' ? null : Number(overrideValue);
-    await liveCombatHubService.overrideInitiative(effectivePartyId, combatantId, numericInit);
-    setOverrideCombatantId(null);
+    try {
+      await liveCombatHubService.overrideInitiative(effectivePartyId, combatantId, numericInit);
+      setOverrideCombatantId(null);
+    } catch (err) {
+      console.error('[LiveCombatTracker] Error overriding initiative:', err);
+      notifyCombatError(err);
+    }
   };
 
   const handleAutoRollMonsters = async () => {
-    await liveCombatHubService.autoRollMonsters(effectivePartyId);
+    try {
+      await liveCombatHubService.autoRollMonsters(effectivePartyId);
+    } catch (err) {
+      console.error('[LiveCombatTracker] Error auto-rolling monsters:', err);
+      notifyCombatError(err);
+    }
   };
 
   const handleAutoSortInitiative = async (mode: SortMode) => {
@@ -674,6 +692,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       await liveCombatHubService.autoSortInitiative(effectivePartyId, mode);
     } catch (err) {
       console.error('[LiveCombatTracker] Error al auto-ordenar iniciativas:', err);
+      notifyCombatError(err);
     }
   };
 
@@ -962,7 +981,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   const handleQuickCombatantSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickName.trim()) {
-      setQuickError('El nombre es obligatorio.');
+      setQuickError(t('liveCombat.quickNameRequired', 'El nombre es obligatorio.'));
       return;
     }
 
@@ -989,6 +1008,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       sortOrder: localCombatants.length,
     };
 
+    const previousCombatants = localCombatants;
     setLocalCombatants((prev) => [...prev, newDto]);
     setIsQuickModalOpen(false);
     setShowCreatureSuggestions(false);
@@ -1010,6 +1030,8 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       });
     } catch (err) {
       console.warn('[LiveCombatTracker] Error adding quick combatant:', err);
+      setLocalCombatants(previousCombatants);
+      notifyCombatError(err);
     }
   };
 

@@ -60,6 +60,8 @@ export function AppContent() {
   const [liveSessionPartyId, setLiveSessionPartyId] = useState<string | undefined>(undefined);
   const [inviteToken, setInviteToken] = useState<string | null>(null);
   const [isOnboardingModalOpen, setIsOnboardingModalOpen] = useState<boolean>(false);
+  const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
+  const [reloadCounter, setReloadCounter] = useState<number>(0);
 
   // Detección reactiva de invitación en la URL (?inviteToken=... o ?joinToken=...)
   useEffect(() => {
@@ -121,26 +123,39 @@ export function AppContent() {
     const controller = new AbortController();
 
     const loadData = async () => {
-      try {
-        const [creatureList, masteryList, weaponList, partyList] = await Promise.all([
-          apiClient.getCreatures(controller.signal),
-          apiClient.getWeaponMasteries(controller.signal),
-          apiClient.getWeapons(controller.signal),
-          apiClient.getParties(),
-        ]);
-        if (controller.signal.aborted) return;
-        setCreatures(creatureList);
-        setAllMasteries(masteryList);
-        setWeapons(weaponList);
-        setParties(partyList);
-      } catch {
-        // En caso de error o aborto, el cliente ya maneja fallback local
+      setInitialLoadError(null);
+      const results = await Promise.allSettled([
+        apiClient.getCreatures(controller.signal),
+        apiClient.getWeaponMasteries(controller.signal),
+        apiClient.getWeapons(controller.signal),
+        apiClient.getParties(),
+      ]);
+      if (controller.signal.aborted) return;
+
+      const [creaturesRes, masteriesRes, weaponsRes, partiesRes] = results;
+      if (creaturesRes.status === 'fulfilled') setCreatures(creaturesRes.value);
+      if (masteriesRes.status === 'fulfilled') setAllMasteries(masteriesRes.value);
+      if (weaponsRes.status === 'fulfilled') setWeapons(weaponsRes.value);
+      if (partiesRes.status === 'fulfilled') setParties(partiesRes.value);
+
+      const firstRejection = results.find(
+        (r): r is PromiseRejectedResult =>
+          r.status === 'rejected' &&
+          !(r.reason && typeof r.reason === 'object' && (r.reason as { name?: string }).name === 'AbortError')
+      );
+      if (firstRejection) {
+        const resolved = getLocalizedErrorMessage(
+          firstRejection.reason,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'errors.loadFailed'
+        );
+        setInitialLoadError(resolved.message);
       }
     };
 
     loadData();
     return () => controller.abort();
-  }, [user?.id]);
+  }, [user?.id, reloadCounter, t]);
 
   const [lastQuickRoll, setLastQuickRoll] = useState<string | null>(null);
 
@@ -246,6 +261,31 @@ export function AppContent() {
 
       {/* Vista Activa: Bestiario o Simulador */}
       <main>
+        {initialLoadError && (
+          <div
+            className="form-error-banner"
+            role="alert"
+            data-testid="initial-load-error"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              marginBottom: '1rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>⚠️ {initialLoadError}</span>
+            <button
+              type="button"
+              id="initial-load-retry-btn"
+              className="btn btn-secondary btn-xs"
+              onClick={() => setReloadCounter((c) => c + 1)}
+            >
+              🔄 {t('common.retry', 'Reintentar')}
+            </button>
+          </div>
+        )}
         {activeTab === 'bestiary' ? (
           <AppErrorBoundary sectionName={t('app.nav.bestiary')}>
             <BestiaryView

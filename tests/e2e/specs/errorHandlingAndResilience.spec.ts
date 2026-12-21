@@ -254,5 +254,138 @@ test.describe('Phase 12 — Global Error Handling, ProblemDetails & UI Resilienc
     await page.locator('#upload-csv-btn').click();
     await expect(page.locator('.form-error-banner')).toBeVisible();
     await expect(page.locator('.form-error-banner')).toContainText('not-a-csv.txt');
+    await page.locator('.modal-close-btn').first().click();
+
+    // 4. Trigger 403 ProblemDetails when deleting a global catalog creature and verify correlationId toast
+    const deleteCreatureBtn = page.locator('.creature-card .btn-delete').first();
+    await expect(deleteCreatureBtn).toBeVisible();
+    await deleteCreatureBtn.click();
+    await expect(page.locator('#confirm-dialog')).toBeVisible();
+    await page.locator('#confirm-dialog-confirm-btn').click();
+
+    const forbiddenToast = page.locator('[data-testid="toast-error"]').filter({ hasText: 'corr-403-e2e-check' });
+    await expect(forbiddenToast).toBeVisible();
+    await expect(forbiddenToast).toContainText('administrador');
+  });
+
+  test('renders inline Retry banner on PartyStashModal load failure and recovers on Retry click', async ({
+    page,
+  }) => {
+    const partyId = 'e2e-retry-party';
+    const mockParty = {
+      id: partyId,
+      name: 'Retry Fellowship',
+      ownerUserId: 'dm-retry',
+      createdAt: new Date().toISOString(),
+      members: [],
+    };
+
+    await page.addInitScript(
+      ({ party }) => {
+        window.localStorage.setItem(
+          'sparnarok_auth',
+          JSON.stringify({
+            id: 'dm-retry',
+            email: 'dm@retry.dnd',
+            displayName: 'DM Retry',
+            token: 'jwt-valid-retry',
+            hasPassword: true,
+            hasGoogleLinked: false,
+          })
+        );
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify([party]));
+      },
+      { party: mockParty }
+    );
+
+    await page.route('**/api/auth/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'jwt-valid-retry',
+          userId: 'dm-retry',
+          email: 'dm@retry.dnd',
+          displayName: 'DM Retry',
+          hasPassword: true,
+          hasGoogleLinked: false,
+        }),
+      })
+    );
+
+    await page.route('**/api/v1/parties', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([mockParty]),
+      })
+    );
+
+    let shouldFailStash = true;
+    await page.route(`**/api/v1/parties/${partyId}/stash`, (route) => {
+      if (shouldFailStash) {
+        return route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            title: 'Servicio no disponible',
+            detail: 'Error temporal cargando el stash.',
+            status: 503,
+            correlationId: 'corr-stash-503',
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          partyId,
+          partyName: mockParty.name,
+          totalWeight: 2,
+          items: [
+            {
+              id: 'recovered-item-1',
+              partyId,
+              name: 'Recovered Torch',
+              quantity: 2,
+              weight: 1,
+              description: 'Recovered after retry',
+              rarity: 'Common',
+              itemType: 'Adventuring Gear',
+              isOfficialSrd: false,
+              isIdentified: true,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          funds: {
+            partyId,
+            copperPieces: 0,
+            silverPieces: 0,
+            electrumPieces: 0,
+            goldPieces: 25,
+            platinumPieces: 0,
+            totalGoldEquivalent: 25,
+          },
+          craftingQueue: [],
+        }),
+      });
+    });
+
+    await page.route(`**/api/v1/parties/${partyId}/stash/logs**`, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    );
+
+    await page.goto('/');
+    await page.locator('#open-stash-btn').click();
+    await expect(page.locator('#party-stash-modal-backdrop')).toBeVisible();
+
+    const retryBanner = page.locator('[data-testid="stash-load-error"]');
+    await expect(retryBanner).toBeVisible();
+    await expect(retryBanner).toContainText('Error temporal cargando el stash.');
+
+    shouldFailStash = false;
+    await page.locator('#stash-load-retry-btn').click();
+    await expect(retryBanner).toBeHidden();
+    await expect(page.getByText('Recovered Torch')).toBeVisible();
   });
 });

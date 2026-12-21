@@ -157,6 +157,15 @@
       "description": "Descripción operativa del efecto",
       "submit": "Incorporar Acción",
       "cancel": "Cancelar"
+    },
+    "searchingSrd": "Buscando e ingiriendo criaturas desde Open5e SRD...",
+    "searchingCreatures": "Buscando criaturas...",
+    "searchingCodex": "Consultando Códice y traduciendo criaturas de Open5e SRD...",
+    "formErrors": {
+      "actionNameRequired": "El nombre de la acción es obligatorio.",
+      "actionSaveFailed": "Error al guardar la acción.",
+      "creatureNameRequired": "El nombre de la criatura es obligatorio.",
+      "creatureSaveFailed": "Error al registrar la criatura."
     }
   },
   "ingestion": {
@@ -236,7 +245,8 @@
       "damageFormulaPlaceholder": "Ej. 1d8+3, 2d6, 1d10...",
       "cancel": "Cancelar",
       "submit": "Añadir al Simulador",
-      "saving": "Guardando Héroe..."
+      "saving": "Guardando Héroe...",
+      "saveFailed": "Error al guardar el héroe custom."
     },
     "noWeaponRequiredDpr": "⚡ DPR de Arquetipo ({{dpr}} DPR) [Sin arma requerida]",
     "loadSavedParty": "Cargar Party Guardada",
@@ -255,6 +265,9 @@
     "encounterNotesPlaceholder": "Ej. Emboscada sorpresa con ventaja en iniciativa...",
     "saveSuccessParty": "¡Party guardada exitosamente!",
     "saveSuccessEncounter": "¡Encuentro guardado exitosamente!",
+    "saveErrorParty": "Error al guardar la Party.",
+    "saveErrorEncounter": "Error al guardar el Encuentro.",
+    "deleteErrorEncounter": "Error al eliminar el Encuentro.",
     "members": "miembros",
     "monsters": "monstruos",
     "invalidMemberWeaponOrDpr": "Cada combatiente debe tener un arma seleccionada o un DPR esperado configurado.",
@@ -508,6 +521,8 @@
     "partyLevelBadge": "Nivel {{level}}",
     "xpNextLevelHint": "Faltan {{remaining}} XP para Nv {{nextLevel}}",
     "partyLevelUpAlert": "¡Subida de Nivel! La Party alcanzó el Nivel {{level}}.",
+    "joinError": "Error al unirse al combate.",
+    "quickNameRequired": "El nombre es obligatorio.",
     "awardXpAmountLabel": "XP a otorgar",
     "awardXpReasonPlaceholder": "Motivo (ej. Emboscada Goblin)",
     "awardXpBtn": "Otorgar XP",
@@ -553,7 +568,8 @@
     "ownerBadge": "Creador",
     "memberBadge": "Miembro",
     "nameRequired": "El nombre de la Party es obligatorio.",
-    "createError": "Error al crear la Party. Inténtalo de nuevo."
+    "createError": "Error al crear la Party. Inténtalo de nuevo.",
+    "deleteError": "Error al eliminar la Party."
   },
   "common": {
     "cancel": "Cancelar",
@@ -564,8 +580,41 @@
     "close": "Cerrar",
     "loading": "Cargando...",
     "retry": "Reintentar",
+    "notifications": "Notificaciones",
+    "dismissNotification": "Cerrar notificación",
     "unsavedChangesTitle": "Cambios sin guardar",
     "unsavedChangesMessage": "Tienes cambios sin guardar en esta nota. ¿Deseas descartarlos y continuar?"
+  },
+  "auth": {
+    "errors": {
+      "emailAndPasswordRequired": "Por favor, ingresa tu correo y contraseña.",
+      "allFieldsRequired": "Todos los campos son obligatorios.",
+      "passwordMinLength": "La contraseña debe contener al menos 6 caracteres.",
+      "authenticationFailed": "Ocurrió un error en la autenticación.",
+      "googleValidationFailed": "Error al validar credencial de Google.",
+      "googleOriginBlocked": "Google bloqueó el origen local (Error 401: no registered origin). Agrega http://localhost:5173 en Orígenes de JavaScript autorizados en tu consola de Google Cloud, o usa el botón de prueba de desarrollo debajo.",
+      "devLoginFailed": "Error al iniciar sesión de desarrollo."
+    }
+  },
+  "profile": {
+    "nicknameUpdated": "¡Apodo global actualizado correctamente!",
+    "passwordSetSuccess": "¡Contraseña establecida exitosamente! Ahora puedes iniciar sesión con tu email y contraseña.",
+    "googleLinkSuccess": "¡Cuenta de Google vinculada exitosamente! Ahora puedes usar tanto Google como contraseña.",
+    "errors": {
+      "nicknameUpdateFailed": "Error al actualizar el apodo.",
+      "currentPasswordRequired": "Debe ingresar su contraseña actual para cambiarla.",
+      "passwordsMismatch": "Las contraseñas no coinciden.",
+      "setPasswordFailed": "Error al establecer la contraseña.",
+      "googleLinkFailed": "Error al vincular con Google."
+    }
+  },
+  "onboarding": {
+    "errors": {
+      "invalidOrExpiredToken": "Token de invitación inválido o expirado.",
+      "inGameNameRequired": "Debes especificar tu nombre de personaje o apodo en la partida.",
+      "joinFailed": "Error al unirse a la party.",
+      "loginRequired": "Debes iniciar sesión con tu cuenta antes de unirte a una Party."
+    }
   },
   "errors": {
     "boundaryTitle": "Algo salió mal en esta sección",

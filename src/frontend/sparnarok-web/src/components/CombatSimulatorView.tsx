@@ -34,6 +34,7 @@ import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   formatSimulationAsJson,
@@ -172,18 +173,22 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const debouncedMonsterSearch = useDebounce(monsterSearchTerm, 300);
   const [isSearchingMonsters, setIsSearchingMonsters] = useState<boolean>(false);
   const [monsterSearchResults, setMonsterSearchResults] = useState<CreatureResponseDto[]>([]);
+  const [monsterSearchError, setMonsterSearchError] = useState<string | null>(null);
+  const [monsterSearchRetryTick, setMonsterSearchRetryTick] = useState<number>(0);
 
   // Efecto reactivo de búsqueda en tiempo real con debounce
   useEffect(() => {
     const trimmed = debouncedMonsterSearch.trim();
     if (!trimmed) {
       setMonsterSearchResults([]);
+      setMonsterSearchError(null);
       setIsSearchingMonsters(false);
       return;
     }
 
     const controller = new AbortController();
     setIsSearchingMonsters(true);
+    setMonsterSearchError(null);
 
     apiClient
       .searchCreatures(trimmed, controller.signal)
@@ -200,6 +205,13 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       .catch((err) => {
         if (!controller.signal.aborted && err?.name !== 'AbortError') {
           console.error('Error buscando criaturas en simulador:', err);
+          setMonsterSearchError(
+            getLocalizedErrorMessage(
+              err,
+              (key, fallback) => t(key, { defaultValue: fallback }),
+              'errors.loadFailed'
+            ).message
+          );
         }
       })
       .finally(() => {
@@ -211,7 +223,7 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
     return () => {
       controller.abort();
     };
-  }, [debouncedMonsterSearch]);
+  }, [debouncedMonsterSearch, monsterSearchRetryTick, t]);
 
   const handleAddSearchedMonsterToTeamB = (creature: CreatureResponseDto) => {
     const newMember: TeamMemberConfig = {
@@ -632,8 +644,18 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       setIsSavePartyModalOpen(false);
       setPartyNameInput('');
       showTimedFeedback(t('simulation.saveSuccessParty'));
-    } catch {
-      setErrorMessage('Error al guardar la Party.');
+    } catch (err) {
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'simulation.saveErrorParty'
+      );
+      setErrorMessage(resolved.message);
+      showToast({
+        type: 'error',
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
+      });
     } finally {
       setIsSavingParty(false);
     }
@@ -668,8 +690,18 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
       setEncounterNameInput('');
       setEncounterNotesInput('');
       showTimedFeedback(t('simulation.saveSuccessEncounter'));
-    } catch {
-      setErrorMessage('Error al guardar el Encuentro.');
+    } catch (err) {
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'simulation.saveErrorEncounter'
+      );
+      setErrorMessage(resolved.message);
+      showToast({
+        type: 'error',
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
+      });
     } finally {
       setIsSavingEncounter(false);
     }
@@ -1000,13 +1032,17 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                       }
                       setEncounters((prev) => prev.filter((e) => e.id !== selectedEncounterId));
                       setSelectedEncounterId('');
-                    } catch (err: any) {
-                      const msg = err?.message || 'Error al eliminar el Encuentro.';
-                      setErrorMessage(msg);
+                    } catch (err) {
+                      const resolved = getLocalizedErrorMessage(
+                        err,
+                        (key, fallback) => t(key, { defaultValue: fallback }),
+                        'simulation.deleteErrorEncounter'
+                      );
+                      setErrorMessage(resolved.message);
                       showToast({
                         type: 'error',
-                        message: msg,
-                        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+                        message: resolved.message,
+                        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
                       });
                     }
                   }}
@@ -1082,12 +1118,38 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                   onClick={() => {
                     setMonsterSearchTerm('');
                     setMonsterSearchResults([]);
+                    setMonsterSearchError(null);
                   }}
                 >
                   ✕
                 </button>
               )}
             </div>
+
+            {monsterSearchError && (
+              <div
+                className="form-error-banner"
+                role="alert"
+                data-testid="simulator-monster-search-error"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  marginTop: '0.5rem',
+                }}
+              >
+                <span>⚠️ {monsterSearchError}</span>
+                <button
+                  type="button"
+                  id="simulator-monster-search-retry-btn"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setMonsterSearchRetryTick((prev) => prev + 1)}
+                >
+                  {t('common.retry', 'Reintentar')}
+                </button>
+              </div>
+            )}
 
             {/* Resultados y sugerencias de Lazy Ingestion */}
             {monsterSearchResults.length > 0 && (

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 import type { PartyInviteDetailsDto, PartyResponseDto } from '../types/partyEncounter';
 
 export interface PartyOnboardingModalProps {
@@ -89,9 +90,15 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
         if (isMounted) {
           setInviteDetails(details);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isMounted) {
-          setErrorMessage(err.message || 'Token de invitación inválido o expirado.');
+          setErrorMessage(
+            getLocalizedErrorMessage(
+              err,
+              (key, fallback) => t(key, { defaultValue: fallback }),
+              'onboarding.errors.invalidOrExpiredToken'
+            ).message
+          );
           setInviteDetails(null);
         }
       } finally {
@@ -105,7 +112,7 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, activeToken]);
+  }, [isOpen, activeToken, t]);
 
   if (!isOpen) return null;
 
@@ -137,7 +144,12 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
     if (!activeToken) return;
 
     if (!inGameName.trim()) {
-      setErrorMessage('Debes especificar tu nombre de personaje o apodo en la partida.');
+      setErrorMessage(
+        t(
+          'onboarding.errors.inGameNameRequired',
+          'Debes especificar tu nombre de personaje o apodo en la partida.'
+        )
+      );
       return;
     }
 
@@ -157,8 +169,14 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
         onJoinedSuccess(party);
         onClose();
       }, 1200);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Error al unirse a la party.');
+    } catch (err: unknown) {
+      setErrorMessage(
+        getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'onboarding.errors.joinFailed'
+        ).message
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -198,7 +216,7 @@ export const PartyOnboardingModal: React.FC<PartyOnboardingModalProps> = ({
 
           {!isAuthenticated && (
             <div className="auth-alert error-alert" role="alert">
-              🔒 Debes iniciar sesión con tu cuenta antes de unirte a una Party.
+              🔒 {t('onboarding.errors.loginRequired', 'Debes iniciar sesión con tu cuenta antes de unirte a una Party.')}
             </div>
           )}
 

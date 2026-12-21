@@ -353,26 +353,31 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                 type="button"
                 id="copy-invite-link-btn"
                 className="btn btn-outline btn-xs"
-                onClick={() => {
+                onClick={async () => {
                   const url = `${window.location.origin}${window.location.pathname}?inviteToken=${currentParty.inviteToken}`;
-                  if (navigator.clipboard?.writeText) {
-                    try {
-                      const res = navigator.clipboard.writeText(url);
-                      if (res && typeof res.catch === 'function') {
-                        res.catch(() => {});
-                      }
-                    } catch {
-                      // no-op
+                  if (!navigator.clipboard?.writeText) {
+                    showToast({
+                      type: 'error',
+                      message: t('errors.clipboardCopyFailed', 'No se pudo copiar al portapapeles. Copiá el enlace manualmente.'),
+                    });
+                    return;
+                  }
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    setCopyFeedback(true);
+                    if (copyFeedbackTimerRef.current !== null) {
+                      window.clearTimeout(copyFeedbackTimerRef.current);
                     }
+                    copyFeedbackTimerRef.current = window.setTimeout(() => {
+                      setCopyFeedback(false);
+                      copyFeedbackTimerRef.current = null;
+                    }, 3000);
+                  } catch {
+                    showToast({
+                      type: 'error',
+                      message: t('errors.clipboardCopyFailed', 'No se pudo copiar al portapapeles. Copiá el enlace manualmente.'),
+                    });
                   }
-                  setCopyFeedback(true);
-                  if (copyFeedbackTimerRef.current !== null) {
-                    window.clearTimeout(copyFeedbackTimerRef.current);
-                  }
-                  copyFeedbackTimerRef.current = window.setTimeout(() => {
-                    setCopyFeedback(false);
-                    copyFeedbackTimerRef.current = null;
-                  }, 3000);
                 }}
                 title={`Copiar enlace con token: ${currentParty.inviteToken}`}
               >

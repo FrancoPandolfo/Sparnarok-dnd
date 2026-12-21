@@ -96,18 +96,32 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
     }
   };
 
-  const handleCopyInviteLink = (party: PartyResponseDto) => {
+  const handleCopyInviteLink = async (party: PartyResponseDto) => {
     if (!party.inviteToken) return;
     const url = `${window.location.origin}${window.location.pathname}?inviteToken=${party.inviteToken}`;
-    navigator.clipboard?.writeText(url)?.catch(() => {});
-    setCopiedPartyId(party.id);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
+    if (!navigator.clipboard?.writeText) {
+      showToast({
+        type: 'error',
+        message: t('errors.clipboardCopyFailed', 'No se pudo copiar al portapapeles. Copiá el enlace manualmente.'),
+      });
+      return;
     }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopiedPartyId(null);
-      copyTimerRef.current = null;
-    }, 2500);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedPartyId(party.id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedPartyId(null);
+        copyTimerRef.current = null;
+      }, 2500);
+    } catch {
+      showToast({
+        type: 'error',
+        message: t('errors.clipboardCopyFailed', 'No se pudo copiar al portapapeles. Copiá el enlace manualmente.'),
+      });
+    }
   };
 
   const handleDelete = async (partyId: string) => {
@@ -124,7 +138,7 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
     } catch (err: any) {
       showToast({
         type: 'error',
-        message: err?.message || 'Error al eliminar la Party.',
+        message: err?.message || t('parties.deleteError', 'Error al eliminar la Party.'),
         correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
       });
     } finally {

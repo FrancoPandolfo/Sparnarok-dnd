@@ -99,7 +99,7 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('El nombre de la acción es obligatorio.');
+      setError(t('bestiary.formErrors.actionNameRequired', 'El nombre de la acción es obligatorio.'));
       return;
     }
 
@@ -120,7 +120,11 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
       });
       handleClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error al guardar la acción.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('bestiary.formErrors.actionSaveFailed', 'Error al guardar la acción.')
+      );
     } finally {
       setIsSubmitting(false);
     }

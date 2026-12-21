@@ -13,21 +13,25 @@ import type {
   DowntimeAdvanceResultDto,
 } from '../types/stash';
 
-vi.mock('../services/apiClient', () => ({
-  apiClient: {
-    getPartyStash: vi.fn(),
-    searchReferenceEquipment: vi.fn(),
-    getReferenceEquipmentDetail: vi.fn(),
-    addStashItem: vi.fn(),
-    deleteStashItem: vi.fn(),
-    getPartyFunds: vi.fn(),
-    updatePartyFunds: vi.fn(),
-    getCraftingQueue: vi.fn(),
-    queueCraftingItem: vi.fn(),
-    advanceDowntimeDay: vi.fn(),
-    getStashActivityLogs: vi.fn(),
-  },
-}));
+vi.mock('../services/apiClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/apiClient')>();
+  return {
+    ...actual,
+    apiClient: {
+      getPartyStash: vi.fn(),
+      searchReferenceEquipment: vi.fn(),
+      getReferenceEquipmentDetail: vi.fn(),
+      addStashItem: vi.fn(),
+      deleteStashItem: vi.fn(),
+      getPartyFunds: vi.fn(),
+      updatePartyFunds: vi.fn(),
+      getCraftingQueue: vi.fn(),
+      queueCraftingItem: vi.fn(),
+      advanceDowntimeDay: vi.fn(),
+      getStashActivityLogs: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../services/stashHubService', () => ({
   stashHubService: {
@@ -461,5 +465,52 @@ describe('PartyStashModal Component Suite with QoL Features', () => {
       expect(row?.textContent).not.toContain('NaN');
     });
     expect(document.getElementById('advance-downtime-day-btn')).not.toBeInTheDocument();
+  });
+
+  it('shows inline load error banner with Retry button on initial load failure and recovers on retry', async () => {
+    vi.mocked(apiClient.getPartyStash)
+      .mockRejectedValueOnce(new Error('Fallo de red al cargar stash'))
+      .mockResolvedValueOnce({
+        partyId: mockPartyId,
+        partyName: mockPartyName,
+        totalWeight: 5,
+        items: [
+          {
+            id: 'item-recovered',
+            partyId: mockPartyId,
+            name: 'Healing Potion',
+            quantity: 2,
+            weight: 0.5,
+            description: 'Restores 2d4+2 HP',
+            rarity: 'Common',
+            itemType: 'Potion',
+            isOfficialSrd: true,
+            isIdentified: true,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        funds: defaultFunds,
+        craftingQueue: defaultCraftingQueue,
+      });
+
+    render(
+      <PartyStashModal
+        isOpen={true}
+        partyId={mockPartyId}
+        partyName={mockPartyName}
+        onClose={vi.fn()}
+      />
+    );
+
+    const errorBanner = await screen.findByTestId('stash-load-error');
+    expect(errorBanner).toHaveTextContent('Fallo de red al cargar stash');
+
+    const retryBtn = document.getElementById('stash-load-retry-btn')!;
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('stash-load-error')).not.toBeInTheDocument();
+      expect(screen.getByText('Healing Potion')).toBeInTheDocument();
+    });
   });
 });

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 
 export interface UserProfileModalProps {
   isOpen: boolean;
@@ -12,6 +14,7 @@ export interface UserProfileModalProps {
  * (Google OAuth2 + Contraseña convencional para login bidireccional).
  */
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useTranslation();
   const { user, setPassword, linkGoogle, updateProfile, logout } = useAuth();
 
   const [nicknameInput, setNicknameInput] = useState(user?.globalNickname || '');
@@ -34,9 +37,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
     setIsSubmitting(true);
     try {
       await updateProfile(nicknameInput.trim() || null);
-      setStatusMessage({ type: 'success', text: '¡Apodo global actualizado correctamente!' });
-    } catch (err: any) {
-      setStatusMessage({ type: 'error', text: err.message || 'Error al actualizar el apodo.' });
+      setStatusMessage({
+        type: 'success',
+        text: t('profile.nicknameUpdated', '¡Apodo global actualizado correctamente!'),
+      });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'profile.errors.nicknameUpdateFailed'
+        ).message,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -47,30 +60,52 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
     setStatusMessage(null);
 
     if (user.hasPassword && !currentPassword.trim()) {
-      setStatusMessage({ type: 'error', text: 'Debe ingresar su contraseña actual para cambiarla.' });
+      setStatusMessage({
+        type: 'error',
+        text: t('profile.errors.currentPasswordRequired', 'Debe ingresar su contraseña actual para cambiarla.'),
+      });
       return;
     }
 
     if (newPassword.length < 6) {
-      setStatusMessage({ type: 'error', text: 'La contraseña debe contener al menos 6 caracteres.' });
+      setStatusMessage({
+        type: 'error',
+        text: t('auth.errors.passwordMinLength', 'La contraseña debe contener al menos 6 caracteres.'),
+      });
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setStatusMessage({ type: 'error', text: 'Las contraseñas no coinciden.' });
+      setStatusMessage({
+        type: 'error',
+        text: t('profile.errors.passwordsMismatch', 'Las contraseñas no coinciden.'),
+      });
       return;
     }
 
     setIsSubmitting(true);
     try {
       await setPassword(newPassword, user.hasPassword ? currentPassword : undefined);
-      setStatusMessage({ type: 'success', text: '¡Contraseña establecida exitosamente! Ahora puedes iniciar sesión con tu email y contraseña.' });
+      setStatusMessage({
+        type: 'success',
+        text: t(
+          'profile.passwordSetSuccess',
+          '¡Contraseña establecida exitosamente! Ahora puedes iniciar sesión con tu email y contraseña.'
+        ),
+      });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setIsEditingPassword(false);
-    } catch (err: any) {
-      setStatusMessage({ type: 'error', text: err.message || 'Error al establecer la contraseña.' });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'profile.errors.setPasswordFailed'
+        ).message,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -82,9 +117,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       setStatusMessage(null);
       try {
         await linkGoogle(credentialResponse.credential);
-        setStatusMessage({ type: 'success', text: '¡Cuenta de Google vinculada exitosamente! Ahora puedes usar tanto Google como contraseña.' });
-      } catch (err: any) {
-        setStatusMessage({ type: 'error', text: err.message || 'Error al vincular con Google.' });
+        setStatusMessage({
+          type: 'success',
+          text: t(
+            'profile.googleLinkSuccess',
+            '¡Cuenta de Google vinculada exitosamente! Ahora puedes usar tanto Google como contraseña.'
+          ),
+        });
+      } catch (err: unknown) {
+        setStatusMessage({
+          type: 'error',
+          text: getLocalizedErrorMessage(
+            err,
+            (key, fallback) => t(key, { defaultValue: fallback }),
+            'profile.errors.googleLinkFailed'
+          ).message,
+        });
       } finally {
         setIsSubmitting(false);
       }

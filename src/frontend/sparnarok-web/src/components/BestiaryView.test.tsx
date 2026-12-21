@@ -191,5 +191,30 @@ describe('BestiaryView Component Suite', () => {
     getArmorsSpy.mockRestore();
     equipSpy.mockRestore();
   });
+
+  it('shows inline search error banner with Retry button when SRD search fails and recovers on retry', async () => {
+    const searchSpy = vi
+      .spyOn(apiClient, 'searchCreatures')
+      .mockRejectedValueOnce(new Error('Open5e temporalmente no disponible'))
+      .mockResolvedValueOnce(INITIAL_CREATURES);
+
+    renderComponent();
+
+    const searchInput = document.getElementById('creature-search-input') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'Beholder' } });
+
+    const errorBanner = await screen.findByTestId('bestiary-search-error', {}, { timeout: 2000 });
+    expect(errorBanner).toHaveTextContent('Open5e temporalmente no disponible');
+
+    const retryBtn = document.getElementById('bestiary-search-retry-btn')!;
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('bestiary-search-error')).not.toBeInTheDocument();
+      expect(searchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    searchSpy.mockRestore();
+  });
 });
 

@@ -19,6 +19,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 import { parseBestiaryImportJson } from '../utils/bestiaryImport';
 
 export interface BestiaryViewProps {
@@ -84,6 +85,8 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
 
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchRetryTick, setSearchRetryTick] = useState<number>(0);
 
   const [selectedCreatureId, setSelectedCreatureId] = useState<string | null>(null);
   const [selectedCreatureSnapshot, setSelectedCreatureSnapshot] = useState<CreatureResponseDto | null>(null);
@@ -131,12 +134,14 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     const trimmed = debouncedSearchTerm.trim();
     if (!trimmed) {
       setSearchResults(null);
+      setSearchError(null);
       setIsSearching(false);
       return;
     }
 
     const controller = new AbortController();
     setIsSearching(true);
+    setSearchError(null);
 
     apiClient
       .searchCreatures(trimmed, controller.signal)
@@ -149,6 +154,13 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
         if (!controller.signal.aborted && err?.name !== 'AbortError') {
           console.error('Error buscando criaturas:', err);
           setSearchResults(null);
+          setSearchError(
+            getLocalizedErrorMessage(
+              err,
+              (key, fallback) => t(key, { defaultValue: fallback }),
+              'errors.loadFailed'
+            ).message
+          );
         }
       })
       .finally(() => {
@@ -160,7 +172,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     return () => {
       controller.abort();
     };
-  }, [debouncedSearchTerm]);
+  }, [debouncedSearchTerm, searchRetryTick, t]);
 
   // Normalizador de texto tolerante a tildes y mayúsculas
   const normalize = (val: string | undefined | null) =>
@@ -342,8 +354,8 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
               id="creature-search-spinner"
               className="spinner-inline search-spinner"
               style={{ marginRight: '8px' }}
-              title="Buscando e ingiriendo desde Open5e SRD..."
-              aria-label="Buscando criaturas..."
+              title={t('bestiary.searchingSrd', 'Buscando e ingiriendo desde Open5e SRD...')}
+              aria-label={t('bestiary.searchingCreatures', 'Buscando criaturas...')}
             />
           )}
           {searchTerm && !isSearching && (
@@ -500,16 +512,41 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
         {isSearching && (
           <span className="search-loading-indicator" style={{ marginLeft: '12px', fontSize: '0.85rem', color: 'var(--color-gold)' }}>
             <span className="spinner-inline" style={{ width: '0.75rem', height: '0.75rem', marginRight: '6px' }} />
-            Buscando e ingiriendo criaturas desde Open5e SRD...
+            {t('bestiary.searchingSrd', 'Buscando e ingiriendo criaturas desde Open5e SRD...')}
           </span>
         )}
       </div>
+
+      {searchError && (
+        <div
+          className="form-error-banner"
+          role="alert"
+          data-testid="bestiary-search-error"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <span>⚠️ {searchError}</span>
+          <button
+            type="button"
+            id="bestiary-search-retry-btn"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setSearchRetryTick((prev) => prev + 1)}
+          >
+            {t('common.retry', 'Reintentar')}
+          </button>
+        </div>
+      )}
 
       {/* Grid de Criaturas */}
       {isSearching && filteredCreatures.length === 0 ? (
         <div className="empty-state-box" id="creatures-loading-box">
           <span className="spinner-inline" style={{ width: '2.5rem', height: '2.5rem', marginBottom: '1rem' }} />
-          <p className="empty-title">Consultando Códice y traduciendo criaturas de Open5e SRD...</p>
+          <p className="empty-title">{t('bestiary.searchingCodex', 'Consultando Códice y traduciendo criaturas de Open5e SRD...')}</p>
         </div>
       ) : filteredCreatures.length === 0 ? (
         <div className="empty-state-box">
