@@ -6,6 +6,7 @@ using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
+using Sparnarok.Api.Application.Validators;
 using Sparnarok.Api.Domain.Entities;
 
 namespace Sparnarok.Api.Controllers;
@@ -25,6 +26,7 @@ public class PartiesController : ControllerBase
     private readonly IValidator<CreateStashItemRequest> _stashItemValidator;
     private readonly IValidator<UpdatePartyFundsRequest> _fundsValidator;
     private readonly IValidator<QueueCraftingItemRequest> _craftingValidator;
+    private readonly IValidator<JoinPartyRequestDto> _joinPartyValidator;
     private readonly IStashNotificationService _notificationService;
     private readonly IStringLocalizer<SharedResource>? _localizer;
 
@@ -39,7 +41,8 @@ public class PartiesController : ControllerBase
         IValidator<UpdatePartyFundsRequest> fundsValidator,
         IValidator<QueueCraftingItemRequest> craftingValidator,
         IStashNotificationService notificationService,
-        IStringLocalizer<SharedResource>? localizer = null)
+        IStringLocalizer<SharedResource>? localizer = null,
+        IValidator<JoinPartyRequestDto>? joinPartyValidator = null)
     {
         _partyRepository = partyRepository;
         _creatureRepository = creatureRepository;
@@ -49,6 +52,7 @@ public class PartiesController : ControllerBase
         _craftingValidator = craftingValidator;
         _notificationService = notificationService;
         _localizer = localizer;
+        _joinPartyValidator = joinPartyValidator ?? new JoinPartyRequestValidator(localizer);
     }
 
     private string GetLocalizedMessage(string key, string fallback)
@@ -72,12 +76,7 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized(new ProblemDetails
-            {
-                Title = "No autorizado",
-                Detail = "No se pudo identificar al usuario en el token de autorización.",
-                Status = StatusCodes.Status401Unauthorized
-            });
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var parties = await _partyRepository.GetAllByUserIdAsync(userId.Value, ct);
@@ -102,28 +101,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (party.OwnerUserId != userId.Value && !party.PartyMembers.Any(pm => pm.UserId == userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para visualizar una Party que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyViewForbiddenDetail", "No tiene autorización para visualizar una Party que pertenece a otro usuario.");
         }
 
         return Ok(PartyResponseDto.FromEntity(party));
@@ -152,7 +141,7 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = new Party(Guid.NewGuid(), request.Name, userId.Value);
@@ -171,22 +160,12 @@ public class PartiesController : ControllerBase
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
                 if (creature is null)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Criatura no encontrada",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar a la Party."
-                    });
+                    return this.BadRequestProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "PartyCreatureNotFoundDetail", "No se encontró la criatura con ID '{0}' para agregar a la Party.", creatureId);
                 }
 
                 if (!creature.IsPlayerCharacter)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Integrante no válido",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"La criatura '{creature.Name}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party."
-                    });
+                    return this.BadRequestProblem(_localizer, "PartyInvalidMemberTitle", "Integrante no válido", "PartyMemberNotPcDetail", "La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.", creature.Name);
                 }
 
                 party.AddMember(creature);
@@ -213,23 +192,13 @@ public class PartiesController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(token))
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Invitación no válida",
-                Status = StatusCodes.Status404NotFound,
-                Detail = "El token de invitación no puede estar vacío."
-            });
+            return this.NotFoundProblem(_localizer, "PartyInviteInvalidTitle", "Invitación no válida", "PartyInviteTokenEmptyDetail", "El token de invitación no puede estar vacío.");
         }
 
         var party = await _partyRepository.GetByInviteTokenAsync(token.Trim(), ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Invitación no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = "No se encontró ninguna Party asociada al enlace o token de invitación proporcionado."
-            });
+            return this.NotFoundProblem(_localizer, "PartyInviteNotFoundTitle", "Invitación no encontrada", "PartyInviteNotFoundDetail", "No se encontró ninguna Party asociada al enlace o token de invitación proporcionado.");
         }
 
         return Ok(new PartyInviteDetailsDto(
@@ -260,48 +229,35 @@ public class PartiesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return this.NotFoundProblem(_localizer, "PartyInviteInvalidTitle", "Invitación no válida", "PartyInviteTokenEmptyDetail", "El token de invitación no puede estar vacío.");
+        }
 
         if (request is null)
         {
-            return BadRequest(new ProblemDetails { Title = "Solicitud inválida", Status = StatusCodes.Status400BadRequest });
+            return this.BadRequestProblem(_localizer, "Errors.BadRequestTitle", "Solicitud inválida", "Errors.BadRequestDetail", "Los parámetros enviados no son válidos.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.InGameName))
+        var joinValidation = await _joinPartyValidator.ValidateAsync(request, ct);
+        if (!joinValidation.IsValid)
         {
-            ModelState.AddModelError(nameof(request.InGameName), "El nombre dentro de la partida (InGameName) es obligatorio.");
-        }
-        else if (request.InGameName.Trim().Length > 150)
-        {
-            ModelState.AddModelError(nameof(request.InGameName), "El nombre dentro de la partida no puede exceder los 150 caracteres.");
-        }
-
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
+            return ValidationProblem(new ValidationProblemDetails(joinValidation.ToDictionary()));
         }
 
         var party = await _partyRepository.GetByInviteTokenAsync(token.Trim(), ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Invitación no encontrada o expirada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = "No se encontró ninguna Party activa asociada a este token de invitación."
-            });
+            return this.NotFoundProblem(_localizer, "PartyInviteExpiredTitle", "Invitación no encontrada o expirada", "PartyInviteExpiredDetail", "No se encontró ninguna Party activa asociada a este token de invitación.");
         }
 
         // Asegurar que un usuario no pueda unirse dos veces a la misma party
         var existingMember = party.PartyMembers.FirstOrDefault(m => m.UserId == userId.Value);
         if (existingMember != null)
         {
-            return Conflict(new ProblemDetails
-            {
-                Title = "Usuario ya registrado",
-                Status = StatusCodes.Status409Conflict,
-                Detail = "El usuario ya es miembro de esta Party."
-            });
+            return this.ConflictProblem(_localizer, "PartyMemberAlreadyExistsTitle", "Usuario ya registrado", "PartyMemberAlreadyExistsDetail", "El usuario ya es miembro de esta Party.");
         }
 
         // El rol asignado a miembros invitados por token es siempre 'Player'
@@ -320,14 +276,9 @@ public class PartiesController : ControllerBase
         {
             await _partyRepository.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException dbEx) when (ControllerLocalizationExtensions.IsUniqueConstraintViolation(dbEx))
         {
-            return Conflict(new ProblemDetails
-            {
-                Title = "Usuario ya registrado",
-                Status = StatusCodes.Status409Conflict,
-                Detail = "El usuario ya es miembro de esta Party."
-            });
+            return this.ConflictProblem(_localizer, "PartyMemberAlreadyExistsTitle", "Usuario ya registrado", "PartyMemberAlreadyExistsDetail", "El usuario ya es miembro de esta Party.");
         }
 
         return Ok(PartyResponseDto.FromEntity(party));
@@ -354,28 +305,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (party.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar una Party que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyModifyForbiddenDetail", "No tiene autorización para modificar una Party que pertenece a otro usuario.");
         }
 
         party.SetName(request.Name);
@@ -388,22 +329,12 @@ public class PartiesController : ControllerBase
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
                 if (creature is null)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Criatura no encontrada",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar a la Party."
-                    });
+                    return this.BadRequestProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "PartyCreatureNotFoundDetail", "No se encontró la criatura con ID '{0}' para agregar a la Party.", creatureId);
                 }
 
                 if (!creature.IsPlayerCharacter)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Integrante no válido",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"La criatura '{creature.Name}' no es un Personaje de Jugador (PC)."
-                    });
+                    return this.BadRequestProblem(_localizer, "PartyInvalidMemberTitle", "Integrante no válido", "PartyMemberNotPcDetail", "La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.", creature.Name);
                 }
 
                 party.AddMember(creature);
@@ -428,28 +359,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (party.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para eliminar una Party que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyDeleteForbiddenDetail", "No tiene autorización para eliminar una Party que pertenece a otro usuario.");
         }
 
         await _partyRepository.DeleteAsync(party, ct);
@@ -477,28 +398,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para consultar el Stash de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyStashViewForbiddenDetail", "No tiene autorización para consultar el Stash de una Party a la que no pertenece.");
         }
 
         var stashItemsDto = party.StashItems.Select(StashItemResponseDto.FromEntity).ToList();
@@ -535,7 +446,7 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var validationResult = await _stashItemValidator.ValidateAsync(request, ct);
@@ -547,22 +458,12 @@ public class PartiesController : ControllerBase
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar el Stash de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyStashModifyForbiddenDetail", "No tiene autorización para modificar el Stash de una Party a la que no pertenece.");
         }
 
         if (request.AssignedCreatureId.HasValue &&
@@ -644,39 +545,24 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar el Stash de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyStashModifyForbiddenDetail", "No tiene autorización para modificar el Stash de una Party a la que no pertenece.");
         }
 
         var item = party.StashItems.FirstOrDefault(i => i.Id == itemId);
         if (item is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Objeto no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el objeto con ID '{itemId}' en el alijo de la Party."
-            });
+            return this.NotFoundProblem(_localizer, "StashItemNotFoundTitle", "Objeto no encontrado", "StashItemNotFoundDetail", "No se encontró el objeto con ID '{0}' en el alijo de la Party.", itemId);
         }
 
         await _partyRepository.RemoveStashItemAsync(item, ct);
@@ -731,49 +617,29 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar el Stash de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyStashModifyForbiddenDetail", "No tiene autorización para modificar el Stash de una Party a la que no pertenece.");
         }
 
         if (!IsUserPartyDm(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "Solo el Dungeon Master tiene autorización para identificar objetos mágicos en el Stash."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyStashIdentifyDmOnlyDetail", "Solo el Dungeon Master tiene autorización para identificar objetos mágicos en el Stash.");
         }
 
         var item = party.StashItems.FirstOrDefault(i => i.Id == itemId);
         if (item is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Objeto no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el objeto con ID '{itemId}' en el alijo de la Party."
-            });
+            return this.NotFoundProblem(_localizer, "StashItemNotFoundTitle", "Objeto no encontrado", "StashItemNotFoundDetail", "No se encontró el objeto con ID '{0}' en el alijo de la Party.", itemId);
         }
 
         item.Identify();
@@ -832,28 +698,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para ver los fondos de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyFundsViewForbiddenDetail", "No tiene autorización para ver los fondos de una Party a la que no pertenece.");
         }
 
         return Ok(PartyFundDto.FromEntity(party));
@@ -876,7 +732,7 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var validationResult = await _fundsValidator.ValidateAsync(request, ct);
@@ -888,22 +744,12 @@ public class PartiesController : ControllerBase
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar los fondos de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyFundsModifyForbiddenDetail", "No tiene autorización para modificar los fondos de una Party a la que no pertenece.");
         }
 
         party.UpdateFunds(request.CopperPieces, request.SilverPieces, request.ElectrumPieces, request.GoldPieces, request.PlatinumPieces);
@@ -953,28 +799,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para consultar la cola de fabricación de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyCraftingViewForbiddenDetail", "No tiene autorización para consultar la cola de fabricación de una Party a la que no pertenece.");
         }
 
         var queue = await _partyRepository.GetCraftingQueueAsync(id, ct);
@@ -998,7 +834,7 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var validationResult = await _craftingValidator.ValidateAsync(request, ct);
@@ -1010,32 +846,17 @@ public class PartiesController : ControllerBase
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para encolar fabricación en una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyCraftingQueueForbiddenDetail", "No tiene autorización para encolar fabricación en una Party a la que no pertenece.");
         }
 
         if (party.GoldPieces < request.GoldCost)
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = "Fondos insuficientes",
-                Status = StatusCodes.Status400BadRequest,
-                Detail = $"El alijo cuenta con {party.GoldPieces:F1} PO pero la fabricación requiere {request.GoldCost:F1} PO."
-            });
+            return this.BadRequestProblem(_localizer, "PartyInsufficientFundsTitle", "Fondos insuficientes", "PartyInsufficientFundsDetail", "El alijo cuenta con {0:F1} PO pero la fabricación requiere {1:F1} PO.", party.GoldPieces, request.GoldCost);
         }
 
         // Descontar oro del Party Fund
@@ -1108,28 +929,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyDm(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "Solo el Dungeon Master tiene autorización para avanzar el Downtime de esta Party."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyDowntimeDmOnlyDetail", "Solo el Dungeon Master tiene autorización para avanzar el Downtime de esta Party.");
         }
 
         var queue = await _partyRepository.GetCraftingQueueAsync(id, ct);
@@ -1167,7 +978,17 @@ public class PartiesController : ControllerBase
             $"Avanzado 1 día de Downtime. {completedNames.Count} objeto(s) completado(s)."
         );
         await _partyRepository.AddActivityLogAsync(advanceLog, ct);
-        await _partyRepository.SaveChangesAsync(ct);
+        try
+        {
+            await _partyRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "ConcurrencyConflictTitle", "Conflicto de concurrencia",
+                "ConcurrencyConflictDetail", "El recurso fue modificado simultáneamente por otra operación. Por favor, reintenta la acción.");
+        }
 
         var updatedQueueEntities = await _partyRepository.GetCraftingQueueAsync(id, ct);
         var updatedQueueDto = updatedQueueEntities.Select(CraftingQueueItemDto.FromEntity).ToList();
@@ -1220,28 +1041,18 @@ public class PartiesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var party = await _partyRepository.GetByIdAsync(id, ct);
         if (party is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Party no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la Party con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", id);
         }
 
         if (!IsUserPartyMember(party, userId.Value))
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para consultar los registros de auditoría de una Party a la que no pertenece."
-            });
+            return this.ForbiddenProblem(_localizer, "PartyAuditLogsForbiddenDetail", "No tiene autorización para consultar los registros de auditoría de una Party a la que no pertenece.");
         }
 
         var logs = await _partyRepository.GetActivityLogsAsync(id, Math.Clamp(limit, 1, 100), ct);

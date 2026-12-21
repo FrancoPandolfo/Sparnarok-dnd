@@ -58,21 +58,42 @@ public class DprBaselinesController : ControllerBase
     /// <response code="404">Si el arquetipo o nivel no existen.</response>
     [HttpGet("calculate")]
     [ProducesResponseType(typeof(DprCalculationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public ActionResult<DprCalculationResponse> Calculate(
-        [FromQuery] string archetype,
+        [FromQuery] string? archetype,
         [FromQuery] int level)
     {
-        var dpr = _dprBaselineService.GetExpectedDpr(archetype, level);
+        if (string.IsNullOrWhiteSpace(archetype))
+        {
+            ModelState.AddModelError(nameof(archetype), _localizer.Localize("Validation.ArchetypeRequired", "El arquetipo es obligatorio."));
+        }
+        else if (archetype.Trim().Length > 100)
+        {
+            ModelState.AddModelError(nameof(archetype), _localizer.Localize("Validation.ArchetypeMaxLength", "El arquetipo no puede exceder los 100 caracteres."));
+        }
+
+        if (level < 1 || level > 20)
+        {
+            ModelState.AddModelError(nameof(level), _localizer.Localize("Validation.HeroLevelRange", "El nivel del héroe debe encontrarse entre 1 y 20."));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var normalizedArchetype = archetype!.Trim();
+        var dpr = _dprBaselineService.GetExpectedDpr(normalizedArchetype, level);
         if (!dpr.HasValue)
         {
             return Problem(
-                title: _localizer?["DprBaselineNotFoundTitle"] ?? "DPR baseline no encontrado",
-                detail: $"No se encontró DPR baseline para el arquetipo '{archetype}' a nivel {level}.",
+                title: _localizer.Localize("DprBaselineNotFoundTitle", "DPR baseline no encontrado"),
+                detail: _localizer.Localize("DprBaselineNotFoundDetail", "No se encontró DPR baseline para el arquetipo '{0}' a nivel {1}.", normalizedArchetype, level),
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        return Ok(new DprCalculationResponse(archetype, level, dpr.Value));
+        return Ok(new DprCalculationResponse(normalizedArchetype, level, dpr.Value));
     }
 }
 

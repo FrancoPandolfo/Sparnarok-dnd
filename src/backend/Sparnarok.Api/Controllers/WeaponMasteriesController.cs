@@ -55,12 +55,11 @@ public class WeaponMasteriesController : ControllerBase
         var mastery = await _repository.GetByIdAsync(id, ct);
         if (mastery is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["MasteryNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la maestría con id '{id}'."
-            });
+            return this.NotFoundProblem(
+                _localizer,
+                "MasteryNotFound", "Maestría no encontrada",
+                "MasteryNotFoundDetail", "No se encontró la maestría con id '{0}'.",
+                id);
         }
 
         return Ok(WeaponMasteryResponseDto.FromEntity(mastery));

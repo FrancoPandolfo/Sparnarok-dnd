@@ -367,6 +367,84 @@ public class GlobalExceptionHandlerAndValidationTests
         Open5eSyncService.ParseSpeed(doc.RootElement).Should().Be(30);
     }
 
+    [Fact]
+    public void AuthAndUserValidators_EnforceRequiredAndMaxLengthRules_WithLocalization()
+    {
+        var enLocalizer = Substitute.For<IStringLocalizer<SharedResource>>();
+        enLocalizer["Validation.PasswordMaxLength"].Returns(new LocalizedString("Validation.PasswordMaxLength", "Password cannot exceed 128 characters.", false));
+        enLocalizer["Validation.EmailInvalid"].Returns(new LocalizedString("Validation.EmailInvalid", "Email address format is invalid.", false));
+        enLocalizer[Arg.Is<string>(k => k != "Validation.PasswordMaxLength" && k != "Validation.EmailInvalid")]
+            .Returns(ci => new LocalizedString(ci.Arg<string>(), ci.Arg<string>(), resourceNotFound: true));
+
+        var registerValidator = new RegisterRequestValidator(enLocalizer);
+        var regResult = registerValidator.Validate(new RegisterRequestDto("invalid-email", new string('p', 129), ""));
+        regResult.IsValid.Should().BeFalse();
+        regResult.Errors.Should().Contain(e => e.PropertyName == "Email" && e.ErrorMessage == "Email address format is invalid.");
+        regResult.Errors.Should().Contain(e => e.PropertyName == "Password" && e.ErrorMessage == "Password cannot exceed 128 characters.");
+        regResult.Errors.Should().Contain(e => e.PropertyName == "DisplayName");
+
+        var setPasswordValidator = new SetPasswordRequestValidator(enLocalizer);
+        setPasswordValidator.Validate(new SetPasswordRequestDto(new string('x', 129))).IsValid.Should().BeFalse();
+        setPasswordValidator.Validate(new SetPasswordRequestDto("Valid123!")).IsValid.Should().BeTrue();
+
+        var loginValidator = new LoginRequestValidator(enLocalizer);
+        loginValidator.Validate(new LoginRequestDto("", "")).IsValid.Should().BeFalse();
+
+        var googleValidator = new GoogleLoginRequestValidator(enLocalizer);
+        googleValidator.Validate(new GoogleLoginRequestDto("")).IsValid.Should().BeFalse();
+
+        var profileValidator = new UpdateUserProfileRequestValidator(enLocalizer);
+        profileValidator.Validate(new UpdateUserProfileRequestDto(new string('a', 101))).IsValid.Should().BeFalse();
+        profileValidator.Validate(new UpdateUserProfileRequestDto("DungeonMaster")).IsValid.Should().BeTrue();
+
+        var joinValidator = new JoinPartyRequestValidator(enLocalizer);
+        joinValidator.Validate(new JoinPartyRequestDto("Player", "   ")).IsValid.Should().BeFalse();
+        joinValidator.Validate(new JoinPartyRequestDto("Player", new string('n', 151))).IsValid.Should().BeFalse();
+        joinValidator.Validate(new JoinPartyRequestDto("Player", "Aragorn")).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MontecarloAndReinforcedValidators_EnforceGuidEmptyAndUpperBounds()
+    {
+        var mcValidator = new MontecarloRequestValidator();
+        // Empty teams
+        mcValidator.Validate(new MontecarloRequestDto(Iterations: 100)).IsValid.Should().BeFalse();
+        // Guid.Empty in TeamA
+        mcValidator.Validate(new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: [new CombatantRequestDto(Guid.Empty)],
+            TeamB: [new CombatantRequestDto(Guid.NewGuid())])).IsValid.Should().BeFalse();
+        // Team size > 25 (DoS protection)
+        var hugeTeam = Enumerable.Range(0, 26).Select(_ => new CombatantRequestDto(Guid.NewGuid())).ToList();
+        mcValidator.Validate(new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: hugeTeam,
+            TeamB: [new CombatantRequestDto(Guid.NewGuid())])).IsValid.Should().BeFalse();
+        // Invalid TargetingStrategy enum
+        mcValidator.Validate(new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: [new CombatantRequestDto(Guid.NewGuid())],
+            TeamB: [new CombatantRequestDto(Guid.NewGuid())],
+            TargetingStrategy: (TargetingStrategy)999)).IsValid.Should().BeFalse();
+
+        // Creature negative MaxDexterityModifier & oversized SpeedFeet
+        var creatureValidator = new CreateCreatureRequestValidator();
+        creatureValidator.Validate(new CreateCreatureRequestDto("Orc", CreatureSize.Medium, CreatureType.Humanoid, "Chaotic Evil", 0.5, SpeedFeet: 2000, MaxDexterityModifier: -1))
+            .IsValid.Should().BeFalse();
+
+        // Party & Encounter Guid.Empty entries
+        var partyValidator = new CreatePartyRequestValidator();
+        partyValidator.Validate(new CreatePartyRequestDto("Party", [Guid.Empty])).IsValid.Should().BeFalse();
+        partyValidator.Validate(new CreatePartyRequestDto("Party", [], InGameName: new string('a', 151))).IsValid.Should().BeFalse();
+
+        var encounterValidator = new CreateEncounterRequestValidator();
+        encounterValidator.Validate(new CreateEncounterRequestDto("Ambush", null, [Guid.Empty])).IsValid.Should().BeFalse();
+
+        // Funds upper bound
+        var fundsValidator = new UpdatePartyFundsRequestValidator();
+        fundsValidator.Validate(new UpdatePartyFundsRequest(0, 0, 0, 200_000_000m, 0)).IsValid.Should().BeFalse();
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Domain.ValueObjects;
 
@@ -9,63 +10,64 @@ namespace Sparnarok.Api.Application.Validators;
 /// </summary>
 public class CreateCreatureRequestValidator : AbstractValidator<CreateCreatureRequestDto>
 {
-    /// <summary>
-    /// Configura las restricciones canónicas para dar de alta una criatura en D&amp;D 5e (2024).
-    /// </summary>
-    public CreateCreatureRequestValidator()
+    public CreateCreatureRequestValidator(IStringLocalizer<SharedResource>? localizer = null)
     {
         RuleFor(x => x.Name)
-            .NotEmpty().WithMessage("El nombre de la criatura es obligatorio.")
-            .MaximumLength(150).WithMessage("El nombre no puede exceder los 150 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureNameRequired", "El nombre de la criatura es obligatorio."))
+            .MaximumLength(150).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NameMaxLength150", "El nombre no puede exceder los 150 caracteres."));
 
         RuleFor(x => x.Size)
-            .IsInEnum().WithMessage("El tamaño especificado no es válido.");
+            .IsInEnum().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureSizeInvalid", "El tamaño especificado no es válido."));
 
         RuleFor(x => x.Type)
-            .IsInEnum().WithMessage("El tipo de criatura no es válido.");
+            .IsInEnum().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureTypeInvalid", "El tipo de criatura no es válido."));
 
         RuleFor(x => x.Alignment)
-            .NotEmpty().WithMessage("El alineamiento es obligatorio.")
-            .MaximumLength(100).WithMessage("El alineamiento no puede exceder los 100 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AlignmentRequired", "El alineamiento es obligatorio."))
+            .MaximumLength(100).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AlignmentMaxLength", "El alineamiento no puede exceder los 100 caracteres."));
 
         RuleFor(x => x.ChallengeRating)
-            .InclusiveBetween(0, 30).WithMessage("El Challenge Rating debe encontrarse entre 0 y 30.");
+            .InclusiveBetween(0, 30).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ChallengeRatingRange", "El Challenge Rating debe encontrarse entre 0 y 30."));
 
         RuleFor(x => x.SpeedFeet)
-            .GreaterThanOrEqualTo(0).WithMessage("La velocidad no puede ser negativa.");
+            .InclusiveBetween(0, 1000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.SpeedRange", "La velocidad debe encontrarse entre 0 y 1,000 pies."));
 
         RuleFor(x => x.Strength)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Fuerza debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Strength", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Dexterity)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Destreza debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Dexterity", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Constitution)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Constitución debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Constitution", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Intelligence)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Inteligencia debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Intelligence", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Wisdom)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Sabiduría debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Wisdom", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Charisma)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"El Carisma debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Charisma", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.MaxHitPoints)
-            .GreaterThan(0).WithMessage("Los puntos de golpe máximos deben ser mayores a cero.");
+            .InclusiveBetween(1, 10_000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.MaxHitPointsRange", "Los puntos de golpe máximos deben estar entre 1 y 10,000."));
 
         RuleFor(x => x.ArmorClassBase)
-            .GreaterThan(0).WithMessage("La Clase de Armadura base debe ser mayor a cero.");
+            .InclusiveBetween(1, 50).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ArmorClassBaseRange", "La Clase de Armadura base debe estar entre 1 y 50."));
 
         RuleFor(x => x.ShieldBonus)
-            .GreaterThanOrEqualTo(0).WithMessage("El bono de escudo no puede ser negativo.");
+            .InclusiveBetween(0, 20).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ShieldBonusRange", "El bono de escudo debe estar entre 0 y 20."));
+
+        RuleFor(x => x.MaxDexterityModifier)
+            .GreaterThanOrEqualTo(0).When(x => x.MaxDexterityModifier.HasValue)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.MaxDexModifierMin", "El límite de modificador de Destreza no puede ser negativo."));
     }
 }
 
@@ -74,62 +76,63 @@ public class CreateCreatureRequestValidator : AbstractValidator<CreateCreatureRe
 /// </summary>
 public class UpdateCreatureRequestValidator : AbstractValidator<UpdateCreatureRequestDto>
 {
-    /// <summary>
-    /// Configura las restricciones canónicas para actualizar una criatura.
-    /// </summary>
-    public UpdateCreatureRequestValidator()
+    public UpdateCreatureRequestValidator(IStringLocalizer<SharedResource>? localizer = null)
     {
         RuleFor(x => x.Name)
-            .NotEmpty().WithMessage("El nombre de la criatura es obligatorio.")
-            .MaximumLength(150).WithMessage("El nombre no puede exceder los 150 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureNameRequired", "El nombre de la criatura es obligatorio."))
+            .MaximumLength(150).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NameMaxLength150", "El nombre no puede exceder los 150 caracteres."));
 
         RuleFor(x => x.Size)
-            .IsInEnum().WithMessage("El tamaño especificado no es válido.");
+            .IsInEnum().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureSizeInvalid", "El tamaño especificado no es válido."));
 
         RuleFor(x => x.Type)
-            .IsInEnum().WithMessage("El tipo de criatura no es válido.");
+            .IsInEnum().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureTypeInvalid", "El tipo de criatura no es válido."));
 
         RuleFor(x => x.Alignment)
-            .NotEmpty().WithMessage("El alineamiento es obligatorio.")
-            .MaximumLength(100).WithMessage("El alineamiento no puede exceder los 100 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AlignmentRequired", "El alineamiento es obligatorio."))
+            .MaximumLength(100).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AlignmentMaxLength", "El alineamiento no puede exceder los 100 caracteres."));
 
         RuleFor(x => x.ChallengeRating)
-            .InclusiveBetween(0, 30).WithMessage("El Challenge Rating debe encontrarse entre 0 y 30.");
+            .InclusiveBetween(0, 30).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ChallengeRatingRange", "El Challenge Rating debe encontrarse entre 0 y 30."));
 
         RuleFor(x => x.SpeedFeet)
-            .GreaterThanOrEqualTo(0).WithMessage("La velocidad no puede ser negativa.");
+            .InclusiveBetween(0, 1000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.SpeedRange", "La velocidad debe encontrarse entre 0 y 1,000 pies."));
 
         RuleFor(x => x.Strength)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Fuerza debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Strength", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Dexterity)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Destreza debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Dexterity", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Constitution)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Constitución debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Constitution", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Intelligence)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Inteligencia debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Intelligence", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Wisdom)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"La Sabiduría debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Wisdom", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.Charisma)
             .InclusiveBetween(AbilityScores.MinScore, AbilityScores.MaxScore)
-            .WithMessage($"El Carisma debe estar entre {AbilityScores.MinScore} y {AbilityScores.MaxScore}.");
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AbilityScoreRange", "La puntuación de {0} debe estar entre {1} y {2}.", "Charisma", AbilityScores.MinScore, AbilityScores.MaxScore));
 
         RuleFor(x => x.MaxHitPoints)
-            .GreaterThan(0).WithMessage("Los puntos de golpe máximos deben ser mayores a cero.");
+            .InclusiveBetween(1, 10_000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.MaxHitPointsRange", "Los puntos de golpe máximos deben estar entre 1 y 10,000."));
 
         RuleFor(x => x.ArmorClassBase)
-            .GreaterThan(0).WithMessage("La Clase de Armadura base debe ser mayor a cero.");
+            .InclusiveBetween(1, 50).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ArmorClassBaseRange", "La Clase de Armadura base debe estar entre 1 y 50."));
 
         RuleFor(x => x.ShieldBonus)
-            .GreaterThanOrEqualTo(0).WithMessage("El bono de escudo no puede ser negativo.");
+            .InclusiveBetween(0, 20).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ShieldBonusRange", "El bono de escudo debe estar entre 0 y 20."));
+
+        RuleFor(x => x.MaxDexterityModifier)
+            .GreaterThanOrEqualTo(0).When(x => x.MaxDexterityModifier.HasValue)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.MaxDexModifierMin", "El límite de modificador de Destreza no puede ser negativo."));
     }
 }
