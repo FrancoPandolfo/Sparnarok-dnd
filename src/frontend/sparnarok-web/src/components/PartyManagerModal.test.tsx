@@ -217,4 +217,18 @@ describe('PartyManagerModal Component Suite', () => {
       expect(onPartyDeleted).toHaveBeenCalledWith('party-alpha');
     });
   });
+
+  it('displays the current user character inGameName badge on each party card', () => {
+    render(
+      <PartyManagerModal
+        isOpen={true}
+        onClose={vi.fn()}
+        parties={mockParties}
+        currentUserId="user-1"
+      />
+    );
+
+    expect(screen.getByTestId('party-character-badge-party-alpha')).toHaveTextContent('El Gran DM');
+    expect(screen.getByTestId('party-character-badge-party-beta')).toHaveTextContent('Kaelen Paladin');
+  });
 });
