@@ -3272,7 +3272,12 @@ export const apiClient = {
    * Retorna la URL absoluta del endpoint MCP Streamable HTTP (/mcp) del backend activo.
    */
   getMcpEndpointUrl(): string {
-    const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+    const rawApiBase = (
+      (import.meta.env.VITE_API_URL as string | undefined) ||
+      (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+      BASE_URL ||
+      ''
+    ).trim();
     if (rawApiBase && /^https?:\/\//i.test(rawApiBase)) {
       try {
         const parsed = new URL(rawApiBase);

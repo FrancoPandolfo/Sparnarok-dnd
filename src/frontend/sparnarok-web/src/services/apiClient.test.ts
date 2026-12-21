@@ -274,4 +274,18 @@ describe('apiClient offline storage & HTTP regression tests', () => {
 
     window.removeEventListener(STORAGE_ERROR_EVENT, storageEventListener);
   });
+
+  it('getMcpEndpointUrl resolves backend origin from VITE_API_URL and falls back to window.location.origin', () => {
+    vi.stubEnv('VITE_API_URL', 'https://sparnarok-dnd.onrender.com/api/v1/');
+    expect(apiClient.getMcpEndpointUrl()).toBe('https://sparnarok-dnd.onrender.com/mcp');
+
+    vi.stubEnv('VITE_API_URL', 'http://not a valid url');
+    expect(apiClient.getMcpEndpointUrl()).toBe(`${window.location.origin}/mcp`);
+
+    vi.stubEnv('VITE_API_URL', '');
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    expect(apiClient.getMcpEndpointUrl()).toBe(`${window.location.origin}/mcp`);
+
+    vi.unstubAllEnvs();
+  });
 });
