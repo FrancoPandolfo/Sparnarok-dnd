@@ -47,9 +47,12 @@ import type {
   CreateSessionNoteRequest,
   UpdateSessionNoteRequest,
 } from '../types/liveCombat';
+import { safeLocalStorageSet } from '../utils/safeStorage';
 
 export const BASE_URL = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/+$/, '');
 export const API_BASE_URL = `${BASE_URL}/api/v1`;
+export const DEFAULT_FETCH_TIMEOUT_MS = 25_000;
+export const SIMULATION_FETCH_TIMEOUT_MS = 60_000;
 
 export interface ApiHttpErrorOptions {
   errorCode?: string;
@@ -74,11 +77,21 @@ export class ApiHttpError extends Error {
 }
 
 const unauthorizedListeners = new Set<() => void>();
+const notified401Responses = new WeakSet<Response>();
 
-function notifyUnauthorizedIfAuthenticated(response: Response): void {
+function notifyUnauthorizedIfAuthenticated(response: Response, requestUrl?: string): void {
   if (response.status !== 401 || !currentAuthToken) return;
-  const url = response.url || '';
-  if (url.includes('/api/auth/login') || url.includes('/api/auth/register')) return;
+  if (notified401Responses.has(response)) return;
+  const url = requestUrl || response.url || '';
+  if (
+    url.includes('/api/auth/login') ||
+    url.includes('/api/auth/register') ||
+    url.includes('/api/auth/google') ||
+    url.includes('/api/auth/me')
+  ) {
+    return;
+  }
+  notified401Responses.add(response);
   unauthorizedListeners.forEach((listener) => {
     try {
       listener();
@@ -86,6 +99,66 @@ function notifyUnauthorizedIfAuthenticated(response: Response): void {
       // No interrumpir otros suscriptores
     }
   });
+}
+
+/**
+ * Envuelve `fetch` con un timeout cooperativo basado en `AbortController` (enlazado a cualquier `signal` externo).
+ * Si el timeout expira, lanza `ApiHttpError(408, { errorCode: 'REQUEST_TIMEOUT' })`.
+ * Además detecta respuestas HTTP 401 en endpoints protegidos (incluyendo GET) para disparar el flujo de sesión expirada.
+ */
+export async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs: number = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init?.signal;
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+  try {
+    const response = await globalThis.fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+
+    if (
+      response.status === 401 &&
+      !requestUrl.includes('/api/auth/set-password') &&
+      !requestUrl.includes('/api/auth/link-google')
+    ) {
+      notifyUnauthorizedIfAuthenticated(response, requestUrl);
+    }
+
+    return response;
+  } catch (err) {
+    if (timedOut && !(externalSignal?.aborted)) {
+      throw new ApiHttpError(
+        'La solicitud excedió el tiempo máximo de espera.',
+        408,
+        { errorCode: 'REQUEST_TIMEOUT' }
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
 }
 
 /**
@@ -167,7 +240,17 @@ async function throwIfHttpError(response: Response, fallbackMessage: string): Pr
   }
 
   const apiError = await parseApiError(response, fallbackMessage);
-  notifyUnauthorizedIfAuthenticated(response);
+  const url = response.url || '';
+  const isCredentialValidation401 =
+    response.status === 401 &&
+    (url.includes('/api/auth/set-password') || url.includes('/api/auth/link-google')) &&
+    apiError.message !== `${fallbackMessage} (HTTP 401)` &&
+    !apiError.message.toLowerCase().includes('token de autorización') &&
+    !apiError.message.toLowerCase().includes('authorization token');
+
+  if (!isCredentialValidation401) {
+    notifyUnauthorizedIfAuthenticated(response);
+  }
   throw apiError;
 }
 
@@ -988,7 +1071,7 @@ export const apiClient = {
    */
   async loginWithGoogle(idToken: string): Promise<AuthResponseDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/auth/google`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/auth/google`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
@@ -1023,7 +1106,7 @@ export const apiClient = {
    */
   async registerConventional(data: RegisterRequestDto): Promise<AuthResponseDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/auth/register`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -1059,7 +1142,7 @@ export const apiClient = {
    */
   async loginConventional(data: LoginRequestDto): Promise<AuthResponseDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/auth/login`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -1094,7 +1177,7 @@ export const apiClient = {
    * Configura o actualiza la contraseña para el usuario autenticado.
    */
   async setPassword(data: SetPasswordRequestDto): Promise<AuthResponseDto> {
-    const response = await fetch(`${BASE_URL}/api/auth/set-password`, {
+    const response = await fetchWithTimeout(`${BASE_URL}/api/auth/set-password`, {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data),
@@ -1105,15 +1188,15 @@ export const apiClient = {
       this.setAuthToken(result.token);
       return result;
     }
-    const errorData = await response.json().catch(() => ({ detail: 'Error al configurar la contraseña' }));
-    throw new Error(errorData.detail || errorData.title || 'Error al configurar la contraseña');
+    await throwIfHttpError(response, 'Error al configurar la contraseña');
+    throw new ApiHttpError('Error al configurar la contraseña', response.status);
   },
 
   /**
    * Vincula una cuenta de Google al usuario autenticado.
    */
   async linkGoogle(idToken: string): Promise<AuthResponseDto> {
-    const response = await fetch(`${BASE_URL}/api/auth/link-google`, {
+    const response = await fetchWithTimeout(`${BASE_URL}/api/auth/link-google`, {
       method: 'POST',
       headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ idToken }),
@@ -1124,8 +1207,8 @@ export const apiClient = {
       this.setAuthToken(result.token);
       return result;
     }
-    const errorData = await response.json().catch(() => ({ detail: 'Error al vincular la cuenta de Google' }));
-    throw new Error(errorData.detail || errorData.title || 'Error al vincular la cuenta de Google');
+    await throwIfHttpError(response, 'Error al vincular la cuenta de Google');
+    throw new ApiHttpError('Error al vincular la cuenta de Google', response.status);
   },
 
   /**
@@ -1134,7 +1217,7 @@ export const apiClient = {
   async getCurrentUser(signal?: AbortSignal): Promise<AuthResponseDto | null> {
     if (!currentAuthToken) return null;
     try {
-      const response = await fetch(`${BASE_URL}/api/auth/me`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/auth/me`, {
         headers: getAuthHeaders(),
         signal,
       });
@@ -1155,7 +1238,7 @@ export const apiClient = {
    */
   async getCreatures(signal?: AbortSignal): Promise<CreatureResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures`, {
         headers: getAuthHeaders(),
         signal,
       });
@@ -1187,7 +1270,7 @@ export const apiClient = {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures?search=${encodeURIComponent(trimmed)}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures?search=${encodeURIComponent(trimmed)}`, {
         headers: getAuthHeaders(),
         signal,
       });
@@ -1225,7 +1308,7 @@ export const apiClient = {
    */
   async getCreatureById(id: string, signal?: AbortSignal): Promise<CreatureResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${id}`, {
         headers: getAuthHeaders(),
         signal,
       });
@@ -1247,7 +1330,7 @@ export const apiClient = {
    */
   async createCreature(payload: CreateCreatureRequestDto): Promise<CreatureResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
@@ -1333,7 +1416,7 @@ export const apiClient = {
    */
   async deleteCreature(id: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${id}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -1349,7 +1432,7 @@ export const apiClient = {
    */
   async getWeaponMasteries(signal?: AbortSignal): Promise<WeaponMasteryResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/weaponmasteries`, { signal });
+      const response = await fetchWithTimeout(`${API_BASE_URL}/weaponmasteries`, { signal });
       if (response.ok) {
         return await response.json();
       }
@@ -1367,7 +1450,7 @@ export const apiClient = {
     payload: CreateActionRequestDto
   ): Promise<ActionResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/actions`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${creatureId}/actions`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
@@ -1412,7 +1495,7 @@ export const apiClient = {
    */
   async learnMastery(creatureId: string, masteryId: string): Promise<CreatureResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/masteries/${masteryId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${creatureId}/masteries/${masteryId}`, {
         method: 'POST',
         headers: getAuthHeaders(),
       });
@@ -1441,11 +1524,15 @@ export const apiClient = {
     formData.append('file', file);
 
     try {
-      const response = await fetch(`${BASE_URL}/api/ingestion/weapons`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: formData,
-      });
+      const response = await fetchWithTimeout(
+        `${BASE_URL}/api/ingestion/weapons`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: formData,
+        },
+        SIMULATION_FETCH_TIMEOUT_MS
+      );
 
       if (response.ok) {
         return await response.json();
@@ -1470,7 +1557,7 @@ export const apiClient = {
 
   async getWeapons(signal?: AbortSignal): Promise<WeaponDto[]> {
     try {
-      const response = await fetch(`${BASE_URL}/api/ingestion/weapons`, { signal });
+      const response = await fetchWithTimeout(`${BASE_URL}/api/ingestion/weapons`, { signal });
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -1491,11 +1578,15 @@ export const apiClient = {
     formData.append('file', file);
 
     try {
-      const response = await fetch(`${BASE_URL}/api/ingestion/armors`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: formData,
-      });
+      const response = await fetchWithTimeout(
+        `${BASE_URL}/api/ingestion/armors`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: formData,
+        },
+        SIMULATION_FETCH_TIMEOUT_MS
+      );
 
       if (response.ok) {
         return await response.json();
@@ -1522,7 +1613,7 @@ export const apiClient = {
    */
   async getArmors(signal?: AbortSignal): Promise<ArmorDto[]> {
     try {
-      const response = await fetch(`${BASE_URL}/api/ingestion/armors`, { signal });
+      const response = await fetchWithTimeout(`${BASE_URL}/api/ingestion/armors`, { signal });
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -1550,7 +1641,7 @@ export const apiClient = {
     const query = params.toString();
 
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/${creatureId}/equip${query ? `?${query}` : ''}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${creatureId}/equip${query ? `?${query}` : ''}`, {
         method: 'POST',
         headers: getAuthHeaders(),
       });
@@ -1603,7 +1694,7 @@ export const apiClient = {
    */
   async getDprBaselines(signal?: AbortSignal): Promise<DprBaselineDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/dpr-baselines`, { signal });
+      const response = await fetchWithTimeout(`${API_BASE_URL}/dpr-baselines`, { signal });
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -1621,7 +1712,7 @@ export const apiClient = {
    */
   async getDprArchetypes(signal?: AbortSignal): Promise<string[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/dpr-baselines/archetypes`, { signal });
+      const response = await fetchWithTimeout(`${API_BASE_URL}/dpr-baselines/archetypes`, { signal });
       if (response.ok) {
         const data = await response.json();
         if (Array.isArray(data)) {
@@ -1639,7 +1730,7 @@ export const apiClient = {
    */
   async calculateDpr(archetype: string, level: number): Promise<number> {
     try {
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         `${API_BASE_URL}/dpr-baselines/calculate?archetype=${encodeURIComponent(archetype)}&level=${level}`
       );
       if (response.ok) {
@@ -1659,7 +1750,7 @@ export const apiClient = {
    */
   async createCustomHero(request: CreateCustomHeroRequestDto): Promise<CreatureResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/creatures/custom`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/custom`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -1757,10 +1848,14 @@ export const apiClient = {
    */
   async syncOpen5eMonsters(limit = 50): Promise<IngestionResultDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/ingestion/open5e/monsters/sync?limit=${limit}`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-      });
+      const response = await fetchWithTimeout(
+        `${BASE_URL}/api/ingestion/open5e/monsters/sync?limit=${limit}`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+        },
+        SIMULATION_FETCH_TIMEOUT_MS
+      );
       if (response.ok) {
         return await response.json();
       }
@@ -1804,11 +1899,15 @@ export const apiClient = {
     };
 
     try {
-      const response = await fetch(`${BASE_URL}/api/simulation/montecarlo`, {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(sanitizedRequest),
-      });
+      const response = await fetchWithTimeout(
+        `${BASE_URL}/api/simulation/montecarlo`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(sanitizedRequest),
+        },
+        SIMULATION_FETCH_TIMEOUT_MS
+      );
 
       if (response.ok) {
         return await response.json();
@@ -1865,7 +1964,7 @@ export const apiClient = {
    */
   async getParties(): Promise<PartyResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -1898,7 +1997,7 @@ export const apiClient = {
    */
   async getPartyById(id: string): Promise<PartyResponseDto | null> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${id}`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -1915,7 +2014,7 @@ export const apiClient = {
    */
   async createParty(request: CreatePartyRequestDto): Promise<PartyResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -1964,7 +2063,7 @@ export const apiClient = {
 
     inMemoryParties = [newParty, ...inMemoryParties];
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+      safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
     }
     return newParty;
   },
@@ -1974,7 +2073,7 @@ export const apiClient = {
    */
   async deleteParty(id: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${id}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -1982,7 +2081,7 @@ export const apiClient = {
         inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
         if (typeof window !== 'undefined') {
           try {
-            window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+            safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
           } catch { }
         }
         return;
@@ -1994,7 +2093,7 @@ export const apiClient = {
     inMemoryParties = inMemoryParties.filter((p) => p.id !== id);
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+        safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
       } catch { }
     }
   },
@@ -2004,7 +2103,7 @@ export const apiClient = {
    */
   async getEncounters(): Promise<EncounterResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/encounters`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/encounters`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -2023,7 +2122,7 @@ export const apiClient = {
    */
   async getEncounterById(id: string): Promise<EncounterResponseDto | null> {
     try {
-      const response = await fetch(`${API_BASE_URL}/encounters/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/encounters/${id}`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -2040,7 +2139,7 @@ export const apiClient = {
    */
   async createEncounter(request: CreateEncounterRequestDto): Promise<EncounterResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/encounters`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/encounters`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2076,7 +2175,7 @@ export const apiClient = {
    */
   async deleteEncounter(id: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/encounters/${id}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/encounters/${id}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -2096,7 +2195,7 @@ export const apiClient = {
    */
   async getPartyEncounters(partyId: string): Promise<EncounterResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/encounters`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -2119,7 +2218,7 @@ export const apiClient = {
     request: CreateEncounterRequestDto
   ): Promise<EncounterResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/encounters`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2155,7 +2254,7 @@ export const apiClient = {
    */
   async deletePartyEncounter(partyId: string, encounterId: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/encounters/${encounterId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/encounters/${encounterId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -2176,7 +2275,7 @@ export const apiClient = {
   async searchReferenceEquipment(name: string, signal?: AbortSignal): Promise<ReferenceItemSummaryDto[]> {
     try {
       const queryParam = name ? `?name=${encodeURIComponent(name)}` : '';
-      const response = await fetch(`${API_BASE_URL}/reference/equipment${queryParam}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/reference/equipment${queryParam}`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2213,7 +2312,7 @@ export const apiClient = {
    */
   async getReferenceEquipmentDetail(index: string, signal?: AbortSignal): Promise<ReferenceEquipmentDetailDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/reference/equipment/${encodeURIComponent(index)}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/reference/equipment/${encodeURIComponent(index)}`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2284,7 +2383,7 @@ export const apiClient = {
    */
   async getPartyStash(partyId: string, signal?: AbortSignal): Promise<PartyStashDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/stash`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2349,7 +2448,7 @@ export const apiClient = {
    */
   async addStashItem(partyId: string, request: CreateStashItemRequestDto): Promise<StashItemDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/stash`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2384,7 +2483,7 @@ export const apiClient = {
     if (typeof window !== 'undefined') {
       try {
         const partyItems = inMemoryStashItems.filter((i) => i.partyId === partyId);
-        window.localStorage.setItem(`sparnarok_stash_${partyId}`, JSON.stringify(partyItems));
+        safeLocalStorageSet(`sparnarok_stash_${partyId}`, JSON.stringify(partyItems));
         window.dispatchEvent(
           new CustomEvent('sparnarok_stash_external_event', {
             detail: { partyId, type: 'ItemAdded', payload: newItem },
@@ -2419,14 +2518,14 @@ export const apiClient = {
           const stored = safeParseJson<StashItemDto[]>(window.localStorage.getItem(storageKey), []);
           const base = stored.length > 0 ? stored : inMemoryStashItems.filter((i) => i.partyId === partyId);
           const next = base.filter((i) => i.id !== itemId);
-          window.localStorage.setItem(storageKey, JSON.stringify(next));
+          safeLocalStorageSet(storageKey, JSON.stringify(next));
         } catch { }
       }
     };
 
     const item = inMemoryStashItems.find((i) => i.id === itemId);
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash/${itemId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/stash/${itemId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -2460,7 +2559,7 @@ export const apiClient = {
    */
   async identifyStashItem(partyId: string, itemId: string): Promise<StashItemDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash/${itemId}/identify`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/stash/${itemId}/identify`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
       });
@@ -2481,7 +2580,7 @@ export const apiClient = {
       if (typeof window !== 'undefined') {
         try {
           const partyItems = inMemoryStashItems.filter((i) => i.partyId === partyId);
-          window.localStorage.setItem(`sparnarok_stash_${partyId}`, JSON.stringify(partyItems));
+          safeLocalStorageSet(`sparnarok_stash_${partyId}`, JSON.stringify(partyItems));
           window.dispatchEvent(
             new CustomEvent('sparnarok_stash_external_event', {
               detail: { partyId, type: 'ItemUpdated', payload: updated },
@@ -2499,7 +2598,7 @@ export const apiClient = {
    */
   async getPartyFunds(partyId: string, signal?: AbortSignal): Promise<PartyFundDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/funds`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/funds`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2529,7 +2628,7 @@ export const apiClient = {
    */
   async updatePartyFunds(partyId: string, request: UpdatePartyFundsRequestDto): Promise<PartyFundDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/funds`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/funds`, {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2564,7 +2663,7 @@ export const apiClient = {
     inMemoryPartyFunds[partyId] = funds;
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.setItem(`sparnarok_funds_${partyId}`, JSON.stringify(funds));
+        safeLocalStorageSet(`sparnarok_funds_${partyId}`, JSON.stringify(funds));
         window.dispatchEvent(
           new CustomEvent('sparnarok_stash_external_event', {
             detail: { partyId, type: 'FundsUpdated', payload: funds },
@@ -2592,7 +2691,7 @@ export const apiClient = {
    */
   async getCraftingQueue(partyId: string, signal?: AbortSignal): Promise<CraftingQueueItemDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/crafting`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/crafting`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2612,7 +2711,7 @@ export const apiClient = {
    */
   async queueCraftingItem(partyId: string, request: QueueCraftingItemRequestDto): Promise<CraftingQueueItemDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/crafting`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/crafting`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2682,7 +2781,7 @@ export const apiClient = {
    */
   async advanceDowntimeDay(partyId: string): Promise<DowntimeAdvanceResultDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/crafting/advance-day`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/crafting/advance-day`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       });
@@ -2755,7 +2854,7 @@ export const apiClient = {
    */
   async getStashActivityLogs(partyId: string, limit = 50, signal?: AbortSignal): Promise<StashActivityLogDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/stash/logs?limit=${limit}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/stash/logs?limit=${limit}`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2775,7 +2874,7 @@ export const apiClient = {
    */
   async getSessionNotes(partyId: string, signal?: AbortSignal): Promise<SessionNoteResponseDto[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/notes`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/notes`, {
         method: 'GET',
         headers: getAuthHeaders({ 'Accept': 'application/json' }),
         signal,
@@ -2783,7 +2882,7 @@ export const apiClient = {
       if (response.ok) {
         const data: SessionNoteResponseDto[] = await response.json();
         if (typeof window !== 'undefined') {
-          window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(data));
+          safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify(data));
         }
         return data;
       }
@@ -2821,7 +2920,7 @@ export const apiClient = {
    */
   async createSessionNote(partyId: string, request: CreateSessionNoteRequest): Promise<SessionNoteResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/notes`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/notes`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2833,7 +2932,7 @@ export const apiClient = {
           try {
             const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
             const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
-            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify([data, ...stored.filter(n => n.id !== data.id)]));
+            safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify([data, ...stored.filter(n => n.id !== data.id)]));
           } catch { }
         }
         return data;
@@ -2865,7 +2964,7 @@ export const apiClient = {
       try {
         const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
         const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
-        window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify([newNote, ...stored]));
+        safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify([newNote, ...stored]));
       } catch { }
     }
     return newNote;
@@ -2876,7 +2975,7 @@ export const apiClient = {
    */
   async updateSessionNote(partyId: string, noteId: string, request: UpdateSessionNoteRequest): Promise<SessionNoteResponseDto> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/notes/${noteId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/notes/${noteId}`, {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -2888,7 +2987,7 @@ export const apiClient = {
           try {
             const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
             const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
-            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? data : n)));
+            safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? data : n)));
           } catch { }
         }
         return data;
@@ -2925,7 +3024,7 @@ export const apiClient = {
       try {
         const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
         const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
-        window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? fallbackNote : n)));
+        safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.map(n => n.id === noteId ? fallbackNote : n)));
       } catch { }
     }
 
@@ -2937,7 +3036,7 @@ export const apiClient = {
    */
   async deleteSessionNote(partyId: string, noteId: string): Promise<void> {
     try {
-      const response = await fetch(`${API_BASE_URL}/parties/${partyId}/notes/${noteId}`, {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/notes/${noteId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
@@ -2947,7 +3046,7 @@ export const apiClient = {
           try {
             const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
             const stored = safeParseJson<SessionNoteResponseDto[]>(raw, []);
-            window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
+            safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
           } catch { }
         }
         return;
@@ -2961,7 +3060,7 @@ export const apiClient = {
       try {
         const raw = window.localStorage.getItem(`sparnarok_session_notes_${partyId}`);
         const stored: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
-        window.localStorage.setItem(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
+        safeLocalStorageSet(`sparnarok_session_notes_${partyId}`, JSON.stringify(stored.filter(n => n.id !== noteId)));
       } catch { }
     }
   },
@@ -2971,7 +3070,7 @@ export const apiClient = {
    */
   async updateProfile(data: UpdateUserProfileRequestDto): Promise<UserProfileResponseDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/users/profile`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/users/profile`, {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(data),
@@ -3000,7 +3099,7 @@ export const apiClient = {
    */
   async getPartyInviteDetails(token: string): Promise<PartyInviteDetailsDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/parties/join/${token}`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/parties/join/${token}`, {
         headers: getAuthHeaders(),
       });
       if (response.ok) {
@@ -3037,7 +3136,7 @@ export const apiClient = {
    */
   async joinPartyByToken(token: string, request: JoinPartyRequestDto): Promise<PartyResponseDto> {
     try {
-      const response = await fetch(`${BASE_URL}/api/parties/join/${token}`, {
+      const response = await fetchWithTimeout(`${BASE_URL}/api/parties/join/${token}`, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(request),
@@ -3093,7 +3192,7 @@ export const apiClient = {
 
     inMemoryParties = [joinedParty, ...inMemoryParties.filter((p) => p.id !== joinedParty.id)];
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('sparnarok_parties', JSON.stringify(inMemoryParties));
+      safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
     }
     return joinedParty;
   },

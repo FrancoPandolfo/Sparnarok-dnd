@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiClient, ApiHttpError, parseApiError } from './apiClient';
+import { apiClient, ApiHttpError, fetchWithTimeout, parseApiError } from './apiClient';
+import { resetStorageErrorThrottleForTests, STORAGE_ERROR_EVENT } from '../utils/safeStorage';
 
 describe('apiClient offline storage & HTTP regression tests', () => {
   beforeEach(() => {
@@ -185,5 +186,92 @@ describe('apiClient offline storage & HTTP regression tests', () => {
 
     unsubscribe();
     apiClient.setAuthToken(null);
+  });
+
+  it('fetchWithTimeout throws ApiHttpError 408 REQUEST_TIMEOUT when request exceeds timeout', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_input, init) => {
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const abortErr = new DOMException('Aborted', 'AbortError');
+          reject(abortErr);
+        });
+      });
+    });
+
+    await expect(fetchWithTimeout('/api/v1/slow', undefined, 25)).rejects.toMatchObject({
+      name: 'ApiHttpError',
+      status: 408,
+      errorCode: 'REQUEST_TIMEOUT',
+    });
+  });
+
+  it('setPassword and linkGoogle throw enriched ApiHttpError with correlationId and trigger 401 listener on expired JWT', async () => {
+    const listener = vi.fn();
+    const unsubscribe = apiClient.onUnauthorized(listener);
+    apiClient.setAuthToken('active-token');
+
+    // 400 validation problem preserves correlationId & validationErrors
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          title: 'Validation error',
+          status: 400,
+          correlationId: 'corr-pw-400',
+          errors: { NewPassword: ['Password cannot exceed 128 characters.'] },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/problem+json' } }
+      )
+    );
+
+    await expect(apiClient.setPassword({ newPassword: 'x'.repeat(130) })).rejects.toMatchObject({
+      name: 'ApiHttpError',
+      status: 400,
+      correlationId: 'corr-pw-400',
+    });
+
+    // 401 with empty body (expired JWT from auth middleware) triggers onUnauthorized
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('', { status: 401 })
+    );
+
+    await expect(apiClient.linkGoogle('bad-token')).rejects.toBeInstanceOf(ApiHttpError);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    apiClient.setAuthToken(null);
+  });
+
+  it('protected GET endpoint (getParties) returning 401 triggers global onUnauthorized listener', async () => {
+    const listener = vi.fn();
+    const unsubscribe = apiClient.onUnauthorized(listener);
+    apiClient.setAuthToken('expired-get-token');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('', { status: 401 })
+    );
+
+    await apiClient.getParties();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    apiClient.setAuthToken(null);
+  });
+
+  it('tolerates localStorage QuotaExceededError during offline party creation and emits storage error event', async () => {
+    resetStorageErrorThrottleForTests();
+    const storageEventListener = vi.fn();
+    window.addEventListener(STORAGE_ERROR_EVENT, storageEventListener);
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw quotaError;
+    });
+
+    const created = await apiClient.createParty({ name: 'Quota Party', memberCreatureIds: [] });
+    expect(created.name).toBe('Quota Party');
+    expect(storageEventListener).toHaveBeenCalledTimes(1);
+
+    window.removeEventListener(STORAGE_ERROR_EVENT, storageEventListener);
   });
 });

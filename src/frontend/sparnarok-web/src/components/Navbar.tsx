@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { AuthModal } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { AppErrorBoundary } from './AppErrorBoundary';
 
 export interface NavbarProps {
   activeTab: 'bestiary' | 'simulation';
@@ -300,15 +301,25 @@ export const Navbar: React.FC<NavbarProps> = ({
       </header>
 
       {/* Modales de Autenticación y Perfil */}
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-      />
+      <AppErrorBoundary
+        sectionName={t('app.sections.auth', 'Autenticación')}
+        onReset={() => setIsAuthModalOpen(false)}
+      >
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+        />
+      </AppErrorBoundary>
 
-      <UserProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-      />
+      <AppErrorBoundary
+        sectionName={t('app.sections.userProfile', 'Perfil de Usuario')}
+        onReset={() => setIsProfileModalOpen(false)}
+      >
+        <UserProfileModal
+          isOpen={isProfileModalOpen}
+          onClose={() => setIsProfileModalOpen(false)}
+        />
+      </AppErrorBoundary>
 
       <KeyboardShortcutsModal
         isOpen={isShortcutsModalOpen}

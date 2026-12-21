@@ -3,6 +3,11 @@ import type { AuthUser, AuthResponseDto } from '../types/auth';
 import { apiClient, ApiHttpError } from '../services/apiClient';
 import { liveCombatHubService } from '../services/liveCombatHubService';
 import { stashHubService } from '../services/stashHubService';
+import {
+  safeLocalStorageGet,
+  safeLocalStorageRemove,
+  safeLocalStorageSet,
+} from '../utils/safeStorage';
 
 export interface AuthContextType {
   user: AuthUser | null;
@@ -46,7 +51,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       hasGoogleLinked: response.hasGoogleLinked,
     };
     apiClient.setAuthToken(effectiveToken || null);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(authUser));
+    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(authUser));
     setUser(authUser);
   }, []);
 
@@ -57,7 +62,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const restoreSession = async () => {
       try {
-        const stored = localStorage.getItem(STORAGE_KEY);
+        const stored = safeLocalStorageGet(STORAGE_KEY);
         if (stored) {
           const parsed: AuthUser = JSON.parse(stored);
           if (parsed && parsed.token && (parsed.id || (parsed as any).userId)) {
@@ -84,7 +89,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               }
             } catch (err) {
               if (err instanceof ApiHttpError && err.status === 401 && isMounted) {
-                localStorage.removeItem(STORAGE_KEY);
+                safeLocalStorageRemove(STORAGE_KEY);
                 apiClient.setAuthToken(null);
                 setUser(null);
               }
@@ -92,7 +97,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
       } catch {
-        localStorage.removeItem(STORAGE_KEY);
+        safeLocalStorageRemove(STORAGE_KEY);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -182,7 +187,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * Cierra la sesión activa y purga las credenciales del almacenamiento local.
    */
   const logout = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    safeLocalStorageRemove(STORAGE_KEY);
     apiClient.setAuthToken(null);
     setUser(null);
     liveCombatHubService.stopConnection().catch(() => {});
@@ -213,7 +218,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           ...prev,
           globalNickname: res.globalNickname ?? null,
         };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        safeLocalStorageSet(STORAGE_KEY, JSON.stringify(updated));
         return updated;
       });
     } finally {
