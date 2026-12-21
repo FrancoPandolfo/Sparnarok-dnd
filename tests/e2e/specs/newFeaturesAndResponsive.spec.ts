@@ -954,4 +954,68 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
     await expect(page.getByText('Lantern of Revealing')).toBeVisible();
     await expect(page.getByText('Rusty Dagger')).toHaveCount(0);
   });
+
+  test('Phase 1 UX: Character inGameName visible in Mis Partys & Live Session, Fullscreen toggle, and top-right close button', async ({
+    page,
+  }) => {
+    const creatures = [...mockCreatures];
+    await setupCommonRoutes(page, creatures);
+
+    await page.addInitScript(
+      ({ partyData, dmUserId }) => {
+        window.localStorage.setItem(
+          'sparnarok_auth',
+          JSON.stringify({
+            id: dmUserId,
+            email: 'dm@qa-audit.dnd',
+            displayName: 'DM Auditor',
+            token: 'jwt-qa-dm-token',
+          })
+        );
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyData]));
+      },
+      { partyData: mockParty, dmUserId: DM_USER_ID }
+    );
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+
+    // 1. Mis Partys: character badge visible & close button in top-right quadrant
+    await page.getByRole('button', { name: /Mis Partys|My Parties/i }).click();
+    const partyDialog = page.locator('.party-manager-modal-dialog');
+    await expect(partyDialog).toBeVisible();
+    await expect(page.locator(`[data-testid="party-character-badge-${mockParty.id}"]`)).toContainText(
+      'DM Auditor'
+    );
+
+    const partyBox = await partyDialog.boundingBox();
+    const partyCloseBox = await page.locator('#close-parties-modal-btn').boundingBox();
+    expect(partyBox).not.toBeNull();
+    expect(partyCloseBox).not.toBeNull();
+    expect(partyCloseBox!.x).toBeGreaterThan(partyBox!.x + partyBox!.width * 0.75);
+    expect(partyCloseBox!.y).toBeLessThan(partyBox!.y + 90);
+    await page.locator('#close-parties-modal-btn').click();
+
+    // 2. Modo Partida en Vivo: character badge, top-right close button, and fullscreen toggle
+    await page.getByRole('button', { name: /Modo Partida \(En Vivo\)|Live Session/i }).click();
+    const liveDialog = page.locator('.live-session-modal-dialog');
+    await expect(liveDialog).toBeVisible();
+    await expect(page.locator('#user-party-character-badge')).toContainText('DM Auditor');
+
+    const liveBox = await liveDialog.boundingBox();
+    const liveCloseBox = await page.locator('#close-live-session-modal-btn').boundingBox();
+    expect(liveBox).not.toBeNull();
+    expect(liveCloseBox).not.toBeNull();
+    expect(liveCloseBox!.x).toBeGreaterThan(liveBox!.x + liveBox!.width * 0.85);
+    expect(liveCloseBox!.y).toBeLessThan(liveBox!.y + 60);
+
+    await page.locator('#toggle-live-fullscreen-btn').click();
+    await expect(liveDialog).toHaveAttribute('data-fullscreen', 'true');
+    const fsBox = await liveDialog.boundingBox();
+    expect(fsBox!.width).toBeGreaterThanOrEqual(1278);
+
+    await page.locator('#toggle-live-fullscreen-btn').click();
+    await expect(liveDialog).toHaveAttribute('data-fullscreen', 'false');
+    await page.locator('#close-live-session-modal-btn').click();
+  });
 });

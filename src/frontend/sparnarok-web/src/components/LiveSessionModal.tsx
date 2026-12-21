@@ -60,9 +60,55 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [backupRefreshVersion, setBackupRefreshVersion] = useState<number>(0);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const modalDialogRef = useRef<HTMLDivElement | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
   const backupFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (typeof document !== 'undefined' && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen && isFullscreen) {
+      setIsFullscreen(false);
+      if (typeof document !== 'undefined' && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {
+          // El navegador puede haber salido de pantalla completa previamente
+        });
+      }
+    }
+  }, [isOpen, isFullscreen]);
+
+  const handleToggleFullscreen = async () => {
+    const next = !isFullscreen;
+    setIsFullscreen(next);
+    try {
+      if (next) {
+        const target = modalDialogRef.current ?? document.documentElement;
+        if (target && typeof target.requestFullscreen === 'function' && !document.fullscreenElement) {
+          await target.requestFullscreen();
+        }
+      } else if (typeof document !== 'undefined' && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Degradación controlada: el modo CSS full-viewport sigue activo aunque la Fullscreen API nativa no esté disponible
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -261,11 +307,34 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
   if (!isOpen) return null;
 
+  const currentMemberInGameName = !isQuickMode
+    ? currentParty?.partyMembers?.find((m) => m.userId === resolvedUserId)?.inGameName?.trim()
+    : undefined;
+
   return (
-    <div className="modal-backdrop" id="live-session-modal-backdrop">
-      <div className="modal-content live-session-modal-dialog" role="dialog" aria-modal="true">
+    <div
+      className={`modal-backdrop live-session-modal-backdrop${isFullscreen ? ' is-fullscreen' : ''}`}
+      id="live-session-modal-backdrop"
+    >
+      <div
+        ref={modalDialogRef}
+        className={`modal-content live-session-modal-dialog${isFullscreen ? ' is-fullscreen' : ''}`}
+        data-fullscreen={isFullscreen ? 'true' : 'false'}
+        role="dialog"
+        aria-modal="true"
+      >
+        <button
+          type="button"
+          id="close-live-session-modal-btn"
+          className="modal-close-btn"
+          onClick={onClose}
+          aria-label={t('common.close', 'Cerrar')}
+        >
+          ✕
+        </button>
+
         {/* Cabecera del Modal */}
-        <div className="modal-header">
+        <div className="modal-header live-session-modal-header">
           <div className="modal-header-left">
             <span className="modal-icon">🎲</span>
             <div className="modal-header-text">
@@ -276,6 +345,19 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                     ? `👑 ${t('liveCombat.roleDm', 'Dungeon Master')}`
                     : `🛡️ ${t('liveCombat.rolePlayer', 'Jugador')}`}
                 </span>
+                {currentMemberInGameName && (
+                  <span
+                    className="character-name-badge"
+                    id="user-party-character-badge"
+                    data-testid="user-party-character-badge"
+                  >
+                    🎭{' '}
+                    {t('liveCombat.characterBadge', {
+                      name: currentMemberInGameName,
+                      defaultValue: `Personaje: ${currentMemberInGameName}`,
+                    })}
+                  </span>
+                )}
                 <span className="signalr-status-group">
                   <span
                     id="live-signalr-status-badge"
@@ -495,12 +577,19 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
             <button
               type="button"
-              id="close-live-session-modal-btn"
-              className="modal-close-btn"
-              onClick={onClose}
-              aria-label="Cerrar modal"
+              id="toggle-live-fullscreen-btn"
+              className="btn btn-outline btn-xs"
+              onClick={() => void handleToggleFullscreen()}
+              aria-pressed={isFullscreen}
+              title={
+                isFullscreen
+                  ? t('liveCombat.exitFullscreen', 'Salir de pantalla completa')
+                  : t('liveCombat.enterFullscreen', 'Pantalla completa')
+              }
             >
-              ✕
+              {isFullscreen
+                ? `🗗 ${t('liveCombat.exitFullscreen', 'Salir')}`
+                : `⛶ ${t('liveCombat.enterFullscreen', 'Pantalla completa')}`}
             </button>
           </div>
         </div>

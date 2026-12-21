@@ -298,6 +298,7 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
                   (m) => m.userId === currentUserId
                 );
                 const roleDisplay = userMembership?.role || (isOwner ? 'DungeonMaster' : 'Player');
+                const characterName = userMembership?.inGameName?.trim();
 
                 return (
                   <div
@@ -316,6 +317,18 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
                             ? `👑 ${t('parties.roleDm', 'Dungeon Master')}`
                             : `🛡️ ${t('parties.rolePlayer', 'Jugador')}`}
                         </span>
+                        {characterName && (
+                          <span
+                            className="party-character-badge"
+                            data-testid={`party-character-badge-${party.id}`}
+                          >
+                            🎭{' '}
+                            {t('parties.characterLabel', {
+                              name: characterName,
+                              defaultValue: `Personaje: ${characterName}`,
+                            })}
+                          </span>
+                        )}
                         {isOwner && (
                           <span className="party-owner-pill">
                             {t('parties.ownerBadge', 'Creador')}

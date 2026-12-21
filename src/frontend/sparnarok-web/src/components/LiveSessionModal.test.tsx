@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LiveSessionModal } from './LiveSessionModal';
 import type { PartyResponseDto } from '../types/partyEncounter';
 
@@ -136,5 +136,43 @@ describe('LiveSessionModal Component Suite', () => {
     expect(writeTextSpy).toHaveBeenCalledWith(
       expect.stringContaining('?inviteToken=invite-12345')
     );
+  });
+
+  it('displays the user character inGameName badge and toggles fullscreen mode with graceful fallback', async () => {
+    render(
+      <LiveSessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        parties={mockParties}
+        activePartyId="party-1"
+        currentUserId="player-user-2"
+        initialRole="Player"
+      />
+    );
+
+    expect(screen.getByTestId('user-party-character-badge')).toHaveTextContent('Thorin');
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('data-fullscreen', 'false');
+
+    // Simulate browser blocking native Fullscreen API -> CSS fullscreen mode still activates cleanly
+    Object.defineProperty(dialog, 'requestFullscreen', {
+      configurable: true,
+      value: vi.fn().mockRejectedValue(new Error('Fullscreen denied')),
+    });
+
+    const fsBtn = document.getElementById('toggle-live-fullscreen-btn')!;
+    fireEvent.click(fsBtn);
+
+    await waitFor(() => {
+      expect(dialog).toHaveAttribute('data-fullscreen', 'true');
+      expect(dialog).toHaveClass('is-fullscreen');
+    });
+
+    fireEvent.click(fsBtn);
+    await waitFor(() => {
+      expect(dialog).toHaveAttribute('data-fullscreen', 'false');
+      expect(dialog).not.toHaveClass('is-fullscreen');
+    });
   });
 });
