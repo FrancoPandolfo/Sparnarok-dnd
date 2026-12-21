@@ -74,60 +74,68 @@ public class WeaponIngestionService : IWeaponIngestionService
             return new IngestionResultDto(records.Count, 0, 0, errors);
         }
 
-        // Consultar armas existentes en la base de datos por nombre (case-insensitive)
-        var candidateNames = validRecords.Select(r => r.Record.Name.Trim().ToLowerInvariant()).Distinct().ToList();
-
-        var existingWeapons = await _context.Weapons
-            .Where(w => candidateNames.Contains(w.Name.ToLower()))
-            .ToListAsync(cancellationToken);
-
-        var existingLookup = existingWeapons
-            .ToDictionary(w => w.Name.Trim(), StringComparer.OrdinalIgnoreCase);
-
+        const int chunkSize = 250;
         int insertedCount = 0;
         int updatedCount = 0;
 
-        foreach (var (rec, dmgType) in validRecords)
+        for (int offset = 0; offset < validRecords.Count; offset += chunkSize)
         {
-            var trimmedName = rec.Name.Trim();
-            var weightVal = rec.Weight ?? 0;
-            var costVal = (rec.Cost ?? string.Empty).Trim();
-            var propsVal = (rec.Properties ?? string.Empty).Trim();
-            if (propsVal == "-")
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = validRecords.Skip(offset).Take(chunkSize).ToList();
+
+            var candidateNames = chunk
+                .Select(r => r.Record.Name.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            var existingWeapons = await _context.Weapons
+                .Where(w => candidateNames.Contains(w.Name.ToLower()))
+                .ToListAsync(cancellationToken);
+
+            var existingLookup = existingWeapons
+                .ToDictionary(w => w.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (rec, dmgType) in chunk)
             {
-                propsVal = string.Empty;
+                var trimmedName = rec.Name.Trim();
+                var weightVal = rec.Weight ?? 0;
+                var costVal = (rec.Cost ?? string.Empty).Trim();
+                var propsVal = (rec.Properties ?? string.Empty).Trim();
+                if (propsVal == "-")
+                {
+                    propsVal = string.Empty;
+                }
+
+                if (existingLookup.TryGetValue(trimmedName, out var existingWeapon))
+                {
+                    existingWeapon.Update(
+                        rec.Damage.Trim(),
+                        dmgType,
+                        propsVal,
+                        weightVal,
+                        costVal);
+
+                    updatedCount++;
+                }
+                else
+                {
+                    var newWeapon = new Weapon(
+                        trimmedName,
+                        rec.Damage.Trim(),
+                        dmgType,
+                        propsVal,
+                        weightVal,
+                        costVal);
+
+                    _context.Weapons.Add(newWeapon);
+                    existingLookup[trimmedName] = newWeapon;
+                    insertedCount++;
+                }
             }
 
-            if (existingLookup.TryGetValue(trimmedName, out var existingWeapon))
-            {
-                // Actualización (Upsert)
-                existingWeapon.Update(
-                    rec.Damage.Trim(),
-                    dmgType,
-                    propsVal,
-                    weightVal,
-                    costVal);
-
-                updatedCount++;
-            }
-            else
-            {
-                // Inserción masiva
-                var newWeapon = new Weapon(
-                    trimmedName,
-                    rec.Damage.Trim(),
-                    dmgType,
-                    propsVal,
-                    weightVal,
-                    costVal);
-
-                _context.Weapons.Add(newWeapon);
-                existingLookup[trimmedName] = newWeapon; // Evitar duplicados dentro del mismo lote
-                insertedCount++;
-            }
+            await _context.SaveChangesAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
 
         return new IngestionResultDto(records.Count, insertedCount, updatedCount, errors);
     }

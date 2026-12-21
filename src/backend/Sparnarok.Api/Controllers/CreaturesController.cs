@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
@@ -57,10 +58,16 @@ public class CreaturesController : ControllerBase
     }
 
 
+    /// <summary>Límite máximo de criaturas por lote en importación masiva (<c>POST /api/v1/creatures/bulk</c>).</summary>
+    public const int MaxBulkCreaturesPerRequest = 200;
+
     /// <summary>
     /// Lista todas las criaturas registradas en el Códice o ejecuta búsqueda bajo demanda con Lazy Ingestion desde Open5e.
+    /// Soporta paginación opcional mediante <paramref name="page"/> y <paramref name="pageSize"/> (exponiendo <c>X-Total-Count</c>).
     /// </summary>
     /// <param name="search">Término de búsqueda opcional (ej. 'dragon', 'goblin', 'beholder').</param>
+    /// <param name="page">Número de página opcional (1-based).</param>
+    /// <param name="pageSize">Cantidad de resultados por página opcional (1 a 500, por defecto 100 si se especifica page).</param>
     /// <param name="ct">Token de cancelación.</param>
     /// <response code="200">Retorna la lista de criaturas.</response>
     [HttpGet]
@@ -68,11 +75,25 @@ public class CreaturesController : ControllerBase
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<IReadOnlyList<CreatureResponseDto>>> GetAll(
         [FromQuery] string? search,
-        CancellationToken ct)
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        CancellationToken ct = default)
     {
         if (!string.IsNullOrEmpty(search) && search.Trim().Length > 100)
         {
             ModelState.AddModelError(nameof(search), _localizer.Localize("Validation.SearchQueryMaxLength", "El término de búsqueda no puede exceder los 100 caracteres."));
+            return ValidationProblem(ModelState);
+        }
+
+        if (page.HasValue && page.Value < 1)
+        {
+            ModelState.AddModelError(nameof(page), _localizer.Localize("Validation.PageOutOfRange", "El número de página debe ser mayor o igual a 1."));
+            return ValidationProblem(ModelState);
+        }
+
+        if (pageSize.HasValue && (pageSize.Value < 1 || pageSize.Value > 500))
+        {
+            ModelState.AddModelError(nameof(pageSize), _localizer.Localize("Validation.PageSizeOutOfRange", "El tamaño de página debe estar entre 1 y 500."));
             return ValidationProblem(ModelState);
         }
 
@@ -82,6 +103,15 @@ public class CreaturesController : ControllerBase
         {
             var searchResults = await _creatureSearchService.SearchCreaturesAsync(search, currentUserId, ct);
             return Ok(searchResults);
+        }
+
+        if (page.HasValue || pageSize.HasValue)
+        {
+            var effectivePage = page ?? 1;
+            var effectivePageSize = pageSize ?? 100;
+            var (pagedCreatures, totalCount) = await _creatureRepository.GetPagedAsync(currentUserId, effectivePage, effectivePageSize, ct);
+            Response.Headers["X-Total-Count"] = totalCount.ToString();
+            return Ok(pagedCreatures.Select(CreatureResponseDto.FromEntity).ToList());
         }
 
         var creatures = await _creatureRepository.GetAllAsync(currentUserId, ct);
@@ -173,6 +203,96 @@ public class CreaturesController : ControllerBase
 
         var responseDto = CreatureResponseDto.FromEntity(creature);
         return CreatedAtAction(nameof(GetById), new { id = creature.Id }, responseDto);
+    }
+
+    /// <summary>
+    /// Importa un lote de criaturas propias en una sola transacción (máx. 200 por solicitud),
+    /// validando cada ítem de forma independiente para tolerar errores parciales y protegido por rate limiting.
+    /// </summary>
+    [Authorize]
+    [EnableRateLimiting("BulkImportPerUser")]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    [HttpPost("bulk")]
+    [ProducesResponseType(typeof(BulkImportCreaturesResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<BulkImportCreaturesResponseDto>> CreateBulk(
+        [FromBody] BulkImportCreaturesRequestDto? request,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (!userId.HasValue)
+        {
+            return this.UnauthorizedProblem(_localizer);
+        }
+
+        if (request?.Creatures is null || request.Creatures.Count == 0)
+        {
+            return this.BadRequestProblem(
+                _localizer,
+                "Import.BatchEmptyTitle", "Lote de importación vacío",
+                "Import.BatchEmptyDetail", "Debes incluir al menos una criatura en el lote a importar.");
+        }
+
+        if (request.Creatures.Count > MaxBulkCreaturesPerRequest)
+        {
+            return this.BadRequestProblem(
+                _localizer,
+                "Import.BatchLimitExceededTitle", "Límite de lote excedido",
+                "Import.BatchLimitExceededDetail", "Cada solicitud admite como máximo {0} criaturas. Divide el archivo en lotes más pequeños.",
+                MaxBulkCreaturesPerRequest);
+        }
+
+        var errors = new List<string>();
+        var createdEntities = new List<Creature>();
+
+        for (int i = 0; i < request.Creatures.Count; i++)
+        {
+            var item = request.Creatures[i];
+            if (item is null)
+            {
+                errors.Add($"#{i + 1}: Registro nulo.");
+                continue;
+            }
+
+            var validation = await _createValidator.ValidateAsync(item, ct);
+            if (!validation.IsValid)
+            {
+                var joined = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage));
+                errors.Add($"#{i + 1} ('{item.Name}'): {joined}");
+                continue;
+            }
+
+            var creature = new Creature(
+                item.Name,
+                item.Size,
+                item.Type,
+                item.Alignment,
+                item.ChallengeRating,
+                item.SpeedFeet,
+                new AbilityScores(item.Strength, item.Dexterity, item.Constitution, item.Intelligence, item.Wisdom, item.Charisma),
+                new HitPoints(item.MaxHitPoints),
+                new ArmorClass(item.ArmorClassBase, item.ShieldBonus, item.AllowsDexterityModifier, item.MaxDexterityModifier),
+                ownerUserId: userId.Value);
+
+            await _creatureRepository.AddAsync(creature, ct);
+            createdEntities.Add(creature);
+        }
+
+        if (createdEntities.Count > 0)
+        {
+            await _creatureRepository.SaveChangesAsync(ct);
+        }
+
+        var response = new BulkImportCreaturesResponseDto(
+            Processed: request.Creatures.Count,
+            Inserted: createdEntities.Count,
+            Failed: errors.Count,
+            Errors: errors,
+            Creatures: createdEntities.Select(CreatureResponseDto.FromEntity).ToList());
+
+        return Ok(response);
     }
 
     /// <summary>

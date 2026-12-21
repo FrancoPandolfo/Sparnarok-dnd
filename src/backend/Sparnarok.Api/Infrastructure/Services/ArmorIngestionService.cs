@@ -94,61 +94,66 @@ public class ArmorIngestionService : IArmorIngestionService
             return new IngestionResultDto(records.Count, 0, 0, errors);
         }
 
-        // Consultar armaduras existentes en la base de datos por nombre
-        var candidateNames = validRecords
-            .Select(r => r.Record.Name.Trim().ToLowerInvariant())
-            .Distinct()
-            .ToList();
-
-        var existingArmors = await _context.Armors
-            .Where(a => candidateNames.Contains(a.Name.ToLower()))
-            .ToListAsync(cancellationToken);
-
-        var existingLookup = existingArmors
-            .ToDictionary(a => a.Name.Trim(), StringComparer.OrdinalIgnoreCase);
-
+        const int chunkSize = 250;
         int insertedCount = 0;
         int updatedCount = 0;
 
-        foreach (var (rec, cat, strReq, stealthDisadv) in validRecords)
+        for (int offset = 0; offset < validRecords.Count; offset += chunkSize)
         {
-            var trimmedName = rec.Name.Trim();
-            var weightVal = rec.Weight ?? 0;
-            var rawCost = rec.Cost?.Trim() ?? string.Empty;
-            if (rawCost == "-") rawCost = string.Empty;
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = validRecords.Skip(offset).Take(chunkSize).ToList();
 
-            if (existingLookup.TryGetValue(trimmedName, out var existingArmor))
+            var candidateNames = chunk
+                .Select(r => r.Record.Name.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            var existingArmors = await _context.Armors
+                .Where(a => candidateNames.Contains(a.Name.ToLower()))
+                .ToListAsync(cancellationToken);
+
+            var existingLookup = existingArmors
+                .ToDictionary(a => a.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (rec, cat, strReq, stealthDisadv) in chunk)
             {
-                // Actualización (Upsert)
-                existingArmor.Update(
-                    cat,
-                    rec.ArmorClass.Trim(),
-                    strReq,
-                    stealthDisadv,
-                    weightVal,
-                    rawCost);
+                var trimmedName = rec.Name.Trim();
+                var weightVal = rec.Weight ?? 0;
+                var rawCost = rec.Cost?.Trim() ?? string.Empty;
+                if (rawCost == "-") rawCost = string.Empty;
 
-                updatedCount++;
-            }
-            else
-            {
-                // Inserción
-                var newArmor = new Armor(
-                    trimmedName,
-                    cat,
-                    rec.ArmorClass.Trim(),
-                    strReq,
-                    stealthDisadv,
-                    weightVal,
-                    rawCost);
+                if (existingLookup.TryGetValue(trimmedName, out var existingArmor))
+                {
+                    existingArmor.Update(
+                        cat,
+                        rec.ArmorClass.Trim(),
+                        strReq,
+                        stealthDisadv,
+                        weightVal,
+                        rawCost);
 
-                _context.Armors.Add(newArmor);
-                existingLookup[trimmedName] = newArmor;
-                insertedCount++;
+                    updatedCount++;
+                }
+                else
+                {
+                    var newArmor = new Armor(
+                        trimmedName,
+                        cat,
+                        rec.ArmorClass.Trim(),
+                        strReq,
+                        stealthDisadv,
+                        weightVal,
+                        rawCost);
+
+                    _context.Armors.Add(newArmor);
+                    existingLookup[trimmedName] = newArmor;
+                    insertedCount++;
+                }
             }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
         }
-
-        await _context.SaveChangesAsync(cancellationToken);
 
         return new IngestionResultDto(
             TotalProcessed: records.Count,
