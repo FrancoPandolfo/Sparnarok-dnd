@@ -757,4 +757,19 @@
   <data name="Mcp.Open5eSyncLimitRange" xml:space="preserve">
     <value>The Open5e synchronization limit must be between 1 and {0}.</value>
   </data>
+  <data name="Mcp.InsufficientAnyScope" xml:space="preserve">
+    <value>The token requires at least one of the following permissions: {0}.</value>
+  </data>
+  <data name="Mcp.DeleteConfirmationRequired" xml:space="preserve">
+    <value>You must set confirm=true to confirm permanent deletion.</value>
+  </data>
+  <data name="Mcp.AppendContentRequired" xml:space="preserve">
+    <value>The Markdown content to append cannot be empty.</value>
+  </data>
+  <data name="Mcp.PartyDmRequired" xml:space="preserve">
+    <value>Only the Party's Dungeon Master can perform this action.</value>
+  </data>
+  <data name="Mcp.MontecarloIterationsCapExceeded" xml:space="preserve">
+    <value>Monte Carlo iterations via MCP must be between 1 and {0}.</value>
+  </data>
 </root>
