@@ -772,4 +772,10 @@
   <data name="Mcp.MontecarloIterationsCapExceeded" xml:space="preserve">
     <value>Las iteraciones vía MCP deben estar entre 1 y {0}.</value>
   </data>
+  <data name="Mcp.RateLimitTitle" xml:space="preserve">
+    <value>Límite de solicitudes MCP excedido</value>
+  </data>
+  <data name="Mcp.RateLimitDetail" xml:space="preserve">
+    <value>Excediste el límite de solicitudes al servidor MCP. Intenta nuevamente en {0} segundos.</value>
+  </data>
 </root>

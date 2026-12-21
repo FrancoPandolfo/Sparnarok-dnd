@@ -189,6 +189,65 @@ builder.Services.AddSingleton<ILiveCombatManager, Sparnarok.Api.Infrastructure.S
 // 5.3 Servidor MCP (Model Context Protocol - Streamable HTTP en /mcp, ADR-0022)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Sparnarok.Api.Mcp.IMcpToolExecutionHelper, Sparnarok.Api.Mcp.McpToolExecutionHelper>();
+builder.Services.AddRateLimiter(options =>
+{
+    var permitLimit = Math.Max(1, builder.Configuration.GetValue<int>("Mcp:RateLimitPermitLimit", 60));
+    var windowSeconds = Math.Max(1, builder.Configuration.GetValue<int>("Mcp:RateLimitWindowSeconds", 60));
+
+    options.AddPolicy("McpPerToken", httpContext =>
+    {
+        var partitionKey =
+            Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.GetApiTokenId(httpContext.User)?.ToString()
+            ?? Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.GetUserId(httpContext.User)?.ToString()
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromSeconds(windowSeconds),
+                QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.OnRejected = async (context, ct) =>
+    {
+        var httpContext = context.HttpContext;
+        httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        httpContext.Response.ContentType = "application/problem+json";
+
+        var retryAfterSeconds = windowSeconds;
+        if (context.Lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var retryAfter))
+        {
+            retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        }
+        httpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var localizer = httpContext.RequestServices.GetService<Microsoft.Extensions.Localization.IStringLocalizer<Sparnarok.Api.SharedResource>>();
+        var title = localizer?["Mcp.RateLimitTitle"];
+        var detail = localizer?["Mcp.RateLimitDetail", retryAfterSeconds];
+
+        var problem = new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = title is { ResourceNotFound: false } ? title.Value : "Límite de solicitudes MCP excedido",
+            Detail = detail is { ResourceNotFound: false } ? detail.Value : $"Excediste el límite de solicitudes al servidor MCP. Intenta nuevamente en {retryAfterSeconds} segundos.",
+            Instance = httpContext.Request.Path
+        };
+        problem.Extensions["errorCode"] = "RATE_LIMIT_EXCEEDED";
+        problem.Extensions["correlationId"] = httpContext.TraceIdentifier;
+
+        await httpContext.Response.WriteAsJsonAsync(
+            problem,
+            options: null,
+            contentType: "application/problem+json",
+            cancellationToken: ct);
+    };
+});
 builder.Services.AddMcpServer(options =>
 {
     options.ServerInfo = new ModelContextProtocol.Protocol.Implementation
@@ -324,12 +383,13 @@ if (enableSwagger)
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapControllers();
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.StashHub>("/hubs/stash");
 app.MapHub<Sparnarok.Api.Infrastructure.Hubs.LiveCombatHub>("/hubs/live-combat");
-app.MapMcp("/mcp").RequireAuthorization();
+app.MapMcp("/mcp").RequireAuthorization().RequireRateLimiting("McpPerToken");
 
 app.Run();
 

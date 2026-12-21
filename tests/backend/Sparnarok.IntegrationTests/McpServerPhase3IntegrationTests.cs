@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Domain.Constants;
@@ -411,5 +412,58 @@ public class McpServerPhase3IntegrationTests : IClassFixture<CustomWebApplicatio
         var (simErr, simBody) = ParseToolCallResult(simDoc!);
         simErr.Should().BeFalse();
         simBody.RootElement.GetProperty("totalIterations").GetInt32().Should().Be(200);
+    }
+
+    [Fact]
+    public async Task McpEndpoint_EnforcesPerTokenRateLimitWith429ProblemDetailsAndRetryAfter()
+    {
+        using var rateLimitedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Mcp:RateLimitPermitLimit"] = "2",
+                    ["Mcp:RateLimitWindowSeconds"] = "60"
+                });
+            });
+        });
+
+        var jwtClient = _factory.CreateAuthenticatedClient($"mcp-ratelimit-{Guid.NewGuid():N}@sparnarok.dnd", "RateLimit Tester");
+        var createResp = await jwtClient.PostAsJsonAsync(
+            "/api/v1/tokens",
+            new CreateApiTokenRequestDto("RateLimit PAT", new[] { McpScopes.CodexRead }, ExpiresInDays: 7));
+        createResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = await createResp.Content.ReadFromJsonAsync<CreateApiTokenResponseDto>(_jsonOptions);
+
+        var patClient = rateLimitedFactory.CreateClient();
+        patClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", created!.PlainTextToken);
+
+        var rpcPayload = new { jsonrpc = "2.0", id = 1, method = "tools/list", @params = new { } };
+
+        var (status1, _) = await SendMcpRpcAsync(patClient, rpcPayload);
+        var (status2, _) = await SendMcpRpcAsync(patClient, rpcPayload);
+
+        status1.Should().Be(HttpStatusCode.OK);
+        status2.Should().Be(HttpStatusCode.OK);
+
+        // La 3ª solicitud en la misma ventana debe devolver 429 con Retry-After y ProblemDetails RFC 7807
+        using var req3 = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(rpcPayload), Encoding.UTF8, "application/json")
+        };
+        req3.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req3.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+
+        using var resp3 = await patClient.SendAsync(req3);
+        resp3.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        resp3.Headers.Contains("Retry-After").Should().BeTrue();
+        resp3.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+
+        var rawProblem = await resp3.Content.ReadAsStringAsync();
+        using var problemDoc = JsonDocument.Parse(rawProblem);
+        problemDoc.RootElement.GetProperty("status").GetInt32().Should().Be(429);
+        problemDoc.RootElement.GetProperty("errorCode").GetString().Should().Be("RATE_LIMIT_EXCEEDED");
+        problemDoc.RootElement.GetProperty("correlationId").GetString().Should().NotBeNullOrWhiteSpace();
     }
 }

@@ -772,4 +772,10 @@
   <data name="Mcp.MontecarloIterationsCapExceeded" xml:space="preserve">
     <value>Monte Carlo iterations via MCP must be between 1 and {0}.</value>
   </data>
+  <data name="Mcp.RateLimitTitle" xml:space="preserve">
+    <value>MCP rate limit exceeded</value>
+  </data>
+  <data name="Mcp.RateLimitDetail" xml:space="preserve">
+    <value>You exceeded the MCP server request rate limit. Please retry in {0} seconds.</value>
+  </data>
 </root>
