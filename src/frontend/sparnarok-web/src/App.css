@@ -4986,44 +4986,192 @@ button:disabled {
 /* ==========================================================================
    Parchment Light Theme Overrides (D&D Beyond Codex Parchment Mode)
    ========================================================================== */
+/* ==========================================================================
+   Modo Pergamino (Illuminated Codex / D&D Rulebook Light Theme)
+   ========================================================================== */
+
 :root[data-theme='parchment'] .navbar,
-:root[data-theme='parchment'] .top-navbar {
+:root[data-theme='parchment'] .top-navbar,
+:root[data-theme='parchment'] .navbar-container {
+  background: linear-gradient(180deg, #f8f1e3 0%, #efe3cc 100%);
+  border-bottom: 2px solid var(--border-subtle);
+  box-shadow: 0 3px 14px rgba(66, 44, 18, 0.1);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .navbar-tabs {
+  background: var(--bg-primary);
+  border-color: var(--border-subtle);
+}
+
+:root[data-theme='parchment'] .nav-tab-btn {
+  color: var(--text-secondary);
+}
+
+:root[data-theme='parchment'] .nav-tab-btn:hover:not(.active) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .nav-tab-btn.active {
+  background: var(--dnd-red);
+  color: #fffaf2;
+  box-shadow: 0 2px 8px rgba(143, 29, 35, 0.28);
+}
+
+:root[data-theme='parchment'] .action-btn,
+:root[data-theme='parchment'] .action-btn.lang-toggle,
+:root[data-theme='parchment'] .btn-cancel,
+:root[data-theme='parchment'] .btn-secondary,
+:root[data-theme='parchment'] .btn-outline {
   background: var(--bg-surface);
-  border-bottom-color: var(--border-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .action-btn:hover:not(:disabled),
+:root[data-theme='parchment'] .btn-cancel:hover:not(:disabled),
+:root[data-theme='parchment'] .btn-secondary:hover:not(:disabled),
+:root[data-theme='parchment'] .btn-outline:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--border-gold);
   color: var(--text-primary);
 }
 
 :root[data-theme='parchment'] .creature-card,
 :root[data-theme='parchment'] .modal-content,
 :root[data-theme='parchment'] .modal-card,
+:root[data-theme='parchment'] .stat-block-modal,
+:root[data-theme='parchment'] .auth-modal-box,
+:root[data-theme='parchment'] .profile-modal-box,
+:root[data-theme='parchment'] .party-onboarding-card,
+:root[data-theme='parchment'] .party-manager-modal-dialog,
+:root[data-theme='parchment'] .quick-combatant-modal-dialog,
 :root[data-theme='parchment'] .simulator-panel,
 :root[data-theme='parchment'] .team-card,
 :root[data-theme='parchment'] .results-panel,
-:root[data-theme='parchment'] .stash-table-container,
-:root[data-theme='parchment'] .combatants-table-container {
+:root[data-theme='parchment'] .party-card,
+:root[data-theme='parchment'] .empty-state-box {
   background: var(--bg-card);
   border-color: var(--border-subtle);
   color: var(--text-primary);
+  box-shadow: 0 6px 22px rgba(66, 44, 18, 0.1);
 }
 
-:root[data-theme='parchment'] input,
-:root[data-theme='parchment'] select,
-:root[data-theme='parchment'] textarea {
-  background: var(--bg-glass-input);
+:root[data-theme='parchment'] .creature-card:hover,
+:root[data-theme='parchment'] .party-card:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-gold);
+  box-shadow: 0 10px 26px rgba(66, 44, 18, 0.14);
+}
+
+:root[data-theme='parchment'] .card-vitals,
+:root[data-theme='parchment'] .stat-abilities-grid,
+:root[data-theme='parchment'] .mastery-detail-card,
+:root[data-theme='parchment'] .form-abilities-box,
+:root[data-theme='parchment'] .csv-spec-box,
+:root[data-theme='parchment'] .metric-badge,
+:root[data-theme='parchment'] .creature-preview-strip,
+:root[data-theme='parchment'] .sim-metric-card,
+:root[data-theme='parchment'] .team-member-item,
+:root[data-theme='parchment'] .team-persistence-bar,
+:root[data-theme='parchment'] .empty-team-placeholder,
+:root[data-theme='parchment'] .add-stash-item-form,
+:root[data-theme='parchment'] .empty-stash-placeholder,
+:root[data-theme='parchment'] .party-funds-bar,
+:root[data-theme='parchment'] .add-crafting-form,
+:root[data-theme='parchment'] .activity-log-item,
+:root[data-theme='parchment'] .stash-table-container,
+:root[data-theme='parchment'] .combatants-table-container,
+:root[data-theme='parchment'] .session-notes-container,
+:root[data-theme='parchment'] .session-notes-sidebar,
+:root[data-theme='parchment'] .markdown-preview-box,
+:root[data-theme='parchment'] .auth-tab-selector,
+:root[data-theme='parchment'] .auth-notice-box,
+:root[data-theme='parchment'] .link-card,
+:root[data-theme='parchment'] .mcp-scope-option,
+:root[data-theme='parchment'] .mcp-token-row,
+:root[data-theme='parchment'] .bestiary-pagination {
+  background: var(--bg-surface);
   border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
-:root[data-theme='parchment'] .btn-secondary,
-:root[data-theme='parchment'] .btn-outline {
+:root[data-theme='parchment'] .modal-tabs-bar,
+:root[data-theme='parchment'] .stash-nav-tabs,
+:root[data-theme='parchment'] .winrate-bar-container,
+:root[data-theme='parchment'] .mastery-tag,
+:root[data-theme='parchment'] .spec-code,
+:root[data-theme='parchment'] .spec-example code,
+:root[data-theme='parchment'] .mcp-secret-code,
+:root[data-theme='parchment'] .mcp-token-prefix,
+:root[data-theme='parchment'] .mcp-snippet-pre {
   background: var(--bg-primary);
   border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
-:root[data-theme='parchment'] .btn-secondary:hover,
-:root[data-theme='parchment'] .btn-outline:hover {
-  background: var(--bg-card-hover);
+:root[data-theme='parchment'] .autocomplete-suggestions-list,
+:root[data-theme='parchment'] .simulator-search-results-popover,
+:root[data-theme='parchment'] .party-encounter-dropdown {
+  background: var(--bg-card);
+  border-color: var(--border-gold);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(66, 44, 18, 0.16);
+}
+
+:root[data-theme='parchment'] .combatant-row.hero-row {
+  background: rgba(22, 101, 52, 0.07);
+  border-color: rgba(22, 101, 52, 0.25);
+}
+
+:root[data-theme='parchment'] .combatant-row.monster-row {
+  background: rgba(143, 29, 35, 0.06);
+  border-color: rgba(143, 29, 35, 0.22);
+}
+
+:root[data-theme='parchment'] .modal-title,
+:root[data-theme='parchment'] .brand-title,
+:root[data-theme='parchment'] .section-title,
+:root[data-theme='parchment'] .creature-name,
+:root[data-theme='parchment'] .stat-block-name {
+  color: var(--dnd-red);
+}
+
+:root[data-theme='parchment'] .party-character-badge,
+:root[data-theme='parchment'] .character-name-badge {
+  background: rgba(140, 90, 11, 0.12);
+  color: #6b4205;
+  border-color: rgba(140, 90, 11, 0.4);
+}
+
+:root[data-theme='parchment'] input,
+:root[data-theme='parchment'] select,
+:root[data-theme='parchment'] textarea,
+:root[data-theme='parchment'] .sim-select,
+:root[data-theme='parchment'] .initiative-num-input,
+:root[data-theme='parchment'] .note-title-input,
+:root[data-theme='parchment'] .markdown-textarea {
+  background: var(--bg-glass-input);
+  border-color: #bfa782;
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] input::placeholder,
+:root[data-theme='parchment'] textarea::placeholder {
+  color: var(--text-muted);
+}
+
+:root[data-theme='parchment'] .toast-item {
+  background: var(--bg-card);
+  border-color: var(--border-gold);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(66, 44, 18, 0.18);
+}
+
+:root[data-theme='parchment'] .modal-backdrop,
+:root[data-theme='parchment'] .modal-overlay {
+  background: rgba(35, 24, 14, 0.52);
 }
 
 /* ==========================================================================
