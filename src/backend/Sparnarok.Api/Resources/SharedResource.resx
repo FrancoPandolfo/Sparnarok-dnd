@@ -208,4 +208,478 @@
   <data name="Open5eRowSyncError" xml:space="preserve">
     <value>Error al sincronizar '{0}': {1}</value>
   </data>
+  <data name="Errors.UnauthorizedTitle" xml:space="preserve">
+    <value>No autorizado</value>
+  </data>
+  <data name="Errors.UnauthorizedDetail" xml:space="preserve">
+    <value>No se pudo identificar al usuario en el token de autorización.</value>
+  </data>
+  <data name="Errors.NotImplementedTitle" xml:space="preserve">
+    <value>Operación no soportada</value>
+  </data>
+  <data name="Errors.DatabaseContextNotConfiguredDetail" xml:space="preserve">
+    <value>Contexto de base de datos no configurado.</value>
+  </data>
+  <data name="CreatureNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la criatura con id '{0}'.</value>
+  </data>
+  <data name="MasteryNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la maestría con id '{0}'.</value>
+  </data>
+  <data name="ArmorNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la armadura con id '{0}'.</value>
+  </data>
+  <data name="ShieldNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el escudo con id '{0}'.</value>
+  </data>
+  <data name="DprBaselineNotFoundDetail" xml:space="preserve">
+    <value>No se encontró DPR baseline para el arquetipo '{0}' a nivel {1}.</value>
+  </data>
+  <data name="ReferenceEquipmentNotFoundTitle" xml:space="preserve">
+    <value>Objeto no encontrado</value>
+  </data>
+  <data name="ReferenceEquipmentNotFoundDetail" xml:space="preserve">
+    <value>No se encontró ningún objeto con el índice '{0}' en el compendio oficial de D&amp;D 5e.</value>
+  </data>
+  <data name="CsvFileEmptyDetail" xml:space="preserve">
+    <value>No se ha recibido ningún archivo o el archivo enviado tiene tamaño 0 bytes.</value>
+  </data>
+  <data name="CsvFileInvalidExtensionDetail" xml:space="preserve">
+    <value>El archivo '{0}' no posee una extensión .csv válida.</value>
+  </data>
+  <data name="UserNotFoundTitle" xml:space="preserve">
+    <value>Usuario no encontrado</value>
+  </data>
+  <data name="UserProfileNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el registro del usuario autenticado.</value>
+  </data>
+  <data name="UserProfileUpdateNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el registro del usuario para actualizar su perfil.</value>
+  </data>
+  <data name="Auth.UserNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el registro de usuario asociado al token actual.</value>
+  </data>
+  <data name="Auth.EmailAlreadyRegisteredTitle" xml:space="preserve">
+    <value>Correo ya registrado</value>
+  </data>
+  <data name="Auth.EmailAlreadyRegisteredPasswordDetail" xml:space="preserve">
+    <value>Ya existe una cuenta con este correo y una contraseña configurada. Inicia sesión directamente.</value>
+  </data>
+  <data name="Auth.EmailAlreadyRegisteredGoogleDetail" xml:space="preserve">
+    <value>Ya existe una cuenta vinculada a Google con este correo. Inicia sesión con Google y configura una contraseña desde tu perfil.</value>
+  </data>
+  <data name="Auth.EmailAlreadyRegisteredGenericDetail" xml:space="preserve">
+    <value>Ya existe una cuenta registrada con este correo electrónico.</value>
+  </data>
+  <data name="Auth.InvalidCredentialsTitle" xml:space="preserve">
+    <value>Credenciales incorrectas</value>
+  </data>
+  <data name="Auth.InvalidCredentialsDetail" xml:space="preserve">
+    <value>El correo electrónico o la contraseña ingresados no coinciden con ningún registro.</value>
+  </data>
+  <data name="Auth.GoogleAccountOnlyTitle" xml:space="preserve">
+    <value>Cuenta registrada con Google</value>
+  </data>
+  <data name="Auth.GoogleAccountOnlyDetail" xml:space="preserve">
+    <value>Esta cuenta fue creada originalmente mediante Google. Por favor, pulsa 'Continuar con Google' para iniciar sesión o vincular una contraseña.</value>
+  </data>
+  <data name="Auth.GoogleAuthInvalidTitle" xml:space="preserve">
+    <value>Autenticación de Google inválida</value>
+  </data>
+  <data name="Auth.GoogleAuthInvalidDetail" xml:space="preserve">
+    <value>El token provisto no pudo ser validado con los servidores de Google o ha expirado.</value>
+  </data>
+  <data name="Auth.GoogleAlreadyLinkedTitle" xml:space="preserve">
+    <value>Cuenta de Google ya vinculada</value>
+  </data>
+  <data name="Auth.GoogleAlreadyLinkedDetail" xml:space="preserve">
+    <value>Esta cuenta de Google ya se encuentra asociada a otro perfil de Sparnarok.</value>
+  </data>
+  <data name="PartyNotFoundTitle" xml:space="preserve">
+    <value>Party no encontrada</value>
+  </data>
+  <data name="PartyNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la Party con ID '{0}'.</value>
+  </data>
+  <data name="NotPartyMemberDetail" xml:space="preserve">
+    <value>No pertenece a esta Party.</value>
+  </data>
+  <data name="PartyViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para visualizar una Party que pertenece a otro usuario.</value>
+  </data>
+  <data name="PartyModifyForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para modificar una Party que pertenece a otro usuario.</value>
+  </data>
+  <data name="PartyDeleteForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para eliminar una Party que pertenece a otro usuario.</value>
+  </data>
+  <data name="PartyCreatureNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la criatura con ID '{0}' para agregar a la Party.</value>
+  </data>
+  <data name="PartyInvalidMemberTitle" xml:space="preserve">
+    <value>Integrante no válido</value>
+  </data>
+  <data name="PartyMemberNotPcDetail" xml:space="preserve">
+    <value>La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.</value>
+  </data>
+  <data name="PartyInviteInvalidTitle" xml:space="preserve">
+    <value>Invitación no válida</value>
+  </data>
+  <data name="PartyInviteTokenEmptyDetail" xml:space="preserve">
+    <value>El token de invitación no puede estar vacío.</value>
+  </data>
+  <data name="PartyInviteNotFoundTitle" xml:space="preserve">
+    <value>Invitación no encontrada</value>
+  </data>
+  <data name="PartyInviteNotFoundDetail" xml:space="preserve">
+    <value>No se encontró ninguna Party asociada al enlace o token de invitación proporcionado.</value>
+  </data>
+  <data name="PartyInviteExpiredTitle" xml:space="preserve">
+    <value>Invitación no encontrada o expirada</value>
+  </data>
+  <data name="PartyInviteExpiredDetail" xml:space="preserve">
+    <value>No se encontró ninguna Party activa asociada a este token de invitación.</value>
+  </data>
+  <data name="PartyMemberAlreadyExistsTitle" xml:space="preserve">
+    <value>Usuario ya registrado</value>
+  </data>
+  <data name="PartyMemberAlreadyExistsDetail" xml:space="preserve">
+    <value>El usuario ya es miembro de esta Party.</value>
+  </data>
+  <data name="PartyStashViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para consultar el Stash de una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyStashModifyForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para modificar el Stash de una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyStashIdentifyDmOnlyDetail" xml:space="preserve">
+    <value>Solo el Dungeon Master tiene autorización para identificar objetos mágicos en el Stash.</value>
+  </data>
+  <data name="StashItemNotFoundTitle" xml:space="preserve">
+    <value>Objeto no encontrado</value>
+  </data>
+  <data name="StashItemNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el objeto con ID '{0}' en el alijo de la Party.</value>
+  </data>
+  <data name="PartyFundsViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para ver los fondos de una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyFundsModifyForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para modificar los fondos de una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyCraftingViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para consultar la cola de fabricación de una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyCraftingQueueForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para encolar fabricación en una Party a la que no pertenece.</value>
+  </data>
+  <data name="PartyInsufficientFundsTitle" xml:space="preserve">
+    <value>Fondos insuficientes</value>
+  </data>
+  <data name="PartyInsufficientFundsDetail" xml:space="preserve">
+    <value>El alijo cuenta con {0:F1} PO pero la fabricación requiere {1:F1} PO.</value>
+  </data>
+  <data name="PartyDowntimeDmOnlyDetail" xml:space="preserve">
+    <value>Solo el Dungeon Master tiene autorización para avanzar el Downtime de esta Party.</value>
+  </data>
+  <data name="PartyAuditLogsForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para consultar los registros de auditoría de una Party a la que no pertenece.</value>
+  </data>
+  <data name="EncounterNotFoundTitle" xml:space="preserve">
+    <value>Encuentro no encontrado</value>
+  </data>
+  <data name="EncounterNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el Encuentro con ID '{0}'.</value>
+  </data>
+  <data name="PartyEncounterNotFoundDetail" xml:space="preserve">
+    <value>No se encontró el Encuentro con ID '{0}' en la Party '{1}'.</value>
+  </data>
+  <data name="EncounterViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para visualizar un Encuentro que pertenece a otro usuario.</value>
+  </data>
+  <data name="EncounterModifyForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para modificar un Encuentro que pertenece a otro usuario.</value>
+  </data>
+  <data name="EncounterDeleteForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para eliminar un Encuentro que pertenece a otro usuario.</value>
+  </data>
+  <data name="PartyEncounterCreateForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para crear encuentros en esta Party.</value>
+  </data>
+  <data name="PartyEncounterDeleteForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para eliminar encuentros en esta Party.</value>
+  </data>
+  <data name="EncounterCreatureNotFoundWithIdDetail" xml:space="preserve">
+    <value>No se encontró la criatura con ID '{0}' para agregar al Encuentro.</value>
+  </data>
+  <data name="NoteNotFoundTitle" xml:space="preserve">
+    <value>Nota no encontrada</value>
+  </data>
+  <data name="NoteNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la nota con ID '{0}' para esta Party.</value>
+  </data>
+  <data name="NoteViewForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para visualizar las notas privadas de otro integrante del grupo.</value>
+  </data>
+  <data name="NoteModifyForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para modificar las notas privadas de otro integrante del grupo.</value>
+  </data>
+  <data name="NoteDeleteForbiddenDetail" xml:space="preserve">
+    <value>No tiene autorización para eliminar las notas privadas de otro integrante del grupo.</value>
+  </data>
+  <data name="Validation.EmailRequired" xml:space="preserve">
+    <value>El correo electrónico es obligatorio.</value>
+  </data>
+  <data name="Validation.EmailMaxLength" xml:space="preserve">
+    <value>El correo electrónico no puede exceder los 256 caracteres.</value>
+  </data>
+  <data name="Validation.EmailInvalid" xml:space="preserve">
+    <value>El formato del correo electrónico no es válido.</value>
+  </data>
+  <data name="Validation.PasswordRequired" xml:space="preserve">
+    <value>La contraseña es obligatoria.</value>
+  </data>
+  <data name="Validation.PasswordMinLength" xml:space="preserve">
+    <value>La contraseña debe tener al menos 6 caracteres.</value>
+  </data>
+  <data name="Validation.PasswordMaxLength" xml:space="preserve">
+    <value>La contraseña no puede exceder los 128 caracteres.</value>
+  </data>
+  <data name="Validation.DisplayNameRequired" xml:space="preserve">
+    <value>El nombre de usuario es obligatorio.</value>
+  </data>
+  <data name="Validation.DisplayNameMaxLength" xml:space="preserve">
+    <value>El nombre de usuario no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.GoogleTokenRequired" xml:space="preserve">
+    <value>El token de Google es obligatorio.</value>
+  </data>
+  <data name="Validation.GoogleTokenMaxLength" xml:space="preserve">
+    <value>El token de Google excede la longitud máxima permitida.</value>
+  </data>
+  <data name="Validation.GlobalNicknameMaxLength" xml:space="preserve">
+    <value>El apodo global no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.InGameNameRequired" xml:space="preserve">
+    <value>El nombre dentro de la partida (InGameName) es obligatorio.</value>
+  </data>
+  <data name="Validation.InGameNameMaxLength" xml:space="preserve">
+    <value>El nombre dentro de la partida no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.TargetingStrategyInvalid" xml:space="preserve">
+    <value>La estrategia de selección de objetivos no es válida.</value>
+  </data>
+  <data name="Validation.TeamMaxSize" xml:space="preserve">
+    <value>Cada equipo no puede superar los {0} combatientes.</value>
+  </data>
+  <data name="Validation.CreatureIdRequired" xml:space="preserve">
+    <value>El identificador de la criatura no puede estar vacío.</value>
+  </data>
+  <data name="Validation.CraftingItemNameRequired" xml:space="preserve">
+    <value>El nombre del objeto a fabricar es obligatorio.</value>
+  </data>
+  <data name="Validation.ItemNameRequired" xml:space="preserve">
+    <value>El nombre del objeto es obligatorio.</value>
+  </data>
+  <data name="Validation.ItemNameMaxLength" xml:space="preserve">
+    <value>El nombre del objeto no puede exceder los 200 caracteres.</value>
+  </data>
+  <data name="Validation.DowntimeDaysMin" xml:space="preserve">
+    <value>Los días de downtime requeridos deben ser al menos 1.</value>
+  </data>
+  <data name="Validation.DowntimeDaysMax" xml:space="preserve">
+    <value>Los días de downtime no pueden exceder {0}.</value>
+  </data>
+  <data name="Validation.GoldCostMin" xml:space="preserve">
+    <value>El costo en oro no puede ser negativo.</value>
+  </data>
+  <data name="Validation.GoldCostMax" xml:space="preserve">
+    <value>El costo en oro no puede exceder {0}.</value>
+  </data>
+  <data name="Validation.WeightMin" xml:space="preserve">
+    <value>El peso no puede ser negativo.</value>
+  </data>
+  <data name="Validation.WeightMax" xml:space="preserve">
+    <value>El peso no puede exceder {0}.</value>
+  </data>
+  <data name="Validation.DescriptionMaxLength2000" xml:space="preserve">
+    <value>La descripción no puede exceder los 2000 caracteres.</value>
+  </data>
+  <data name="Validation.DescriptionMaxLength4000" xml:space="preserve">
+    <value>La descripción no puede exceder los 4000 caracteres.</value>
+  </data>
+  <data name="Validation.RarityMaxLength" xml:space="preserve">
+    <value>La rareza no puede exceder los 50 caracteres.</value>
+  </data>
+  <data name="Validation.ItemTypeMaxLength" xml:space="preserve">
+    <value>El tipo de objeto no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.ReferenceIndexMaxLength" xml:space="preserve">
+    <value>El índice de referencia no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.CrafterNameMaxLength" xml:space="preserve">
+    <value>El nombre del artesano no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.CopperMin" xml:space="preserve">
+    <value>Las piezas de cobre no pueden ser negativas.</value>
+  </data>
+  <data name="Validation.SilverMin" xml:space="preserve">
+    <value>Las piezas de plata no pueden ser negativas.</value>
+  </data>
+  <data name="Validation.ElectrumMin" xml:space="preserve">
+    <value>Las piezas de electro no pueden ser negativas.</value>
+  </data>
+  <data name="Validation.GoldMin" xml:space="preserve">
+    <value>Las piezas de oro no pueden ser negativas.</value>
+  </data>
+  <data name="Validation.PlatinumMin" xml:space="preserve">
+    <value>Las piezas de platino no pueden ser negativas.</value>
+  </data>
+  <data name="Validation.CoinsMax" xml:space="preserve">
+    <value>La cantidad de monedas no puede exceder {0}.</value>
+  </data>
+  <data name="Validation.QuantityMin" xml:space="preserve">
+    <value>La cantidad de objetos debe ser al menos 1.</value>
+  </data>
+  <data name="Validation.QuantityMax" xml:space="preserve">
+    <value>La cantidad de objetos no puede exceder {0}.</value>
+  </data>
+  <data name="Validation.ActionNameRequired" xml:space="preserve">
+    <value>El nombre de la acción es obligatorio.</value>
+  </data>
+  <data name="Validation.ActionNameMaxLength" xml:space="preserve">
+    <value>El nombre de la acción no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.ActionTypeInvalid" xml:space="preserve">
+    <value>El tipo de acción no es válido.</value>
+  </data>
+  <data name="Validation.ReachMin" xml:space="preserve">
+    <value>El alcance no puede ser negativo.</value>
+  </data>
+  <data name="Validation.ReachMax" xml:space="preserve">
+    <value>El alcance no puede exceder 10,000 pies.</value>
+  </data>
+  <data name="Validation.ActionDescriptionMaxLength" xml:space="preserve">
+    <value>La descripción de la acción no puede exceder los 2,000 caracteres.</value>
+  </data>
+  <data name="Validation.DamageFormulaMaxLength" xml:space="preserve">
+    <value>La fórmula de daño no puede exceder 50 caracteres.</value>
+  </data>
+  <data name="Validation.DamageFormulaInvalid" xml:space="preserve">
+    <value>La fórmula de daño debe tener un formato válido de dados D&amp;D (ej. '1d8+3', '2d6').</value>
+  </data>
+  <data name="Validation.DamageTypeInvalid" xml:space="preserve">
+    <value>El tipo de daño no es válido.</value>
+  </data>
+  <data name="Validation.AttackAbilityInvalid" xml:space="preserve">
+    <value>El atributo de ataque no es válido.</value>
+  </data>
+  <data name="Validation.CreatureNameRequired" xml:space="preserve">
+    <value>El nombre de la criatura es obligatorio.</value>
+  </data>
+  <data name="Validation.NameMaxLength150" xml:space="preserve">
+    <value>El nombre no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.CreatureSizeInvalid" xml:space="preserve">
+    <value>El tamaño especificado no es válido.</value>
+  </data>
+  <data name="Validation.CreatureTypeInvalid" xml:space="preserve">
+    <value>El tipo de criatura no es válido.</value>
+  </data>
+  <data name="Validation.AlignmentRequired" xml:space="preserve">
+    <value>El alineamiento es obligatorio.</value>
+  </data>
+  <data name="Validation.AlignmentMaxLength" xml:space="preserve">
+    <value>El alineamiento no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.ChallengeRatingRange" xml:space="preserve">
+    <value>El Challenge Rating debe encontrarse entre 0 y 30.</value>
+  </data>
+  <data name="Validation.SpeedRange" xml:space="preserve">
+    <value>La velocidad debe encontrarse entre 0 y 1,000 pies.</value>
+  </data>
+  <data name="Validation.AbilityScoreRange" xml:space="preserve">
+    <value>La puntuación de {0} debe estar entre {1} y {2}.</value>
+  </data>
+  <data name="Validation.MaxHitPointsRange" xml:space="preserve">
+    <value>Los puntos de golpe máximos deben estar entre 1 y 10,000.</value>
+  </data>
+  <data name="Validation.ArmorClassBaseRange" xml:space="preserve">
+    <value>La Clase de Armadura base debe estar entre 1 y 50.</value>
+  </data>
+  <data name="Validation.ShieldBonusRange" xml:space="preserve">
+    <value>El bono de escudo debe estar entre 0 y 20.</value>
+  </data>
+  <data name="Validation.MaxDexModifierMin" xml:space="preserve">
+    <value>El límite de modificador de Destreza no puede ser negativo.</value>
+  </data>
+  <data name="Validation.HeroNameRequired" xml:space="preserve">
+    <value>El nombre del héroe es obligatorio.</value>
+  </data>
+  <data name="Validation.HeroHitPointsMin" xml:space="preserve">
+    <value>Los puntos de golpe deben ser mayores a 0.</value>
+  </data>
+  <data name="Validation.HeroHitPointsMax" xml:space="preserve">
+    <value>Los puntos de golpe no pueden exceder 1,000.</value>
+  </data>
+  <data name="Validation.HeroAcMin" xml:space="preserve">
+    <value>La Clase de Armadura debe ser mayor a 0.</value>
+  </data>
+  <data name="Validation.HeroAcMax" xml:space="preserve">
+    <value>La Clase de Armadura no puede exceder 40.</value>
+  </data>
+  <data name="Validation.HeroLevelRange" xml:space="preserve">
+    <value>El nivel del héroe debe encontrarse entre 1 y 20.</value>
+  </data>
+  <data name="Validation.ArchetypeRequired" xml:space="preserve">
+    <value>El arquetipo es obligatorio.</value>
+  </data>
+  <data name="Validation.ArchetypeMaxLength" xml:space="preserve">
+    <value>El arquetipo no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.ExpectedDprMin" xml:space="preserve">
+    <value>El DPR esperado debe ser mayor o igual a 0.</value>
+  </data>
+  <data name="Validation.AttackNameMaxLength" xml:space="preserve">
+    <value>El nombre del ataque no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.EncounterNameRequired" xml:space="preserve">
+    <value>El nombre del Encuentro es obligatorio.</value>
+  </data>
+  <data name="Validation.EncounterNameMaxLength" xml:space="preserve">
+    <value>El nombre del Encuentro no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.DifficultyNotesMaxLength" xml:space="preserve">
+    <value>Las notas de dificultad no pueden exceder los 500 caracteres.</value>
+  </data>
+  <data name="Validation.CreatureIdsNotNull" xml:space="preserve">
+    <value>La lista de criaturas no puede ser nula.</value>
+  </data>
+  <data name="Validation.PartyNameRequired" xml:space="preserve">
+    <value>El nombre de la Party es obligatorio.</value>
+  </data>
+  <data name="Validation.PartyNameMaxLength" xml:space="preserve">
+    <value>El nombre de la Party no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.MemberCreatureIdsNotNull" xml:space="preserve">
+    <value>La lista de integrantes no puede ser nula.</value>
+  </data>
+  <data name="Validation.NoteTitleRequired" xml:space="preserve">
+    <value>El título de la nota no puede estar vacío.</value>
+  </data>
+  <data name="Validation.NoteTitleMaxLength" xml:space="preserve">
+    <value>El título no puede superar los 200 caracteres.</value>
+  </data>
+  <data name="Validation.NoteContentNotNull" xml:space="preserve">
+    <value>El contenido de la nota no puede ser nulo.</value>
+  </data>
+  <data name="Validation.NoteContentMaxLength" xml:space="preserve">
+    <value>El contenido de la nota no puede superar los 100,000 caracteres.</value>
+  </data>
+  <data name="Validation.SearchQueryMaxLength" xml:space="preserve">
+    <value>El término de búsqueda no puede exceder los 100 caracteres.</value>
+  </data>
+  <data name="Validation.EquipmentSlugInvalid" xml:space="preserve">
+    <value>El identificador de equipamiento debe contener únicamente letras minúsculas, números y guiones.</value>
+  </data>
 </root>

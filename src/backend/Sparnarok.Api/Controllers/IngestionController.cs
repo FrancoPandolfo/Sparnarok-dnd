@@ -75,23 +75,20 @@ public class IngestionController : ControllerBase
     {
         if (file is null || file.Length == 0)
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = _localizer["InvalidCsvFile"],
-                Status = StatusCodes.Status400BadRequest,
-                Detail = "No se ha recibido ningún archivo o el archivo enviado tiene tamaño 0 bytes."
-            });
+            return this.BadRequestProblem(
+                _localizer,
+                "InvalidCsvFile", "Archivo CSV inválido",
+                "CsvFileEmptyDetail", "No se ha recibido ningún archivo o el archivo enviado tiene tamaño 0 bytes.");
         }
 
         var extension = Path.GetExtension(file.FileName);
         if (!string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = _localizer["InvalidCsvFile"],
-                Status = StatusCodes.Status400BadRequest,
-                Detail = $"El archivo '{file.FileName}' no posee una extensión .csv válida."
-            });
+            return this.BadRequestProblem(
+                _localizer,
+                "InvalidCsvFile", "Archivo CSV inválido",
+                "CsvFileInvalidExtensionDetail", "El archivo '{0}' no posee una extensión .csv válida.",
+                file.FileName);
         }
 
         await using var stream = file.OpenReadStream();
@@ -152,23 +149,20 @@ public class IngestionController : ControllerBase
     {
         if (file is null || file.Length == 0)
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = _localizer["InvalidCsvFile"],
-                Status = StatusCodes.Status400BadRequest,
-                Detail = "No se ha recibido ningún archivo o el archivo enviado tiene tamaño 0 bytes."
-            });
+            return this.BadRequestProblem(
+                _localizer,
+                "InvalidCsvFile", "Archivo CSV inválido",
+                "CsvFileEmptyDetail", "No se ha recibido ningún archivo o el archivo enviado tiene tamaño 0 bytes.");
         }
 
         var extension = Path.GetExtension(file.FileName);
         if (!string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase))
         {
-            return BadRequest(new ProblemDetails
-            {
-                Title = _localizer["InvalidCsvFile"],
-                Status = StatusCodes.Status400BadRequest,
-                Detail = $"El archivo '{file.FileName}' no posee una extensión .csv válida."
-            });
+            return this.BadRequestProblem(
+                _localizer,
+                "InvalidCsvFile", "Archivo CSV inválido",
+                "CsvFileInvalidExtensionDetail", "El archivo '{0}' no posee una extensión .csv válida.",
+                file.FileName);
         }
 
         await using var stream = file.OpenReadStream();

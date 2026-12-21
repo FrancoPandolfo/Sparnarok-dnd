@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
@@ -21,6 +22,7 @@ public class EncountersController : ControllerBase
     private readonly ICreatureRepository _creatureRepository;
     private readonly IValidator<CreateEncounterRequestDto> _encounterValidator;
     private readonly IPartyRepository? _partyRepository;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="EncountersController"/>.
@@ -29,12 +31,14 @@ public class EncountersController : ControllerBase
         IEncounterRepository encounterRepository,
         ICreatureRepository creatureRepository,
         IValidator<CreateEncounterRequestDto> encounterValidator,
-        IPartyRepository? partyRepository = null)
+        IPartyRepository? partyRepository = null,
+        IStringLocalizer<SharedResource>? localizer = null)
     {
         _encounterRepository = encounterRepository;
         _creatureRepository = creatureRepository;
         _encounterValidator = encounterValidator;
         _partyRepository = partyRepository;
+        _localizer = localizer;
     }
 
     /// <summary>
@@ -42,18 +46,13 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<EncounterResponseDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<EncounterResponseDto>>> GetAll(CancellationToken ct)
     {
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized(new ProblemDetails
-            {
-                Title = "No autorizado",
-                Detail = "No se pudo identificar al usuario en el token de autorización.",
-                Status = StatusCodes.Status401Unauthorized
-            });
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounters = await _encounterRepository.GetAllByUserIdAsync(userId.Value, ct);
@@ -66,6 +65,7 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> GetById(Guid id, CancellationToken ct)
@@ -73,28 +73,18 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "EncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}'.", id);
         }
 
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para visualizar un Encuentro que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterViewForbiddenDetail", "No tiene autorización para visualizar un Encuentro que pertenece a otro usuario.");
         }
 
         return Ok(EncounterResponseDto.FromEntity(encounter));
@@ -106,6 +96,7 @@ public class EncountersController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<EncounterResponseDto>> Create(
         [FromBody] CreateEncounterRequestDto request,
         CancellationToken ct)
@@ -119,7 +110,7 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = new Encounter(Guid.NewGuid(), request.Name, userId.Value, request.DifficultyNotes);
@@ -131,12 +122,11 @@ public class EncountersController : ControllerBase
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
                 if (creature is null)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Criatura no encontrada",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar al Encuentro."
-                    });
+                    return this.BadRequestProblem(
+                        _localizer,
+                        "CreatureNotFound", "Criatura no encontrada",
+                        "EncounterCreatureNotFoundWithIdDetail", "No se encontró la criatura con ID '{0}' para agregar al Encuentro.",
+                        creatureId);
                 }
 
                 encounter.AddCreature(creature);
@@ -154,6 +144,8 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> Update(
@@ -170,28 +162,18 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "EncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}'.", id);
         }
 
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar un Encuentro que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterModifyForbiddenDetail", "No tiene autorización para modificar un Encuentro que pertenece a otro usuario.");
         }
 
         encounter.SetName(request.Name);
@@ -205,12 +187,11 @@ public class EncountersController : ControllerBase
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
                 if (creature is null)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Criatura no encontrada",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar al Encuentro."
-                    });
+                    return this.BadRequestProblem(
+                        _localizer,
+                        "CreatureNotFound", "Criatura no encontrada",
+                        "EncounterCreatureNotFoundWithIdDetail", "No se encontró la criatura con ID '{0}' para agregar al Encuentro.",
+                        creatureId);
                 }
 
                 encounter.AddCreature(creature);
@@ -226,14 +207,9 @@ public class EncountersController : ControllerBase
     /// <summary>
     /// Agrega un monstruo o criatura a un Encuentro táctico, verificando autorización a nivel de recurso.
     /// </summary>
-    /// <param name="id">ID del Encuentro al que se desea agregar la criatura.</param>
-    /// <param name="creatureId">ID de la criatura que se desea agregar.</param>
-    /// <param name="ct">Token de cancelación.</param>
-    /// <response code="200">Retorna el Encuentro actualizado.</response>
-    /// <response code="403">Si el Encuentro pertenece a otro usuario.</response>
-    /// <response code="404">Si el Encuentro o la criatura no existen.</response>
     [HttpPost("{id:guid}/creatures/{creatureId:guid}")]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> AddCreature(
@@ -244,40 +220,24 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "EncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}'.", id);
         }
 
-        // Verificación de autorización a nivel de recursos
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar un Encuentro perteneciente a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterModifyForbiddenDetail", "No tiene autorización para modificar un Encuentro que pertenece a otro usuario.");
         }
 
         var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Criatura no encontrada",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con ID '{creatureId}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", creatureId);
         }
 
         encounter.AddCreature(creature);
@@ -291,6 +251,7 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpDelete("{id:guid}/creatures/{creatureId:guid}")]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> RemoveCreature(
@@ -301,28 +262,18 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "EncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}'.", id);
         }
 
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para modificar un Encuentro perteneciente a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterModifyForbiddenDetail", "No tiene autorización para modificar un Encuentro que pertenece a otro usuario.");
         }
 
         encounter.RemoveCreature(creatureId);
@@ -336,6 +287,7 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
@@ -343,28 +295,18 @@ public class EncountersController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "EncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}'.", id);
         }
 
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para eliminar un Encuentro que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterDeleteForbiddenDetail", "No tiene autorización para eliminar un Encuentro que pertenece a otro usuario.");
         }
 
         await _encounterRepository.DeleteAsync(encounter, ct);
@@ -378,25 +320,20 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpGet("/api/v1/parties/{partyId:guid}/encounters")]
     [ProducesResponseType(typeof(IReadOnlyList<EncounterResponseDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<EncounterResponseDto>>> GetByPartyId(Guid partyId, CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         if (_partyRepository != null)
         {
             var party = await _partyRepository.GetByIdAsync(partyId, ct);
             if (party is null)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = "Party no encontrada",
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = $"No se encontró la Party con ID '{partyId}'."
-                });
+                return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId);
             }
 
             var isMember = party.OwnerUserId == userId.Value ||
@@ -404,12 +341,7 @@ public class EncountersController : ControllerBase
 
             if (!isMember)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-                {
-                    Title = "Acceso denegado",
-                    Status = StatusCodes.Status403Forbidden,
-                    Detail = "No pertenece a esta Party."
-                });
+                return this.ForbiddenProblem(_localizer, "NotPartyMemberDetail", "No pertenece a esta Party.");
             }
         }
 
@@ -428,7 +360,7 @@ public class EncountersController : ControllerBase
     [HttpPost("/api/v1/parties/{partyId:guid}/encounters")]
     [ProducesResponseType(typeof(EncounterResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EncounterResponseDto>> CreateForParty(
@@ -443,19 +375,14 @@ public class EncountersController : ControllerBase
         }
 
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         if (_partyRepository != null)
         {
             var party = await _partyRepository.GetByIdAsync(partyId, ct);
             if (party is null)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = "Party no encontrada",
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = $"No se encontró la Party con ID '{partyId}'."
-                });
+                return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId);
             }
 
             var isMember = party.OwnerUserId == userId.Value ||
@@ -463,12 +390,7 @@ public class EncountersController : ControllerBase
 
             if (!isMember)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-                {
-                    Title = "Acceso denegado",
-                    Status = StatusCodes.Status403Forbidden,
-                    Detail = "No tiene autorización para crear encuentros en esta Party."
-                });
+                return this.ForbiddenProblem(_localizer, "PartyEncounterCreateForbiddenDetail", "No tiene autorización para crear encuentros en esta Party.");
             }
         }
 
@@ -481,12 +403,11 @@ public class EncountersController : ControllerBase
                 var creature = await _creatureRepository.GetByIdAsync(creatureId, userId, ct);
                 if (creature is null)
                 {
-                    return BadRequest(new ProblemDetails
-                    {
-                        Title = "Criatura no encontrada",
-                        Status = StatusCodes.Status400BadRequest,
-                        Detail = $"No se encontró la criatura con ID '{creatureId}' para agregar al Encuentro."
-                    });
+                    return this.BadRequestProblem(
+                        _localizer,
+                        "CreatureNotFound", "Criatura no encontrada",
+                        "EncounterCreatureNotFoundWithIdDetail", "No se encontró la criatura con ID '{0}' para agregar al Encuentro.",
+                        creatureId);
                 }
 
                 encounter.AddCreature(creature);
@@ -504,25 +425,20 @@ public class EncountersController : ControllerBase
     /// </summary>
     [HttpDelete("/api/v1/parties/{partyId:guid}/encounters/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteForParty(Guid partyId, Guid id, CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         if (_partyRepository != null)
         {
             var party = await _partyRepository.GetByIdAsync(partyId, ct);
             if (party is null)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = "Party no encontrada",
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = $"No se encontró la Party con ID '{partyId}'."
-                });
+                return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId);
             }
 
             var isMember = party.OwnerUserId == userId.Value ||
@@ -530,34 +446,19 @@ public class EncountersController : ControllerBase
 
             if (!isMember)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-                {
-                    Title = "Acceso denegado",
-                    Status = StatusCodes.Status403Forbidden,
-                    Detail = "No tiene autorización para eliminar encuentros en esta Party."
-                });
+                return this.ForbiddenProblem(_localizer, "PartyEncounterDeleteForbiddenDetail", "No tiene autorización para eliminar encuentros en esta Party.");
             }
         }
 
         var encounter = await _encounterRepository.GetByIdAsync(id, ct);
         if (encounter is null || encounter.PartyId != partyId)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Encuentro no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró el Encuentro con ID '{id}' en la Party '{partyId}'."
-            });
+            return this.NotFoundProblem(_localizer, "EncounterNotFoundTitle", "Encuentro no encontrado", "PartyEncounterNotFoundDetail", "No se encontró el Encuentro con ID '{0}' en la Party '{1}'.", id, partyId);
         }
 
         if (encounter.OwnerUserId != userId.Value)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Title = "Acceso denegado",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "No tiene autorización para eliminar un Encuentro que pertenece a otro usuario."
-            });
+            return this.ForbiddenProblem(_localizer, "EncounterDeleteForbiddenDetail", "No tiene autorización para eliminar un Encuentro que pertenece a otro usuario.");
         }
 
         await _encounterRepository.DeleteAsync(encounter, ct);
@@ -566,4 +467,3 @@ public class EncountersController : ControllerBase
         return NoContent();
     }
 }
-

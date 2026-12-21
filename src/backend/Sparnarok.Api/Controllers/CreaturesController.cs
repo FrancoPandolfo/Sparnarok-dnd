@@ -65,10 +65,17 @@ public class CreaturesController : ControllerBase
     /// <response code="200">Retorna la lista de criaturas.</response>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<CreatureResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<IReadOnlyList<CreatureResponseDto>>> GetAll(
         [FromQuery] string? search,
         CancellationToken ct)
     {
+        if (!string.IsNullOrEmpty(search) && search.Trim().Length > 100)
+        {
+            ModelState.AddModelError(nameof(search), _localizer.Localize("Validation.SearchQueryMaxLength", "El término de búsqueda no puede exceder los 100 caracteres."));
+            return ValidationProblem(ModelState);
+        }
+
         var currentUserId = User.GetUserId();
 
         if (!string.IsNullOrWhiteSpace(search) && _creatureSearchService != null)
@@ -98,12 +105,7 @@ public class CreaturesController : ControllerBase
         var creature = await _creatureRepository.GetByIdAsync(id, currentUserId, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         return Ok(CreatureResponseDto.FromEntity(creature));
@@ -129,7 +131,7 @@ public class CreaturesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized();
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var validationResult = await _createValidator.ValidateAsync(request, ct);
@@ -196,12 +198,7 @@ public class CreaturesController : ControllerBase
         var userId = User.GetUserId();
         if (!userId.HasValue)
         {
-            return Unauthorized(new ProblemDetails
-            {
-                Title = "No autorizado",
-                Detail = "No se pudo identificar al usuario en el token de autorización.",
-                Status = StatusCodes.Status401Unauthorized
-            });
+            return this.UnauthorizedProblem(_localizer);
         }
 
         var validationResult = await customValidator.ValidateAsync(request, ct);
@@ -300,7 +297,7 @@ public class CreaturesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var validationResult = await _updateValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
@@ -311,12 +308,7 @@ public class CreaturesController : ControllerBase
         var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
@@ -375,17 +367,12 @@ public class CreaturesController : ControllerBase
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Delete");
@@ -424,7 +411,7 @@ public class CreaturesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var validationResult = await _actionValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
@@ -435,12 +422,7 @@ public class CreaturesController : ControllerBase
         var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
@@ -455,12 +437,7 @@ public class CreaturesController : ControllerBase
             associatedMastery = await _masteryRepository.GetByIdAsync(request.AssociatedMasteryId.Value, ct);
             if (associatedMastery is null)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = _localizer["MasteryNotFound"],
-                    Status = StatusCodes.Status404NotFound,
-                    Detail = $"No se encontró la maestría con id '{request.AssociatedMasteryId.Value}'."
-                });
+                return this.NotFoundProblem(_localizer, "MasteryNotFound", "Maestría no encontrada", "MasteryNotFoundDetail", "No se encontró la maestría con id '{0}'.", request.AssociatedMasteryId.Value);
             }
         }
 
@@ -502,17 +479,12 @@ public class CreaturesController : ControllerBase
     public async Task<IActionResult> RemoveAction(Guid id, Guid actionId, CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
@@ -546,17 +518,12 @@ public class CreaturesController : ControllerBase
     public async Task<ActionResult<CreatureResponseDto>> LearnMastery(Guid id, Guid masteryId, CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var creature = await _creatureRepository.GetByIdUnfilteredAsync(id, ct);
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Modify");
@@ -568,12 +535,7 @@ public class CreaturesController : ControllerBase
         var mastery = await _masteryRepository.GetByIdAsync(masteryId, ct);
         if (mastery is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["MasteryNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la maestría con id '{masteryId}'."
-            });
+            return this.NotFoundProblem(_localizer, "MasteryNotFound", "Maestría no encontrada", "MasteryNotFoundDetail", "No se encontró la maestría con id '{0}'.", masteryId);
         }
 
         creature.LearnWeaponMastery(mastery);
@@ -606,10 +568,17 @@ public class CreaturesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         if (_context == null)
-            return StatusCode(StatusCodes.Status501NotImplemented, "Contexto de base de datos no configurado.");
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented, new ProblemDetails
+            {
+                Title = _localizer.Localize("Errors.NotImplementedTitle", "Operación no soportada"),
+                Detail = _localizer.Localize("Errors.DatabaseContextNotConfiguredDetail", "Contexto de base de datos no configurado."),
+                Status = StatusCodes.Status501NotImplemented
+            });
+        }
 
         var creature = await _context.Creatures
             .Include(c => c.Actions).ThenInclude(a => a.AssociatedMastery)
@@ -620,12 +589,7 @@ public class CreaturesController : ControllerBase
 
         if (creature is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = _localizer["CreatureNotFound"],
-                Status = StatusCodes.Status404NotFound,
-                Detail = $"No se encontró la criatura con id '{id}'."
-            });
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", id);
         }
 
         var forbiddenResult = ValidateCreatureMutationAccess(creature, userId.Value, "Equip");
@@ -645,12 +609,7 @@ public class CreaturesController : ControllerBase
                 var armor = await _context.Armors.FirstOrDefaultAsync(a => a.Id == armorId.Value, ct);
                 if (armor is null)
                 {
-                    return NotFound(new ProblemDetails
-                    {
-                        Title = _localizer["ArmorNotFound"],
-                        Status = StatusCodes.Status404NotFound,
-                        Detail = $"No se encontró la armadura con id '{armorId.Value}'."
-                    });
+                    return this.NotFoundProblem(_localizer, "ArmorNotFound", "Armadura no encontrada", "ArmorNotFoundDetail", "No se encontró la armadura con id '{0}'.", armorId.Value);
                 }
                 creature.EquipArmor(armor);
             }
@@ -667,12 +626,7 @@ public class CreaturesController : ControllerBase
                 var shield = await _context.Armors.FirstOrDefaultAsync(a => a.Id == shieldId.Value, ct);
                 if (shield is null)
                 {
-                    return NotFound(new ProblemDetails
-                    {
-                        Title = _localizer["ShieldNotFound"],
-                        Status = StatusCodes.Status404NotFound,
-                        Detail = $"No se encontró el escudo con id '{shieldId.Value}'."
-                    });
+                    return this.NotFoundProblem(_localizer, "ShieldNotFound", "Escudo no encontrado", "ShieldNotFoundDetail", "No se encontró el escudo con id '{0}'.", shieldId.Value);
                 }
                 creature.EquipShield(shield);
             }

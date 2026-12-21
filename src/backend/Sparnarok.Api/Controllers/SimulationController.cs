@@ -1,9 +1,11 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
+using Sparnarok.Api.Application.Validators;
 
 namespace Sparnarok.Api.Controllers;
 
@@ -18,6 +20,7 @@ public class SimulationController : ControllerBase
     private readonly IMontecarloSimulationService _montecarloService;
     private readonly IStringLocalizer<SharedResource> _localizer;
     private readonly ILogger<SimulationController> _logger;
+    private readonly IValidator<MontecarloRequestDto> _requestValidator;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="SimulationController"/>.
@@ -25,11 +28,13 @@ public class SimulationController : ControllerBase
     public SimulationController(
         IMontecarloSimulationService montecarloService,
         IStringLocalizer<SharedResource> localizer,
-        ILogger<SimulationController> logger)
+        ILogger<SimulationController> logger,
+        IValidator<MontecarloRequestDto>? requestValidator = null)
     {
         _montecarloService = montecarloService;
         _localizer = localizer;
         _logger = logger;
+        _requestValidator = requestValidator ?? new MontecarloRequestValidator(localizer);
     }
 
     /// <summary>
@@ -45,46 +50,29 @@ public class SimulationController : ControllerBase
     [HttpPost("montecarlo")]
     [ProducesResponseType(typeof(MontecarloResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MontecarloResultDto>> RunMontecarlo(
-        [FromBody] MontecarloRequestDto request,
+        [FromBody] MontecarloRequestDto? request,
         CancellationToken cancellationToken)
     {
-        if (request.Iterations <= 0 || request.Iterations > 50000)
+        if (request is null)
         {
-            ModelState.AddModelError(nameof(request.Iterations), _localizer["SimulationIterationsRange"]);
-            return ValidationProblem(ModelState);
+            return this.BadRequestProblem(
+                _localizer,
+                "Errors.BadRequestTitle", "Solicitud inválida",
+                "Errors.BadRequestDetail", "Los parámetros enviados no son válidos.");
         }
 
-        bool hasTeamA = (request.TeamA != null && request.TeamA.Count > 0) || (request.CombatantAId.HasValue && request.CombatantAId.Value != Guid.Empty);
-        bool hasTeamB = (request.TeamB != null && request.TeamB.Count > 0) || (request.CombatantBId.HasValue && request.CombatantBId.Value != Guid.Empty);
-
-        if (!hasTeamA || !hasTeamB)
+        var validationResult = await _requestValidator.ValidateAsync(request, cancellationToken);
+        if (!validationResult.IsValid)
         {
-            ModelState.AddModelError("Teams", _localizer["SimulationTeamsRequired"]);
-            return ValidationProblem(ModelState);
+            return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        try
-        {
-            var currentUserId = User.GetUserId();
-            var result = await _montecarloService.SimulateAsync(request, currentUserId, cancellationToken);
-            return Ok(result);
-        }
-        catch (ArgumentException aex)
-        {
-            _logger.LogWarning(aex, "Parámetros de encuentro inválidos.");
-            ModelState.AddModelError("Encounter", aex.Message);
-            return ValidationProblem(ModelState);
-        }
-        catch (KeyNotFoundException knf)
-        {
-            _logger.LogWarning(knf, "Entidad de combate no encontrada para simulación.");
-            return Problem(
-                title: _localizer["Errors.NotFoundTitle"],
-                detail: knf.Message,
-                statusCode: StatusCodes.Status404NotFound);
-        }
+        var currentUserId = User.GetUserId();
+        _logger.LogDebug("Ejecutando simulación Monte Carlo ({Iterations} iteraciones) para usuario {UserId}.", request.Iterations, currentUserId);
+        var result = await _montecarloService.SimulateAsync(request, currentUserId, cancellationToken);
+        return Ok(result);
     }
 }

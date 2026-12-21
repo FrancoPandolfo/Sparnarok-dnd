@@ -199,4 +199,93 @@ public class ErrorHandlingAndValidationIntegrationTests : IClassFixture<CustomWe
         var probEs = await resEs.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
         probEs!.Title.Should().Be("DPR baseline no encontrado");
     }
+
+    [Fact]
+    public async Task SetPassword_WithOversizedPassword_Returns400LocalizedEnglishValidationProblem()
+    {
+        var user = await RegisterUserAsync();
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/set-password");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
+        req.Headers.AcceptLanguage.ParseAdd("en");
+        req.Content = JsonContent.Create(new SetPasswordRequestDto(new string('p', 129), "Secret123!"));
+
+        var response = await _client.SendAsync(req);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(_jsonOptions);
+        problem.Should().NotBeNull();
+        problem!.Errors.Should().ContainKey("NewPassword");
+        problem.Errors["NewPassword"].Should().ContainMatch("*128 characters*");
+    }
+
+    [Fact]
+    public async Task RunMontecarlo_WithGuidEmptyOrOversizedTeam_Returns400LocalizedEnglishValidationProblem()
+    {
+        var user = await RegisterUserAsync();
+        var hugeTeam = Enumerable.Range(0, 26).Select(_ => new CombatantRequestDto(Guid.NewGuid())).ToList();
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/simulation/montecarlo");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
+        req.Headers.AcceptLanguage.ParseAdd("en");
+        req.Content = JsonContent.Create(new MontecarloRequestDto(
+            Iterations: 100,
+            TeamA: hugeTeam,
+            TeamB: [new CombatantRequestDto(Guid.Empty)]));
+
+        var response = await _client.SendAsync(req);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(_jsonOptions);
+        problem.Should().NotBeNull();
+        problem!.Errors.Should().ContainKey("TeamA");
+        problem.Errors["TeamA"].Should().ContainMatch("*25 combatants*");
+    }
+
+    [Fact]
+    public async Task QueryAndSlugValidation_Returns400ValidationProblem()
+    {
+        // Out-of-range level on DPR baseline
+        using var dprReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/dpr-baselines/calculate?archetype=Fighter&level=-5");
+        dprReq.Headers.AcceptLanguage.ParseAdd("en");
+        var dprRes = await _client.SendAsync(dprReq);
+        dprRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var dprProb = await dprRes.Content.ReadFromJsonAsync<ValidationProblemDetails>(_jsonOptions);
+        dprProb!.Errors.Should().ContainKey("level");
+
+        // Invalid slug format on ReferenceEquipment
+        using var slugReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/reference/equipment/invalid_slug!");
+        slugReq.Headers.AcceptLanguage.ParseAdd("en");
+        var slugRes = await _client.SendAsync(slugReq);
+        slugRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Oversized search query on Creatures
+        var longSearch = new string('d', 105);
+        var searchRes = await _client.GetAsync($"/api/v1/creatures?search={longSearch}");
+        searchRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task PartiesAndEncountersControllers_WithAcceptLanguageEn_ReturnLocalizedEnglishProblemDetails()
+    {
+        var user = await RegisterUserAsync();
+        var missingId = Guid.NewGuid();
+
+        using var partyReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/parties/{missingId}");
+        partyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
+        partyReq.Headers.AcceptLanguage.ParseAdd("en");
+        var partyRes = await _client.SendAsync(partyReq);
+        partyRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var partyProb = await partyRes.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        partyProb!.Title.Should().Be("Party not found");
+        partyProb.Detail.Should().Contain("was not found");
+
+        using var encReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/encounters/{missingId}");
+        encReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
+        encReq.Headers.AcceptLanguage.ParseAdd("en");
+        var encRes = await _client.SendAsync(encReq);
+        encRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var encProb = await encRes.Content.ReadFromJsonAsync<ProblemDetails>(_jsonOptions);
+        encProb!.Title.Should().Be("Encounter not found");
+        encProb.Detail.Should().Contain("was not found");
+    }
 }

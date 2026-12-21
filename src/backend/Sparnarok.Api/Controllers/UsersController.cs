@@ -1,8 +1,11 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
+using Sparnarok.Api.Application.Validators;
 using Sparnarok.Api.Infrastructure.Persistence;
 
 namespace Sparnarok.Api.Controllers;
@@ -17,13 +20,20 @@ namespace Sparnarok.Api.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly SparnarokDbContext _context;
+    private readonly IStringLocalizer<SharedResource>? _localizer;
+    private readonly IValidator<UpdateUserProfileRequestDto> _updateProfileValidator;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="UsersController"/>.
     /// </summary>
-    public UsersController(SparnarokDbContext context)
+    public UsersController(
+        SparnarokDbContext context,
+        IStringLocalizer<SharedResource>? localizer = null,
+        IValidator<UpdateUserProfileRequestDto>? updateProfileValidator = null)
     {
         _context = context;
+        _localizer = localizer;
+        _updateProfileValidator = updateProfileValidator ?? new UpdateUserProfileRequestValidator(localizer);
     }
 
     /// <summary>
@@ -31,22 +41,20 @@ public class UsersController : ControllerBase
     /// </summary>
     [HttpGet("profile")]
     [ProducesResponseType(typeof(UserProfileResponseDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserProfileResponseDto>> GetProfile(CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId.Value, ct);
         if (user is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Usuario no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = "No se encontró el registro del usuario autenticado."
-            });
+            return this.NotFoundProblem(
+                _localizer,
+                "UserNotFoundTitle", "Usuario no encontrado",
+                "UserProfileNotFoundDetail", "No se encontró el registro del usuario autenticado.");
         }
 
         return Ok(new UserProfileResponseDto(
@@ -67,33 +75,40 @@ public class UsersController : ControllerBase
     /// <param name="ct">Token de cancelación.</param>
     [HttpPut("profile")]
     [ProducesResponseType(typeof(UserProfileResponseDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserProfileResponseDto>> UpdateProfile(
-        [FromBody] UpdateUserProfileRequestDto request,
+        [FromBody] UpdateUserProfileRequestDto? request,
         CancellationToken ct)
     {
         var userId = User.GetUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
 
-        if (!string.IsNullOrWhiteSpace(request?.GlobalNickname) && request.GlobalNickname.Trim().Length > 100)
+        if (request is null)
         {
-            ModelState.AddModelError(nameof(request.GlobalNickname), "El apodo global no puede exceder los 100 caracteres.");
-            return ValidationProblem(ModelState);
+            return this.BadRequestProblem(
+                _localizer,
+                "Errors.BadRequestTitle", "Solicitud inválida",
+                "Errors.BadRequestDetail", "Los parámetros enviados no son válidos.");
+        }
+
+        var validationResult = await _updateProfileValidator.ValidateAsync(request, ct);
+        if (!validationResult.IsValid)
+        {
+            return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId.Value, ct);
         if (user is null)
         {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Usuario no encontrado",
-                Status = StatusCodes.Status404NotFound,
-                Detail = "No se encontró el registro del usuario para actualizar su perfil."
-            });
+            return this.NotFoundProblem(
+                _localizer,
+                "UserNotFoundTitle", "Usuario no encontrado",
+                "UserProfileUpdateNotFoundDetail", "No se encontró el registro del usuario para actualizar su perfil.");
         }
 
-        user.SetGlobalNickname(request?.GlobalNickname);
+        user.SetGlobalNickname(request.GlobalNickname);
         await _context.SaveChangesAsync(ct);
 
         return Ok(new UserProfileResponseDto(

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 
 namespace Sparnarok.Api.Application.Validators;
@@ -8,15 +9,15 @@ namespace Sparnarok.Api.Application.Validators;
 /// </summary>
 public class CreateSessionNoteRequestValidator : AbstractValidator<CreateSessionNoteRequest>
 {
-    public CreateSessionNoteRequestValidator()
+    public CreateSessionNoteRequestValidator(IStringLocalizer<SharedResource>? localizer = null)
     {
         RuleFor(x => x.Title)
-            .NotEmpty().WithMessage("El título de la nota no puede estar vacío.")
-            .MaximumLength(200).WithMessage("El título no puede superar los 200 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteTitleRequired", "El título de la nota no puede estar vacío."))
+            .MaximumLength(200).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteTitleMaxLength", "El título no puede superar los 200 caracteres."));
 
         RuleFor(x => x.Content)
-            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.")
-            .MaximumLength(100_000).WithMessage("El contenido de la nota no puede superar los 100,000 caracteres.");
+            .NotNull().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteContentNotNull", "El contenido de la nota no puede ser nulo."))
+            .MaximumLength(100_000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteContentMaxLength", "El contenido de la nota no puede superar los 100,000 caracteres."));
     }
 }
 
@@ -25,14 +26,14 @@ public class CreateSessionNoteRequestValidator : AbstractValidator<CreateSession
 /// </summary>
 public class UpdateSessionNoteRequestValidator : AbstractValidator<UpdateSessionNoteRequest>
 {
-    public UpdateSessionNoteRequestValidator()
+    public UpdateSessionNoteRequestValidator(IStringLocalizer<SharedResource>? localizer = null)
     {
         RuleFor(x => x.Title)
-            .NotEmpty().WithMessage("El título de la nota no puede estar vacío.")
-            .MaximumLength(200).WithMessage("El título no puede superar los 200 caracteres.");
+            .NotEmpty().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteTitleRequired", "El título de la nota no puede estar vacío."))
+            .MaximumLength(200).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteTitleMaxLength", "El título no puede superar los 200 caracteres."));
 
         RuleFor(x => x.Content)
-            .NotNull().WithMessage("El contenido de la nota no puede ser nulo.")
-            .MaximumLength(100_000).WithMessage("El contenido de la nota no puede superar los 100,000 caracteres.");
+            .NotNull().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteContentNotNull", "El contenido de la nota no puede ser nulo."))
+            .MaximumLength(100_000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.NoteContentMaxLength", "El contenido de la nota no puede superar los 100,000 caracteres."));
     }
 }
