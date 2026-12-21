@@ -104,7 +104,7 @@ public class JwtTokenService : IJwtTokenService
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
-        if (_adminEmails.Contains(user.Email))
+        if (IsAdminEmail(user.Email))
         {
             claims.Add(new Claim(ClaimTypes.Role, "Admin"));
         }
@@ -126,4 +126,8 @@ public class JwtTokenService : IJwtTokenService
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
     }
+
+    /// <inheritdoc />
+    public bool IsAdminEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email) && _adminEmails.Contains(email.Trim());
 }

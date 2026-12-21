@@ -55,6 +55,7 @@ builder.Services.AddScoped<IWeaponMasteryRepository, WeaponMasteryRepository>();
 builder.Services.AddScoped<IPartyRepository, PartyRepository>();
 builder.Services.AddScoped<IEncounterRepository, EncounterRepository>();
 builder.Services.AddScoped<ISessionNoteRepository, SessionNoteRepository>();
+builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
 // 4. Servicios de Ingestión de Datos (CSV & Streaming)
 builder.Services.AddScoped<ICsvParserService, Sparnarok.Api.Infrastructure.Services.CsvParserService>();
@@ -86,9 +87,10 @@ builder.Services.AddSingleton<IDprBaselineService, Sparnarok.Api.Infrastructure.
 builder.Services.AddScoped<ICombatSimulatorService, Sparnarok.Api.Infrastructure.Services.CombatSimulatorService>();
 builder.Services.AddScoped<IMontecarloSimulationService, Sparnarok.Api.Infrastructure.Services.MontecarloSimulationService>();
 
-// 5.1 Identidad y Autenticación Federada (Google OAuth2 & JWT) & Convencional
+// 5.1 Identidad y Autenticación Federada (Google OAuth2 & JWT), Convencional y Personal Access Tokens (MCP)
 builder.Services.AddSingleton<IJwtTokenService, Sparnarok.Api.Infrastructure.Services.JwtTokenService>();
 builder.Services.AddScoped<IGoogleAuthService, Sparnarok.Api.Infrastructure.Services.GoogleAuthService>();
+builder.Services.AddScoped<IApiTokenService, Sparnarok.Api.Infrastructure.Services.ApiTokenService>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<Sparnarok.Api.Domain.Entities.ApplicationUser>, Microsoft.AspNetCore.Identity.PasswordHasher<Sparnarok.Api.Domain.Entities.ApplicationUser>>();
 
 var configuredJwtKey = builder.Configuration["Authentication:Jwt:Key"];
@@ -118,9 +120,28 @@ var jwtAudience = builder.Configuration["Authentication:Jwt:Audience"]
 
 builder.Services.AddAuthentication(options =>
 {
-    options.DefaultAuthenticateScheme = Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultAuthenticateScheme = Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler.DualPolicyScheme;
+    options.DefaultChallengeScheme = Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler.DualPolicyScheme;
 })
+.AddPolicyScheme(
+    Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler.DualPolicyScheme,
+    "JWT Bearer or Sparnarok Personal Access Token",
+    options =>
+    {
+        options.ForwardDefaultSelector = context =>
+        {
+            var authHeader = context.Request.Headers.Authorization.ToString();
+            if (authHeader.StartsWith("Bearer " + Sparnarok.Api.Domain.Constants.McpScopes.TokenPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler.SchemeName;
+            }
+
+            return Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme;
+        };
+    })
+.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler>(
+    Sparnarok.Api.Infrastructure.Auth.ApiTokenAuthenticationHandler.SchemeName,
+    _ => { })
 .AddJwtBearer(options =>
 {
     options.RequireHttpsMetadata = false;
