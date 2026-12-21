@@ -730,4 +730,31 @@
   <data name="ApiTokens.NotFoundDetail" xml:space="preserve">
     <value>Personal Access Token with ID '{0}' was not found.</value>
   </data>
+  <data name="Mcp.Unauthorized" xml:space="preserve">
+    <value>Authentication is required to invoke MCP tools.</value>
+  </data>
+  <data name="Mcp.InsufficientScope" xml:space="preserve">
+    <value>The token does not have the required permission '{0}' to execute this tool.</value>
+  </data>
+  <data name="Mcp.UpstreamUnavailable" xml:space="preserve">
+    <value>The external service '{0}' is currently unavailable.</value>
+  </data>
+  <data name="Mcp.InternalError" xml:space="preserve">
+    <value>An internal error occurred while processing the MCP tool.</value>
+  </data>
+  <data name="Mcp.ValidationFailed" xml:space="preserve">
+    <value>The submitted data failed validation.</value>
+  </data>
+  <data name="Mcp.InvalidEnumValue" xml:space="preserve">
+    <value>Invalid value '{0}' for parameter '{1}'.</value>
+  </data>
+  <data name="Mcp.BatchEmpty" xml:space="preserve">
+    <value>The list of items to process cannot be empty.</value>
+  </data>
+  <data name="Mcp.BatchLimitExceeded" xml:space="preserve">
+    <value>The batch exceeds the maximum allowed limit of {0} items per invocation.</value>
+  </data>
+  <data name="Mcp.Open5eSyncLimitRange" xml:space="preserve">
+    <value>The Open5e synchronization limit must be between 1 and {0}.</value>
+  </data>
 </root>

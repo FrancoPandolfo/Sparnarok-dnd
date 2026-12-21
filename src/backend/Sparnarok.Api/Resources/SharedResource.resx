@@ -730,4 +730,31 @@
   <data name="ApiTokens.NotFoundDetail" xml:space="preserve">
     <value>No se encontró el Personal Access Token con ID '{0}'.</value>
   </data>
+  <data name="Mcp.Unauthorized" xml:space="preserve">
+    <value>Autenticación requerida para invocar herramientas MCP.</value>
+  </data>
+  <data name="Mcp.InsufficientScope" xml:space="preserve">
+    <value>El token no posee el permiso requerido '{0}' para ejecutar esta herramienta.</value>
+  </data>
+  <data name="Mcp.UpstreamUnavailable" xml:space="preserve">
+    <value>El servicio externo '{0}' no está disponible en este momento.</value>
+  </data>
+  <data name="Mcp.InternalError" xml:space="preserve">
+    <value>Ocurrió un error interno procesando la herramienta MCP.</value>
+  </data>
+  <data name="Mcp.ValidationFailed" xml:space="preserve">
+    <value>Los datos enviados no superaron la validación.</value>
+  </data>
+  <data name="Mcp.InvalidEnumValue" xml:space="preserve">
+    <value>Valor '{0}' no válido para el parámetro '{1}'.</value>
+  </data>
+  <data name="Mcp.BatchEmpty" xml:space="preserve">
+    <value>La lista de elementos a procesar no puede estar vacía.</value>
+  </data>
+  <data name="Mcp.BatchLimitExceeded" xml:space="preserve">
+    <value>El lote excede el máximo permitido de {0} elementos por invocación.</value>
+  </data>
+  <data name="Mcp.Open5eSyncLimitRange" xml:space="preserve">
+    <value>El límite de sincronización Open5e debe estar entre 1 y {0}.</value>
+  </data>
 </root>
