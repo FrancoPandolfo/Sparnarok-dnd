@@ -814,4 +814,16 @@
   <data name="ActionDuplicateDetail" xml:space="preserve">
     <value>This creature already has an action named '{0}'.</value>
   </data>
+  <data name="Api.PatForbiddenTitle" xml:space="preserve">
+    <value>Endpoint not available for API tokens</value>
+  </data>
+  <data name="Api.PatForbiddenDetail" xml:space="preserve">
+    <value>This endpoint requires an interactive session (JWT) and cannot be invoked with a Personal Access Token (PAT).</value>
+  </data>
+  <data name="Api.InsufficientScopeTitle" xml:space="preserve">
+    <value>Insufficient API token scope</value>
+  </data>
+  <data name="Api.InsufficientScopeDetail" xml:space="preserve">
+    <value>The API token does not have the required '{0}' scope to access this endpoint.</value>
+  </data>
 </root>

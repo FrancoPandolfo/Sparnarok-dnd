@@ -19,4 +19,4 @@ services:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
       - key: ENABLE_SWAGGER
-        value: "false"
+        value: "true"

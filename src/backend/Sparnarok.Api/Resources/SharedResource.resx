@@ -814,4 +814,16 @@
   <data name="ActionDuplicateDetail" xml:space="preserve">
     <value>La criatura ya posee una acción llamada '{0}'.</value>
   </data>
+  <data name="Api.PatForbiddenTitle" xml:space="preserve">
+    <value>Endpoint no disponible para tokens API</value>
+  </data>
+  <data name="Api.PatForbiddenDetail" xml:space="preserve">
+    <value>Este endpoint requiere una sesión interactiva (JWT) y no puede invocarse mediante un Personal Access Token (PAT).</value>
+  </data>
+  <data name="Api.InsufficientScopeTitle" xml:space="preserve">
+    <value>Permiso insuficiente en el token API</value>
+  </data>
+  <data name="Api.InsufficientScopeDetail" xml:space="preserve">
+    <value>El token API no posee el permiso requerido '{0}' para acceder a este endpoint.</value>
+  </data>
 </root>

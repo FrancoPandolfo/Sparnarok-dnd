@@ -236,6 +236,35 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    var restPatPermitLimit = Math.Max(1, builder.Configuration.GetValue<int>("RestApi:PatRateLimitPermitLimit", 120));
+    var restPatWindowSeconds = Math.Max(1, builder.Configuration.GetValue<int>("RestApi:PatRateLimitWindowSeconds", 60));
+
+    options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.IsApiTokenAuth(httpContext.User)
+            && httpContext.Request.Path.StartsWithSegments("/api"))
+        {
+            var tokenKey =
+                Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.GetApiTokenId(httpContext.User)?.ToString()
+                ?? Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.GetUserId(httpContext.User)?.ToString()
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous";
+
+            return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                $"rest-pat:{tokenKey}",
+                _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = restPatPermitLimit,
+                    Window = TimeSpan.FromSeconds(restPatWindowSeconds),
+                    QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+        }
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("non-pat");
+    });
+
     options.OnRejected = async (context, ct) =>
     {
         var httpContext = context.HttpContext;
@@ -303,7 +332,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "Sparnarok: The Architect's Codex API",
         Version = "v1",
-        Description = "Motor de simulación matemática y orquestación de mundo para D&D 5e."
+        Description = "Motor de simulación matemática, orquestación de campañas D&D 5e (2024) y API programática. Soporta autenticación Bearer mediante JWT de sesión o Personal Access Tokens (`spk_live_...`) con scopes granulares (`codex:read`, `bestiary:write`, `catalog:admin`, `notes:read`, `notes:write`, `parties:read`, `parties:write`, `simulation:run`)."
     });
 
     // Inclusión de comentarios XML para documentación exhaustiva en Swagger
@@ -314,15 +343,15 @@ builder.Services.AddSwaggerGen(options =>
         options.IncludeXmlComments(xmlPath);
     }
 
-    // Configuración de Seguridad JWT Bearer para Swagger UI
+    // Configuración de Seguridad Dual (JWT Bearer o Personal Access Token spk_live_...) para Swagger UI
     var securityScheme = new OpenApiSecurityScheme
     {
         Name = "Authorization",
         Type = SecuritySchemeType.Http,
         Scheme = "Bearer",
-        BearerFormat = "JWT",
+        BearerFormat = "JWT / spk_live_...",
         In = ParameterLocation.Header,
-        Description = "Ingresa el token JWT en el formato: Bearer {tu_token}"
+        Description = "Ingresa tu token JWT o tu Personal Access Token de Sparnarok (`spk_live_...`). Swagger agregará el prefijo `Bearer ` automáticamente."
     };
     options.AddSecurityDefinition("Bearer", securityScheme);
     options.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
@@ -401,11 +430,13 @@ if (enableSwagger)
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Sparnarok API v1");
         c.RoutePrefix = "swagger";
+        c.EnablePersistAuthorization();
     });
 }
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<Sparnarok.Api.Middleware.PatRestScopeEnforcementMiddleware>();
 app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
