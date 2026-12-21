@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBestiaryImportJson } from './bestiaryImport';
+import { parseBestiaryImportJson, MAX_BESTIARY_IMPORT_CREATURES } from './bestiaryImport';
 
 describe('parseBestiaryImportJson', () => {
   it('parses Sparnarok exported envelope format { creatures: [...] }', () => {
@@ -80,5 +80,16 @@ describe('parseBestiaryImportJson', () => {
       creatures: [],
       error: expect.stringContaining('creatures'),
     });
+  });
+
+  it('rejects files exceeding MAX_BESTIARY_IMPORT_CREATURES with MAX_CREATURES_EXCEEDED', () => {
+    const oversized = Array.from({ length: MAX_BESTIARY_IMPORT_CREATURES + 1 }, (_, idx) => ({
+      name: `Goblin ${idx + 1}`,
+    }));
+
+    const result = parseBestiaryImportJson(JSON.stringify(oversized));
+    expect(result.creatures).toHaveLength(0);
+    expect(result.errorCode).toBe('MAX_CREATURES_EXCEEDED');
+    expect(result.error).toContain(String(MAX_BESTIARY_IMPORT_CREATURES));
   });
 });

@@ -231,6 +231,17 @@ export interface CreateCreatureRequestDto {
 }
 
 /**
+ * Respuesta consolidada de la importación por lotes de criaturas (POST /api/v1/creatures/bulk).
+ */
+export interface BulkImportCreaturesResponseDto {
+  processed: number;
+  inserted: number;
+  failed: number;
+  errors: string[];
+  creatures: CreatureResponseDto[];
+}
+
+/**
  * Payload para incorporar una nueva acción táctica a una criatura.
  */
 export interface CreateActionRequestDto {

@@ -30,10 +30,20 @@ const VALID_TYPES: readonly CreatureType[] = [
   'Undead',
 ];
 
+/** Tamaño máximo permitido de archivo JSON para importación del Bestiario (5 MB). */
+export const MAX_BESTIARY_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+
+/** Cantidad máxima de criaturas permitidas por archivo JSON importado. */
+export const MAX_BESTIARY_IMPORT_CREATURES = 2_000;
+
+/** Cantidad de criaturas enviadas por cada lote contra POST /api/v1/creatures/bulk. */
+export const BESTIARY_IMPORT_CHUNK_SIZE = 100;
+
 export interface BestiaryImportResult {
   creatures: CreateCreatureRequestDto[];
   skipped: number;
   error?: string;
+  errorCode?: 'INVALID_JSON' | 'INVALID_FORMAT' | 'MAX_CREATURES_EXCEEDED' | 'EMPTY';
 }
 
 function clampNumber(val: unknown, fallback: number, min: number, max: number): number {
@@ -70,6 +80,7 @@ export function parseBestiaryImportJson(rawJson: string): BestiaryImportResult {
     return {
       creatures: [],
       skipped: 0,
+      errorCode: 'INVALID_JSON',
       error: 'El archivo no contiene un JSON válido.',
     };
   }
@@ -90,7 +101,17 @@ export function parseBestiaryImportJson(rawJson: string): BestiaryImportResult {
     return {
       creatures: [],
       skipped: 0,
+      errorCode: 'INVALID_FORMAT',
       error: 'Formato inválido: se esperaba un array de criaturas o un objeto con la propiedad "creatures".',
+    };
+  }
+
+  if (rawList.length > MAX_BESTIARY_IMPORT_CREATURES) {
+    return {
+      creatures: [],
+      skipped: 0,
+      errorCode: 'MAX_CREATURES_EXCEEDED',
+      error: `El archivo contiene ${rawList.length} criaturas y supera el límite seguro de ${MAX_BESTIARY_IMPORT_CREATURES} por importación.`,
     };
   }
 
