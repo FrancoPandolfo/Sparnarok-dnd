@@ -697,4 +697,37 @@
   <data name="StashPersistenceFailed" xml:space="preserve">
     <value>No se pudo consultar la Party para conectarse al alijo en tiempo real.</value>
   </data>
+  <data name="Validation.ApiTokenNameRequired" xml:space="preserve">
+    <value>El nombre del token es obligatorio.</value>
+  </data>
+  <data name="Validation.ApiTokenNameLength" xml:space="preserve">
+    <value>El nombre del token debe tener entre 2 y 100 caracteres.</value>
+  </data>
+  <data name="Validation.ApiTokenScopesRequired" xml:space="preserve">
+    <value>Debes seleccionar al menos un permiso (scope) para el token.</value>
+  </data>
+  <data name="Validation.ApiTokenScopeInvalid" xml:space="preserve">
+    <value>El scope '{0}' no es un permiso MCP válido.</value>
+  </data>
+  <data name="Validation.ApiTokenExpiresInDaysRange" xml:space="preserve">
+    <value>La expiración del token debe estar entre 1 y 365 días.</value>
+  </data>
+  <data name="ApiTokens.JwtSessionRequiredDetail" xml:space="preserve">
+    <value>La gestión de Personal Access Tokens requiere una sesión interactiva (JWT) y no puede ejecutarse desde otro API Token.</value>
+  </data>
+  <data name="ApiTokens.AdminScopeForbiddenDetail" xml:space="preserve">
+    <value>El scope administrativo 'catalog:admin' solo puede ser otorgado por usuarios con rol Administrador.</value>
+  </data>
+  <data name="ApiTokens.MaxTokensReachedTitle" xml:space="preserve">
+    <value>Límite de tokens activos alcanzado</value>
+  </data>
+  <data name="ApiTokens.MaxTokensReachedDetail" xml:space="preserve">
+    <value>Alcanzaste el límite máximo de {0} Personal Access Tokens activos. Revoca uno existente antes de crear otro.</value>
+  </data>
+  <data name="ApiTokens.NotFoundTitle" xml:space="preserve">
+    <value>Token no encontrado</value>
+  </data>
+  <data name="ApiTokens.NotFoundDetail" xml:space="preserve">
+    <value>No se encontró el Personal Access Token con ID '{0}'.</value>
+  </data>
 </root>

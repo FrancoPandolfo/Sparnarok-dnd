@@ -74,6 +74,11 @@ public class SparnarokDbContext : DbContext
     /// </summary>
     public DbSet<PartyMember> PartyMembers => Set<PartyMember>();
 
+    /// <summary>
+    /// Conjunto de datos para los Personal Access Tokens (PAT) con scopes granulares para el Servidor MCP (ADR-0022).
+    /// </summary>
+    public DbSet<UserApiToken> UserApiTokens => Set<UserApiToken>();
+
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="SparnarokDbContext"/>.
