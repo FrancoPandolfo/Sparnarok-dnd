@@ -939,9 +939,22 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
     expect(parchmentBodyBg).not.toBe('rgb(14, 20, 26)');
     expect(parchmentBodyBg).not.toBe('rgb(13, 18, 23)');
 
-    // 2. Open Party Stash, delete "Rusty Dagger", reload page (F5), and verify it stays deleted
+    const navbarBg = await page
+      .locator('.navbar-container')
+      .evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    expect(navbarBg).not.toBe('rgb(21, 29, 36)');
+
+    // 2. Open Party Stash, verify parchment modal surface & ink contrast, delete "Rusty Dagger", reload (F5)
     await page.locator('#open-stash-btn').click();
     await expect(page.locator('#party-stash-modal-backdrop')).toBeVisible();
+    const stashModalStyle = await page
+      .locator('#party-stash-modal-backdrop [role="dialog"]')
+      .evaluate((el) => {
+        const s = window.getComputedStyle(el);
+        return { bg: s.backgroundColor, color: s.color };
+      });
+    expect(stashModalStyle.bg).toBe('rgb(251, 247, 238)');
+    expect(stashModalStyle.color).toBe('rgb(35, 26, 18)');
     await expect(page.getByText('Rusty Dagger')).toBeVisible();
     await expect(page.getByText('Lantern of Revealing')).toBeVisible();
 
