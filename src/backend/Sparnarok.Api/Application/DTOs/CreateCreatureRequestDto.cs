@@ -77,4 +77,5 @@ public record BulkImportCreaturesResponseDto(
     int Inserted,
     int Failed,
     IReadOnlyList<string> Errors,
-    IReadOnlyList<CreatureResponseDto> Creatures);
+    IReadOnlyList<CreatureResponseDto> Creatures,
+    int Updated = 0);

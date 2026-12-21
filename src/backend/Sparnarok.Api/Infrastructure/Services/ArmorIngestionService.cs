@@ -112,8 +112,11 @@ public class ArmorIngestionService : IArmorIngestionService
                 .Where(a => candidateNames.Contains(a.Name.ToLower()))
                 .ToListAsync(cancellationToken);
 
-            var existingLookup = existingArmors
-                .ToDictionary(a => a.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+            var existingLookup = new Dictionary<string, Armor>(StringComparer.OrdinalIgnoreCase);
+            foreach (var existing in existingArmors)
+            {
+                existingLookup.TryAdd(existing.Name.Trim(), existing);
+            }
 
             foreach (var (rec, cat, strReq, stealthDisadv) in chunk)
             {

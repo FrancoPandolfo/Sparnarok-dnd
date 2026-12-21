@@ -103,6 +103,50 @@ public class CreatureRepository : ICreatureRepository
     }
 
     /// <inheritdoc />
+    public async Task<bool> ExistsByNameAsync(
+        string name,
+        Guid? ownerUserId,
+        Guid? excludeCreatureId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var normalized = name.Trim().ToLowerInvariant();
+        return await _context.Creatures
+            .AsNoTracking()
+            .AnyAsync(
+                c => c.OwnerUserId == ownerUserId
+                    && c.Name.ToLower() == normalized
+                    && (!excludeCreatureId.HasValue || c.Id != excludeCreatureId.Value),
+                cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Creature>> GetByNamesForOwnerAsync(
+        IReadOnlyCollection<string> normalizedLowerNames,
+        Guid? ownerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (normalizedLowerNames is null || normalizedLowerNames.Count == 0)
+        {
+            return Array.Empty<Creature>();
+        }
+
+        return await _context.Creatures
+            .Include(c => c.Actions)
+                .ThenInclude(a => a.AssociatedMastery)
+            .Include(c => c.KnownMasteries)
+            .Include(c => c.EquippedArmor)
+            .Include(c => c.EquippedShield)
+            .AsSplitQuery()
+            .Where(c => c.OwnerUserId == ownerUserId && normalizedLowerNames.Contains(c.Name.ToLower()))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task AddAsync(Creature creature, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(creature);

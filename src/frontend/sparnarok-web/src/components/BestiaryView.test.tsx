@@ -279,5 +279,45 @@ describe('BestiaryView Component Suite', () => {
 
     bulkSpy.mockRestore();
   });
+
+  it('shows upsert summary when bulkImportCreatures returns updated creatures alongside newly inserted ones', async () => {
+    const bulkSpy = vi.spyOn(apiClient, 'bulkImportCreatures').mockResolvedValueOnce({
+      processed: 3,
+      inserted: 1,
+      updated: 2,
+      failed: 0,
+      errors: [],
+      creatures: [
+        { ...INITIAL_CREATURES[0], id: 'existing-1', name: 'Goblin' },
+        { ...INITIAL_CREATURES[0], id: 'new-1', name: 'Kobold' },
+      ],
+    });
+    const onCreaturesImported = vi.fn();
+
+    renderComponent({ onCreaturesImported });
+
+    const fileInput = document.getElementById('import-bestiary-json-input') as HTMLInputElement;
+    const mockFile = {
+      name: 'upsert.json',
+      size: 512,
+      text: vi.fn().mockResolvedValue(
+        JSON.stringify([
+          { name: 'Goblin', size: 'Small', type: 'Humanoid', challengeRating: 0.25, maxHitPoints: 12, armorClassBase: 14 },
+          { name: 'Kobold', size: 'Small', type: 'Humanoid', challengeRating: 0.125, maxHitPoints: 5, armorClassBase: 12 },
+        ])
+      ),
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+
+    await waitFor(() => {
+      expect(onCreaturesImported).toHaveBeenCalledTimes(1);
+    });
+    const feedback = document.getElementById('bestiary-import-feedback');
+    expect(feedback?.textContent).toMatch(/1/);
+    expect(feedback?.textContent).toMatch(/2/);
+
+    bulkSpy.mockRestore();
+  });
 });
 

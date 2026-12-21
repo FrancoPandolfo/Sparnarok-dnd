@@ -92,8 +92,11 @@ public class WeaponIngestionService : IWeaponIngestionService
                 .Where(w => candidateNames.Contains(w.Name.ToLower()))
                 .ToListAsync(cancellationToken);
 
-            var existingLookup = existingWeapons
-                .ToDictionary(w => w.Name.Trim(), StringComparer.OrdinalIgnoreCase);
+            var existingLookup = new Dictionary<string, Weapon>(StringComparer.OrdinalIgnoreCase);
+            foreach (var existing in existingWeapons)
+            {
+                existingLookup.TryAdd(existing.Name.Trim(), existing);
+            }
 
             foreach (var (rec, dmgType) in chunk)
             {
