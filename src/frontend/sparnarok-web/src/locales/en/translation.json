@@ -597,6 +597,10 @@
     }
   },
   "profile": {
+    "tabs": {
+      "account": "Profile & Security",
+      "mcp": "MCP Integration (API Tokens)"
+    },
     "nicknameUpdated": "Global nickname updated successfully!",
     "passwordSetSuccess": "Password set successfully! You can now sign in with your email and password.",
     "googleLinkSuccess": "Google account linked successfully! You can now use both Google and password.",
@@ -606,6 +610,54 @@
       "passwordsMismatch": "Passwords do not match.",
       "setPasswordFailed": "Failed to set password.",
       "googleLinkFailed": "Failed to link Google account."
+    },
+    "mcpTokens": {
+      "title": "MCP Integration / API Tokens",
+      "subtitle": "Generate Personal Access Tokens with granular permissions to connect Antigravity, Claude Desktop, Cursor, or Gemini CLI to Sparnarok.",
+      "oneTimeNotice": "Copy your token now — it will not be shown again:",
+      "copyTokenBtn": "Copy Token",
+      "copied": "✓ Copied",
+      "nameLabel": "Token Name",
+      "namePlaceholder": "E.g. Antigravity Laptop, Home Cursor...",
+      "expiryLabel": "Expiration",
+      "expiry7d": "7 days",
+      "expiry30d": "30 days",
+      "expiry90d": "90 days",
+      "expiry365d": "1 year",
+      "expiryNever": "No expiration",
+      "scopesLabel": "Permissions (Scopes)",
+      "createBtn": "+ Generate MCP Token",
+      "creating": "Generating token...",
+      "createdToast": "MCP Token created! Copy it now, it is only shown once.",
+      "listTitle": "Your API Tokens",
+      "emptyList": "You have not generated any MCP tokens yet.",
+      "statusActive": "Active",
+      "statusRevoked": "Revoked",
+      "statusExpired": "Expired",
+      "lastUsed": "Last used",
+      "expiresAt": "Expires",
+      "revokeBtn": "Revoke",
+      "revokeConfirmTitle": "Revoke API Token",
+      "revokeConfirmMessage": "Are you sure you want to revoke token \"{{name}}\"? Any MCP client using it will immediately lose access.",
+      "revokedToast": "Token revoked successfully.",
+      "snippetTitle": "MCP Client Configuration",
+      "copySnippetBtn": "Copy JSON Config",
+      "scopes": {
+        "codex_read": "Read bestiary, weapons, armors, and weapon masteries",
+        "bestiary_write": "Create/edit personal creatures, actions, equipment, and heroes",
+        "catalog_admin": "Bulk upsert creatures, weapons, armors, and Open5e sync (Admin)",
+        "notes_read": "Read and search your private session notes",
+        "notes_write": "Create, edit, append, and delete your private notes",
+        "parties_read": "View your Parties, encounters, and Party Stash",
+        "parties_write": "Create encounters, add Stash loot, and update funds (DM)",
+        "simulation_run": "Run Monte Carlo combat simulations"
+      },
+      "errors": {
+        "nameRequired": "Token name must be at least 2 characters long.",
+        "scopesRequired": "Select at least one permission (scope) for the token.",
+        "createFailed": "Failed to create Personal Access Token.",
+        "revokeFailed": "Failed to revoke Personal Access Token."
+      }
     }
   },
   "onboarding": {

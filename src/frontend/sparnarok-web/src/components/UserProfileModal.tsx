@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
 import { getLocalizedErrorMessage } from '../utils/errorMessages';
+import { AppErrorBoundary } from './AppErrorBoundary';
+import { McpTokensPanel } from './McpTokensPanel';
 
 export interface UserProfileModalProps {
   isOpen: boolean;
@@ -17,6 +19,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const { t } = useTranslation();
   const { user, setPassword, linkGoogle, updateProfile, logout } = useAuth();
 
+  const [activeTab, setActiveTab] = useState<'account' | 'mcp'>('account');
   const [nicknameInput, setNicknameInput] = useState(user?.globalNickname || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -171,6 +174,35 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
           </div>
         </div>
 
+        <nav className="profile-tabs" role="tablist">
+          <button
+            type="button"
+            id="profile-tab-account-btn"
+            role="tab"
+            aria-selected={activeTab === 'account'}
+            className={`profile-tab-btn ${activeTab === 'account' ? 'active' : ''}`}
+            onClick={() => setActiveTab('account')}
+          >
+            👤 {t('profile.tabs.account', 'Perfil y Seguridad')}
+          </button>
+          <button
+            type="button"
+            id="profile-tab-mcp-btn"
+            role="tab"
+            aria-selected={activeTab === 'mcp'}
+            className={`profile-tab-btn ${activeTab === 'mcp' ? 'active' : ''}`}
+            onClick={() => setActiveTab('mcp')}
+          >
+            🔌 {t('profile.tabs.mcp', 'Integración MCP (API Tokens)')}
+          </button>
+        </nav>
+
+        {activeTab === 'mcp' ? (
+          <AppErrorBoundary sectionName={t('profile.mcpTokens.title', 'Integración MCP / API Tokens')}>
+            <McpTokensPanel />
+          </AppErrorBoundary>
+        ) : (
+          <>
         {statusMessage && (
           <div className={`auth-alert ${statusMessage.type === 'success' ? 'success-alert' : 'error-alert'}`} role="alert">
             {statusMessage.type === 'success' ? '✓ ' : '⚠️ '}
@@ -317,6 +349,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
             </div>
           </div>
         </div>
+          </>
+        )}
 
         <div className="profile-modal-footer">
           <button
