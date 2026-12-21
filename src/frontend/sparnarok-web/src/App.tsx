@@ -300,6 +300,12 @@ export function AppContent() {
               onCreatureUpdated={(updated) =>
                 setCreatures((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
               }
+              onCreaturesImported={(createdBatch) =>
+                setCreatures((prev) => {
+                  const importedIds = new Set(createdBatch.map((c) => c.id));
+                  return [...createdBatch, ...prev.filter((c) => !importedIds.has(c.id))];
+                })
+              }
             />
           </AppErrorBoundary>
         ) : (

@@ -216,5 +216,68 @@ describe('BestiaryView Component Suite', () => {
 
     searchSpy.mockRestore();
   });
+
+  it('paginates creature cards at 48 per page and navigates between pages', () => {
+    const manyCreatures = Array.from({ length: 55 }, (_, i) => ({
+      ...INITIAL_CREATURES[0],
+      id: `paged-creature-${i + 1}`,
+      name: `Paged Monster ${String(i + 1).padStart(3, '0')}`,
+    }));
+
+    renderComponent({ creatures: manyCreatures });
+
+    expect(document.querySelectorAll('.creature-card')).toHaveLength(48);
+    expect(screen.getByTestId('bestiary-pagination')).toBeInTheDocument();
+
+    fireEvent.click(document.getElementById('bestiary-next-page-btn')!);
+    expect(document.querySelectorAll('.creature-card')).toHaveLength(7);
+
+    fireEvent.click(document.getElementById('bestiary-prev-page-btn')!);
+    expect(document.querySelectorAll('.creature-card')).toHaveLength(48);
+  });
+
+  it('imports JSON creatures in 100-item chunks using apiClient.bulkImportCreatures', async () => {
+    const bulkSpy = vi.spyOn(apiClient, 'bulkImportCreatures').mockImplementation(async (chunk) => ({
+      processed: chunk.length,
+      inserted: chunk.length,
+      failed: 0,
+      errors: [],
+      creatures: chunk.map((c, idx) => ({
+        ...INITIAL_CREATURES[0],
+        id: `imported-${c.name}-${idx}`,
+        name: c.name,
+      })),
+    }));
+    const onCreaturesImported = vi.fn();
+
+    renderComponent({ onCreaturesImported });
+
+    const payload = Array.from({ length: 120 }, (_, i) => ({
+      name: `Bulk Imp ${i + 1}`,
+      size: 'Medium',
+      type: 'Fiend',
+      challengeRating: 1,
+      maxHitPoints: 20,
+      armorClassBase: 13,
+    }));
+
+    const fileInput = document.getElementById('import-bestiary-json-input') as HTMLInputElement;
+    const mockFile = {
+      name: 'bulk-120.json',
+      size: 12_000,
+      text: vi.fn().mockResolvedValue(JSON.stringify(payload)),
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+
+    await waitFor(() => {
+      expect(bulkSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(bulkSpy.mock.calls[0][0]).toHaveLength(100);
+    expect(bulkSpy.mock.calls[1][0]).toHaveLength(20);
+    expect(onCreaturesImported).toHaveBeenCalledTimes(2);
+
+    bulkSpy.mockRestore();
+  });
 });
 

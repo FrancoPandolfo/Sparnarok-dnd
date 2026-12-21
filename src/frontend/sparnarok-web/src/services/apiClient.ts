@@ -1,6 +1,7 @@
 import type {
   CreatureResponseDto,
   CreateCreatureRequestDto,
+  BulkImportCreaturesResponseDto,
   WeaponMasteryResponseDto,
   CreateActionRequestDto,
   ActionResponseDto,
@@ -3339,6 +3340,27 @@ export const apiClient = {
       signal,
     });
     await throwIfHttpError(response, 'No se pudo revocar el Personal Access Token.');
+  },
+
+  /**
+   * Importa un lote de criaturas propias en una sola transacción (máx. 200 por lote).
+   */
+  async bulkImportCreatures(
+    creatures: CreateCreatureRequestDto[],
+    signal?: AbortSignal
+  ): Promise<BulkImportCreaturesResponseDto> {
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}/creatures/bulk`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+        body: JSON.stringify({ creatures }),
+        signal,
+      },
+      30_000
+    );
+    await throwIfHttpError(response, 'No se pudo importar el lote de criaturas.');
+    return await response.json();
   },
 };
 

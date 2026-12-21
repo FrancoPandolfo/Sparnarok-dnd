@@ -20,7 +20,14 @@ import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { getLocalizedErrorMessage } from '../utils/errorMessages';
-import { parseBestiaryImportJson } from '../utils/bestiaryImport';
+import {
+  parseBestiaryImportJson,
+  MAX_BESTIARY_IMPORT_FILE_BYTES,
+  MAX_BESTIARY_IMPORT_CREATURES,
+  BESTIARY_IMPORT_CHUNK_SIZE,
+} from '../utils/bestiaryImport';
+
+const CREATURES_PAGE_SIZE = 48;
 
 export interface BestiaryViewProps {
   creatures: CreatureResponseDto[];
@@ -32,6 +39,7 @@ export interface BestiaryViewProps {
   onAddAction: (creatureId: string, data: CreateActionRequestDto) => Promise<void>;
   onLearnMastery: (creatureId: string, masteryId: string) => Promise<void>;
   onCreatureUpdated?: (updated: CreatureResponseDto) => void;
+  onCreaturesImported?: (created: CreatureResponseDto[]) => void;
 }
 
 const CREATURE_SIZES: CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -66,6 +74,7 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   onAddAction,
   onLearnMastery,
   onCreatureUpdated,
+  onCreaturesImported,
 }) => {
   const { t } = useTranslation();
   const confirm = useConfirm();
@@ -80,8 +89,15 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
   const [sortBy, setSortBy] = useState<string>('name-asc');
   const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
   const [isImportingJson, setIsImportingJson] = useState<boolean>(false);
+  const [importProgress, setImportProgress] = useState<{
+    currentBatch: number;
+    totalBatches: number;
+    importedSoFar: number;
+  } | null>(null);
   const [importFeedback, setImportFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const importAbortRef = useRef<AbortController | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   const [searchResults, setSearchResults] = useState<CreatureResponseDto[] | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
@@ -290,11 +306,38 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
     e.target.value = '';
     if (!file) return;
 
+    if (file.size > MAX_BESTIARY_IMPORT_FILE_BYTES) {
+      const msg = t('bestiary.importFileTooLarge', {
+        maxMb: Math.round(MAX_BESTIARY_IMPORT_FILE_BYTES / (1024 * 1024)),
+        defaultValue: 'El archivo supera el límite máximo de 5 MB.',
+      });
+      setImportFeedback({ type: 'error', message: msg });
+      showToast({ type: 'error', message: msg });
+      return;
+    }
+
+    const controller = new AbortController();
+    importAbortRef.current = controller;
     setIsImportingJson(true);
     setImportFeedback(null);
+    setImportProgress(null);
+
+    let importedCount = 0;
+    let failedCount = 0;
+
     try {
       const text = await file.text();
       const parsed = parseBestiaryImportJson(text);
+      if (parsed.errorCode === 'MAX_CREATURES_EXCEEDED') {
+        const msg = t('bestiary.importTooManyCreatures', {
+          max: MAX_BESTIARY_IMPORT_CREATURES,
+          defaultValue: `El archivo supera el límite máximo de ${MAX_BESTIARY_IMPORT_CREATURES} criaturas por importación.`,
+        });
+        setImportFeedback({ type: 'error', message: msg });
+        showToast({ type: 'error', message: msg });
+        return;
+      }
+
       if (parsed.error || parsed.creatures.length === 0) {
         setImportFeedback({
           type: 'error',
@@ -303,21 +346,68 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
         return;
       }
 
-      let importedCount = 0;
-      for (const dto of parsed.creatures) {
-        await onCreateCreature(dto);
-        importedCount += 1;
+      const useBulkEndpoint =
+        typeof onCreaturesImported === 'function' &&
+        typeof apiClient.bulkImportCreatures === 'function';
+
+      if (useBulkEndpoint) {
+        const totalBatches = Math.ceil(parsed.creatures.length / BESTIARY_IMPORT_CHUNK_SIZE);
+        for (let batchIdx = 0; batchIdx < totalBatches; batchIdx += 1) {
+          if (controller.signal.aborted) break;
+          setImportProgress({
+            currentBatch: batchIdx + 1,
+            totalBatches,
+            importedSoFar: importedCount,
+          });
+
+          const chunk = parsed.creatures.slice(
+            batchIdx * BESTIARY_IMPORT_CHUNK_SIZE,
+            (batchIdx + 1) * BESTIARY_IMPORT_CHUNK_SIZE
+          );
+          const batchResult = await apiClient.bulkImportCreatures(chunk, controller.signal);
+          importedCount += batchResult.inserted;
+          failedCount += batchResult.failed;
+          if (batchResult.creatures.length > 0) {
+            onCreaturesImported(batchResult.creatures);
+          }
+        }
+      } else {
+        for (let idx = 0; idx < parsed.creatures.length; idx += 1) {
+          if (controller.signal.aborted) break;
+          await onCreateCreature(parsed.creatures[idx]);
+          importedCount += 1;
+        }
       }
 
       setSearchTerm('');
       setSearchResults(null);
+      setCurrentPage(1);
+
+      if (controller.signal.aborted) {
+        setImportFeedback({
+          type: 'error',
+          message: t('bestiary.importCancelled', {
+            imported: importedCount,
+            defaultValue: 'Importación cancelada ({{imported}} criatura(s) guardadas).',
+          }),
+        });
+        return;
+      }
+
+      const totalNotImported = parsed.skipped + failedCount;
       setImportFeedback({
-        type: 'success',
+        type: failedCount > 0 && importedCount === 0 ? 'error' : 'success',
         message:
-          parsed.skipped > 0
+          failedCount > 0
+            ? t('bestiary.importPartialSummary', {
+                imported: importedCount,
+                failed: failedCount,
+                defaultValue: 'Se importaron {{imported}} criatura(s) con {{failed}} error(es).',
+              })
+            : totalNotImported > 0
             ? t('bestiary.importJsonSuccessSkipped', {
                 imported: importedCount,
-                skipped: parsed.skipped,
+                skipped: totalNotImported,
                 defaultValue: 'Se importaron {{imported}} criatura(s) ({{skipped}} omitidas).',
               })
             : t('bestiary.importJsonSuccess', {
@@ -325,15 +415,43 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
                 defaultValue: 'Se importaron {{imported}} criatura(s) al Bestiario.',
               }),
       });
-    } catch {
-      setImportFeedback({
+    } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        setImportFeedback({
+          type: 'error',
+          message: t('bestiary.importCancelled', {
+            imported: importedCount,
+            defaultValue: 'Importación cancelada ({{imported}} criatura(s) guardadas).',
+          }),
+        });
+        return;
+      }
+
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'bestiary.importJsonError'
+      );
+      setImportFeedback({ type: 'error', message: resolved.message });
+      showToast({
         type: 'error',
-        message: t('bestiary.importJsonError', 'Error al importar las criaturas desde el archivo JSON.'),
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
       });
     } finally {
+      importAbortRef.current = null;
       setIsImportingJson(false);
+      setImportProgress(null);
     }
   };
+
+  const totalPages = Math.max(1, Math.ceil(filteredCreatures.length / CREATURES_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * CREATURES_PAGE_SIZE;
+  const paginatedCreatures = filteredCreatures.slice(
+    pageStartIndex,
+    pageStartIndex + CREATURES_PAGE_SIZE
+  );
 
   return (
     <section className="bestiary-section">
@@ -347,7 +465,10 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             className="search-input"
             placeholder={t('bestiary.searchPlaceholder')}
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
           />
           {isSearching && (
             <span
@@ -509,6 +630,25 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
             {importFeedback.message}
           </span>
         )}
+        {importProgress && (
+          <span className="bestiary-import-progress" data-testid="bestiary-import-progress" role="status">
+            <span className="spinner-inline" style={{ width: '0.75rem', height: '0.75rem' }} />
+            {t('bestiary.importProgress', {
+              current: importProgress.currentBatch,
+              total: importProgress.totalBatches,
+              imported: importProgress.importedSoFar,
+              defaultValue: 'Importando lote {{current}} de {{total}} ({{imported}} cargadas)...',
+            })}
+            <button
+              type="button"
+              id="cancel-bestiary-import-btn"
+              className="btn btn-outline btn-xs"
+              onClick={() => importAbortRef.current?.abort()}
+            >
+              {t('bestiary.cancelImport', 'Cancelar')}
+            </button>
+          </span>
+        )}
         {isSearching && (
           <span className="search-loading-indicator" style={{ marginLeft: '12px', fontSize: '0.85rem', color: 'var(--color-gold)' }}>
             <span className="spinner-inline" style={{ width: '0.75rem', height: '0.75rem', marginRight: '6px' }} />
@@ -554,16 +694,55 @@ export const BestiaryView: React.FC<BestiaryViewProps> = ({
           <p className="empty-title">{t('bestiary.emptyState')}</p>
         </div>
       ) : (
-        <div className="creatures-grid">
-          {filteredCreatures.map((creature) => (
-            <CreatureCard
-              key={creature.id}
-              creature={creature}
-              onSelect={(c) => setSelectedCreature(c)}
-              onDelete={handleDeleteWithConfirm}
-            />
-          ))}
-        </div>
+        <>
+          <div className="creatures-grid">
+            {paginatedCreatures.map((creature) => (
+              <CreatureCard
+                key={creature.id}
+                creature={creature}
+                onSelect={(c) => setSelectedCreature(c)}
+                onDelete={handleDeleteWithConfirm}
+              />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <nav
+              className="bestiary-pagination"
+              data-testid="bestiary-pagination"
+              aria-label={t('app.nav.bestiary', 'Bestiario')}
+            >
+              <button
+                type="button"
+                id="bestiary-prev-page-btn"
+                className="btn btn-secondary btn-sm"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                {t('bestiary.paginationPrev', '← Anterior')}
+              </button>
+              <span className="bestiary-pagination-status" data-testid="bestiary-pagination-status">
+                {t('bestiary.paginationStatus', {
+                  page: safePage,
+                  totalPages,
+                  from: pageStartIndex + 1,
+                  to: Math.min(pageStartIndex + CREATURES_PAGE_SIZE, filteredCreatures.length),
+                  total: filteredCreatures.length,
+                  defaultValue: 'Página {{page}} de {{totalPages}} (mostrando {{from}}–{{to}} de {{total}})',
+                })}
+              </span>
+              <button
+                type="button"
+                id="bestiary-next-page-btn"
+                className="btn btn-secondary btn-sm"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                {t('bestiary.paginationNext', 'Siguiente →')}
+              </button>
+            </nav>
+          )}
+        </>
       )}
 
       {/* Modal Ficha Táctica Detallada */}
