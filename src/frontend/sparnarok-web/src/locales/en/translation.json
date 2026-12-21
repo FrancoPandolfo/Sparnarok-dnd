@@ -43,6 +43,15 @@
       "title": "Architectural Documentation",
       "swaggerLink": "Explore Swagger / OpenAPI",
       "adrsLink": "Architecture Decision Records (ADRs)"
+    },
+    "sections": {
+      "liveSession": "Live Session",
+      "partyStash": "Party Stash",
+      "weaponIngestion": "Import Weapons (CSV)",
+      "partyManager": "Party Manager",
+      "partyOnboarding": "Party Invitation",
+      "auth": "Authentication",
+      "userProfile": "User Profile"
     }
   },
   "bestiary": {
@@ -554,6 +563,7 @@
     "save": "Save",
     "close": "Close",
     "loading": "Loading...",
+    "retry": "Retry",
     "unsavedChangesTitle": "Unsaved changes",
     "unsavedChangesMessage": "You have unsaved changes in this note. Discard them and continue?"
   },
@@ -569,6 +579,11 @@
     "upstreamUnavailable": "The external service is temporarily unavailable.",
     "serverError": "Internal server error. Please try again later.",
     "networkError": "Network error while contacting the server.",
+    "requestTimeout": "The request timed out. Please try again.",
+    "storageQuotaExceeded": "Browser local storage is full. Some local changes may not be saved.",
+    "unexpectedError": "An unexpected error occurred.",
+    "clipboardCopyFailed": "Could not copy to clipboard. Please copy the link manually.",
+    "loadFailed": "Failed to load data. Please try again.",
     "actionFailed": "The operation could not be completed.",
     "correlationIdLabel": "Correlation ID",
     "confirmResetXp": "Are you sure you want to reset the Party's accumulated XP to 0?"

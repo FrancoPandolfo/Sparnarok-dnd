@@ -12,7 +12,18 @@ export const ServerStatusBadge: React.FC = () => {
   const [status, setStatus] = useState<ServerHealthState>('checking');
 
   const checkHealth = useCallback((signal?: AbortSignal) => {
-    fetch(`${API_BASE_URL}/health`, { signal })
+    const timeoutController = new AbortController();
+    const onExternalAbort = () => timeoutController.abort();
+    if (signal) {
+      if (signal.aborted) {
+        timeoutController.abort();
+      } else {
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+    const timer = window.setTimeout(() => timeoutController.abort(), 8000);
+
+    fetch(`${API_BASE_URL}/health`, { signal: timeoutController.signal })
       .then((res) => {
         if (signal?.aborted) return;
         if (res.ok) {
@@ -27,6 +38,10 @@ export const ServerStatusBadge: React.FC = () => {
         if (!signal?.aborted) {
           setStatus('offline');
         }
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        signal?.removeEventListener('abort', onExternalAbort);
       });
   }, []);
 

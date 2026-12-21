@@ -1,5 +1,7 @@
 import { HubConnection, HubConnectionBuilder, LogLevel, HubConnectionState } from '@microsoft/signalr';
 import { apiClient, BASE_URL } from './apiClient';
+import { isServerHubException } from '../utils/errorMessages';
+import { safeLocalStorageSet } from '../utils/safeStorage';
 import type {
   LiveCombatDmProjectionDto,
   LiveCombatPlayerProjectionDto,
@@ -126,6 +128,18 @@ class LiveCombatHubService {
     this.callbacks?.onConnectionStateChange?.(next);
   }
 
+  private async invokeConnected(method: string, ...args: unknown[]): Promise<void> {
+    if (!this.connection || this.connection.state !== HubConnectionState.Connected) {
+      throw new Error('SignalR connection is not active.');
+    }
+    try {
+      await this.connection.invoke(method, ...args);
+    } catch (err) {
+      this.callbacks?.onError?.(err);
+      throw err;
+    }
+  }
+
   async reconnect(): Promise<void> {
     if (!this.currentPartyId || !this.callbacks) return;
     await this.startConnection(this.currentPartyId, this.currentRole, this.callbacks);
@@ -216,6 +230,7 @@ class LiveCombatHubService {
         } catch (err) {
           console.error('[LiveCombatHub] Error al re-unirse tras reconexión:', err);
           this.setConnectionState('disconnected');
+          this.callbacks?.onError?.(err);
         }
       }
     });
@@ -288,7 +303,7 @@ class LiveCombatHubService {
     request: InitializeLiveCombatRequest
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('InitializeCombat', partyId, request);
+      await this.invokeConnected('InitializeCombat', partyId, request);
       return;
     }
 
@@ -328,7 +343,7 @@ class LiveCombatHubService {
     initiative: number | null
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('SubmitInitiative', partyId, combatantId, initiative);
+      await this.invokeConnected('SubmitInitiative', partyId, combatantId, initiative);
       return;
     }
 
@@ -352,7 +367,7 @@ class LiveCombatHubService {
     initiative: number | null
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('OverrideInitiative', partyId, combatantId, initiative);
+      await this.invokeConnected('OverrideInitiative', partyId, combatantId, initiative);
       return;
     }
 
@@ -369,7 +384,7 @@ class LiveCombatHubService {
     newInitiative: number | null
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('UpdateCombatantInitiative', partyId, combatantId, newInitiative);
+      await this.invokeConnected('UpdateCombatantInitiative', partyId, combatantId, newInitiative);
       return;
     }
 
@@ -394,9 +409,12 @@ class LiveCombatHubService {
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
       try {
-        await this.connection.invoke('UpdateCombatantConditions', partyId, combatantId, conditions);
+        await this.invokeConnected('UpdateCombatantConditions', partyId, combatantId, conditions);
         return;
-      } catch {
+      } catch (err) {
+        if (isServerHubException(err)) {
+          throw err;
+        }
         // Fallback local si el servidor aún no implementa UpdateCombatantConditions
       }
     }
@@ -420,7 +438,7 @@ class LiveCombatHubService {
     combatantId: string
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('RemoveCombatant', partyId, combatantId);
+      await this.invokeConnected('RemoveCombatant', partyId, combatantId);
       return;
     }
 
@@ -446,7 +464,7 @@ class LiveCombatHubService {
    */
   async autoSortInitiative(partyId: string, mode: SortMode): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('AutoSortInitiative', partyId, mode);
+      await this.invokeConnected('AutoSortInitiative', partyId, mode);
       return;
     }
 
@@ -489,7 +507,7 @@ class LiveCombatHubService {
    */
   async autoRollMonsters(partyId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('AutoRollMonsters', partyId);
+      await this.invokeConnected('AutoRollMonsters', partyId);
       return;
     }
 
@@ -515,7 +533,7 @@ class LiveCombatHubService {
     newIndex: number
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('ReorderCombatant', combatantId, newIndex);
+      await this.invokeConnected('ReorderCombatant', combatantId, newIndex);
       return;
     }
 
@@ -541,12 +559,8 @@ class LiveCombatHubService {
     request: AddQuickCombatantRequest
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      try {
-        await this.connection.invoke('AddQuickCombatant', partyId, request);
-        return;
-      } catch (err) {
-        console.warn('[LiveCombatHub] Error al invocar AddQuickCombatant vía SignalR, usando fallback local:', err);
-      }
+      await this.invokeConnected('AddQuickCombatant', partyId, request);
+      return;
     }
 
     let state = this.getRawState(partyId);
@@ -587,12 +601,8 @@ class LiveCombatHubService {
    */
   async forceAddPartyMemberToCombat(partyId: string, partyMemberUserId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      try {
-        await this.connection.invoke('ForceAddPartyMemberToCombat', partyId, partyMemberUserId);
-        return;
-      } catch (err) {
-        console.warn('[LiveCombatHub] Error al invocar ForceAddPartyMemberToCombat vía SignalR, usando fallback local:', err);
-      }
+      await this.invokeConnected('ForceAddPartyMemberToCombat', partyId, partyMemberUserId);
+      return;
     }
 
     // Fallback local: recuperar datos de la party y del miembro
@@ -662,12 +672,8 @@ class LiveCombatHubService {
    */
   async joinEncounter(partyId: string, playerStats: LiveCombatantPlayerDto): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      try {
-        await this.connection.invoke('JoinEncounter', partyId, playerStats);
-        return;
-      } catch (err) {
-        console.warn('[LiveCombatHub] Error al invocar JoinEncounter vía SignalR, usando fallback local:', err);
-      }
+      await this.invokeConnected('JoinEncounter', partyId, playerStats);
+      return;
     }
 
     // Fallback local
@@ -711,7 +717,7 @@ class LiveCombatHubService {
    */
   async startCombat(partyId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('StartCombat', partyId);
+      await this.invokeConnected('StartCombat', partyId);
       return;
     }
 
@@ -735,12 +741,10 @@ class LiveCombatHubService {
       } catch {}
     }
     if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(
-          'sparnarok_encounter_started',
-          JSON.stringify({ partyId, partyName: state.partyName, startedAt: new Date().toISOString() })
-        );
-      } catch {}
+      safeLocalStorageSet(
+        'sparnarok_encounter_started',
+        JSON.stringify({ partyId, partyName: state.partyName, startedAt: new Date().toISOString() })
+      );
     }
   }
 
@@ -749,7 +753,7 @@ class LiveCombatHubService {
    */
   async nextTurn(partyId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('NextTurn', partyId);
+      await this.invokeConnected('NextTurn', partyId);
       return;
     }
 
@@ -771,7 +775,7 @@ class LiveCombatHubService {
    */
   async previousTurn(partyId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('PreviousTurn', partyId);
+      await this.invokeConnected('PreviousTurn', partyId);
       return;
     }
 
@@ -793,7 +797,7 @@ class LiveCombatHubService {
    */
   async modifyHp(partyId: string, combatantId: string, deltaHp: number): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('ModifyHp', partyId, combatantId, deltaHp);
+      await this.invokeConnected('ModifyHp', partyId, combatantId, deltaHp);
       return;
     }
 
@@ -817,7 +821,7 @@ class LiveCombatHubService {
     isVisible: boolean
   ): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('ToggleVisibility', partyId, combatantId, isVisible);
+      await this.invokeConnected('ToggleVisibility', partyId, combatantId, isVisible);
       return;
     }
 
@@ -837,7 +841,7 @@ class LiveCombatHubService {
    */
   async endCombat(partyId: string): Promise<void> {
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      await this.connection.invoke('EndCombat', partyId);
+      await this.invokeConnected('EndCombat', partyId);
       return;
     }
 
@@ -868,24 +872,20 @@ class LiveCombatHubService {
     this.saveRawState(partyId, state);
 
     if (this.connection && this.connection.state === HubConnectionState.Connected) {
-      try {
-        await this.connection.invoke('InitializeCombat', partyId, {
-          partyName: state.partyName,
-          combatants: state.combatants.map((c) => ({
-            id: c.id,
-            name: c.name,
-            maxHp: c.maxHp,
-            armorClass: c.armorClass,
-            isPlayerCharacter: c.isPlayerCharacter,
-            isVisibleToPlayers: c.isVisibleToPlayers,
-            assignedPlayerUserId: c.assignedPlayerUserId ?? null,
-            initiative: c.initiative,
-          })),
-        });
-        return;
-      } catch {
-        // Fallback local si el servidor no responde
-      }
+      await this.invokeConnected('InitializeCombat', partyId, {
+        partyName: state.partyName,
+        combatants: state.combatants.map((c) => ({
+          id: c.id,
+          name: c.name,
+          maxHp: c.maxHp,
+          armorClass: c.armorClass,
+          isPlayerCharacter: c.isPlayerCharacter,
+          isVisibleToPlayers: c.isVisibleToPlayers,
+          assignedPlayerUserId: c.assignedPlayerUserId ?? null,
+          initiative: c.initiative,
+        })),
+      });
+      return;
     }
 
     this.broadcastFallbackUpdate(partyId);
@@ -916,17 +916,15 @@ class LiveCombatHubService {
 
       if (isConnected && this.connection) {
         if (healAmount > 0) {
-          try {
-            await this.connection.invoke('ModifyHp', partyId, c.id, healAmount);
-          } catch {
-            // Continuar con el resto de héroes / limpieza de condiciones
-          }
+          await this.invokeConnected('ModifyHp', partyId, c.id, healAmount);
         }
         if (restType === 'long') {
           try {
-            await this.connection.invoke('UpdateCombatantConditions', partyId, c.id, null);
-          } catch {
-            // Fallback local si el servidor no responde
+            await this.invokeConnected('UpdateCombatantConditions', partyId, c.id, null);
+          } catch (err) {
+            if (isServerHubException(err)) {
+              throw err;
+            }
           }
         }
       }
@@ -951,12 +949,7 @@ class LiveCombatHubService {
   }
 
   private saveRawState(partyId: string, state: RawCombatState): void {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(`sparnarok_combat_${partyId}`, JSON.stringify(state));
-    } catch {
-      // no-op
-    }
+    safeLocalStorageSet(`sparnarok_combat_${partyId}`, JSON.stringify(state));
   }
 
   private broadcastFallbackUpdate(partyId: string): void {

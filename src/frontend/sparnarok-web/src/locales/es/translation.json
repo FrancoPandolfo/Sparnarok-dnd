@@ -43,6 +43,15 @@
       "title": "Documentación Arquitectónica",
       "swaggerLink": "Explorar Swagger / OpenAPI",
       "adrsLink": "Registros de Decisiones de Arquitectura (ADRs)"
+    },
+    "sections": {
+      "liveSession": "Modo Partida en Vivo",
+      "partyStash": "Botín del Grupo",
+      "weaponIngestion": "Importar Armas (CSV)",
+      "partyManager": "Gestor de Partys",
+      "partyOnboarding": "Invitación de Party",
+      "auth": "Autenticación",
+      "userProfile": "Perfil de Usuario"
     }
   },
   "bestiary": {
@@ -554,6 +563,7 @@
     "save": "Guardar",
     "close": "Cerrar",
     "loading": "Cargando...",
+    "retry": "Reintentar",
     "unsavedChangesTitle": "Cambios sin guardar",
     "unsavedChangesMessage": "Tienes cambios sin guardar en esta nota. ¿Deseas descartarlos y continuar?"
   },
@@ -569,6 +579,11 @@
     "upstreamUnavailable": "El servicio externo no está disponible en este momento.",
     "serverError": "Error interno del servidor. Intenta nuevamente más tarde.",
     "networkError": "Error de red al comunicarse con el servidor.",
+    "requestTimeout": "La solicitud tardó demasiado en responder. Intenta nuevamente.",
+    "storageQuotaExceeded": "El almacenamiento local del navegador está lleno. Algunos cambios locales podrían no guardarse.",
+    "unexpectedError": "Ocurrió un error inesperado.",
+    "clipboardCopyFailed": "No se pudo copiar al portapapeles. Copiá el enlace manualmente.",
+    "loadFailed": "No se pudieron cargar los datos. Intenta nuevamente.",
     "actionFailed": "No se pudo completar la operación.",
     "correlationIdLabel": "ID de diagnóstico",
     "confirmResetXp": "¿Estás seguro de reiniciar a 0 la experiencia acumulada de la Party?"

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import type {
@@ -22,8 +22,10 @@ import { ServerStatusBadge } from './components/ServerStatusBadge';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { ConfirmProvider } from './context/ConfirmContext';
+import { getLocalizedErrorMessage } from './utils/errorMessages';
+import { STORAGE_ERROR_EVENT } from './utils/safeStorage';
 
 const GOOGLE_CLIENT_ID =
   (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
@@ -40,6 +42,8 @@ const GOOGLE_CLIENT_ID =
 export function AppContent() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { showToast } = useToast();
+  const lastRejectionRef = useRef<{ message: string; at: number }>({ message: '', at: 0 });
 
   const [activeTab, setActiveTab] = useState<'bestiary' | 'simulation'>('bestiary');
   const [simulationCount, setSimulationCount] = useState<number>(0);
@@ -66,6 +70,51 @@ export function AppContent() {
       setIsOnboardingModalOpen(true);
     }
   }, []);
+
+  // Listeners globales de resiliencia: promesas rechazadas no capturadas y cuota de almacenamiento local
+  useEffect(() => {
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      if (reason && typeof reason === 'object' && (reason as { name?: string }).name === 'AbortError') {
+        return;
+      }
+      const resolved = getLocalizedErrorMessage(
+        reason,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'errors.unexpectedError'
+      );
+      const now = Date.now();
+      if (
+        resolved.message === lastRejectionRef.current.message &&
+        now - lastRejectionRef.current.at < 3000
+      ) {
+        return;
+      }
+      lastRejectionRef.current = { message: resolved.message, at: now };
+      showToast({
+        type: 'error',
+        message: resolved.message,
+        correlationId: resolved.correlationId,
+      });
+    };
+
+    const handleStorageError = () => {
+      showToast({
+        type: 'warning',
+        message: t(
+          'errors.storageQuotaExceeded',
+          'El almacenamiento local del navegador está lleno. Algunos cambios locales podrían no guardarse.'
+        ),
+      });
+    };
+
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    window.addEventListener(STORAGE_ERROR_EVENT, handleStorageError);
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      window.removeEventListener(STORAGE_ERROR_EVENT, handleStorageError);
+    };
+  }, [showToast, t]);
 
   // Carga inicial de criaturas, catálogo de maestrías, armas y partys (sincronizada con sesión de usuario)
   useEffect(() => {
@@ -269,23 +318,31 @@ export function AppContent() {
       </main>
 
       {/* Modal de Ingesta Masiva de Armas (CSV) */}
-      <WeaponIngestionModal
-        isOpen={isIngestionModalOpen}
-        onClose={() => setIsIngestionModalOpen(false)}
-        onUpload={async (file) => {
-          const res = await apiClient.uploadWeaponsCsv(file);
-          try {
-            const refreshedWeapons = await apiClient.getWeapons();
-            setWeapons(refreshedWeapons);
-          } catch {
-            // No bloquear el resultado de la ingesta si falla el refresco
-          }
-          return res;
-        }}
-      />
+      <AppErrorBoundary
+        sectionName={t('app.sections.weaponIngestion', 'Importar Armas (CSV)')}
+        onReset={() => setIsIngestionModalOpen(false)}
+      >
+        <WeaponIngestionModal
+          isOpen={isIngestionModalOpen}
+          onClose={() => setIsIngestionModalOpen(false)}
+          onUpload={async (file) => {
+            const res = await apiClient.uploadWeaponsCsv(file);
+            try {
+              const refreshedWeapons = await apiClient.getWeapons();
+              setWeapons(refreshedWeapons);
+            } catch {
+              // No bloquear el resultado de la ingesta si falla el refresco
+            }
+            return res;
+          }}
+        />
+      </AppErrorBoundary>
 
       {/* Modal de Modo Partida Colaborativo (Tracker de Iniciativa & Mis Notas Privadas) */}
-      <AppErrorBoundary sectionName="Live Session" onReset={() => setIsLiveSessionOpen(false)}>
+      <AppErrorBoundary
+        sectionName={t('app.sections.liveSession', 'Modo Partida en Vivo')}
+        onReset={() => setIsLiveSessionOpen(false)}
+      >
         <LiveSessionModal
           isOpen={isLiveSessionOpen}
           parties={parties}
@@ -297,44 +354,57 @@ export function AppContent() {
       </AppErrorBoundary>
 
       {/* Modal de Gestión de Partys (CRUD, Enlaces de Invitación y Lanzador) */}
-      <PartyManagerModal
-        isOpen={isPartiesModalOpen}
-        parties={parties}
-        currentUserId={user?.id}
-        currentUserDisplayName={user?.globalNickname || user?.displayName}
-        onClose={() => setIsPartiesModalOpen(false)}
-        onPartyCreated={(newParty) => {
-          setParties((prev) => [newParty, ...prev.filter((p) => p.id !== newParty.id)]);
-        }}
-        onPartyDeleted={(deletedId) => {
-          setParties((prev) => prev.filter((p) => p.id !== deletedId));
-        }}
-        onOpenLiveSession={(partyId) => {
-          setLiveSessionPartyId(partyId);
-          setIsLiveSessionOpen(true);
-        }}
-      />
+      <AppErrorBoundary
+        sectionName={t('app.sections.partyManager', 'Gestor de Partys')}
+        onReset={() => setIsPartiesModalOpen(false)}
+      >
+        <PartyManagerModal
+          isOpen={isPartiesModalOpen}
+          parties={parties}
+          currentUserId={user?.id}
+          currentUserDisplayName={user?.globalNickname || user?.displayName}
+          onClose={() => setIsPartiesModalOpen(false)}
+          onPartyCreated={(newParty) => {
+            setParties((prev) => [newParty, ...prev.filter((p) => p.id !== newParty.id)]);
+          }}
+          onPartyDeleted={(deletedId) => {
+            setParties((prev) => prev.filter((p) => p.id !== deletedId));
+          }}
+          onOpenLiveSession={(partyId) => {
+            setLiveSessionPartyId(partyId);
+            setIsLiveSessionOpen(true);
+          }}
+        />
+      </AppErrorBoundary>
 
       {/* Modal de Onboarding con Enlace de Invitación de Party */}
-      <PartyOnboardingModal
-        isOpen={isOnboardingModalOpen}
-        inviteToken={inviteToken}
-        onClose={() => {
-          setIsOnboardingModalOpen(false);
-          const url = new URL(window.location.href);
-          url.searchParams.delete('inviteToken');
-          url.searchParams.delete('joinToken');
-          window.history.replaceState({}, '', url.toString());
-        }}
-        onJoinedSuccess={(joinedParty) => {
-          setParties((prev) => [joinedParty, ...prev.filter((p) => p.id !== joinedParty.id)]);
-          setLiveSessionPartyId(joinedParty.id);
-          setIsLiveSessionOpen(true);
-        }}
-      />
+      <AppErrorBoundary
+        sectionName={t('app.sections.partyOnboarding', 'Invitación de Party')}
+        onReset={() => setIsOnboardingModalOpen(false)}
+      >
+        <PartyOnboardingModal
+          isOpen={isOnboardingModalOpen}
+          inviteToken={inviteToken}
+          onClose={() => {
+            setIsOnboardingModalOpen(false);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('inviteToken');
+            url.searchParams.delete('joinToken');
+            window.history.replaceState({}, '', url.toString());
+          }}
+          onJoinedSuccess={(joinedParty) => {
+            setParties((prev) => [joinedParty, ...prev.filter((p) => p.id !== joinedParty.id)]);
+            setLiveSessionPartyId(joinedParty.id);
+            setIsLiveSessionOpen(true);
+          }}
+        />
+      </AppErrorBoundary>
 
       {/* Modal de Botín de Grupo (Stash, Fondos y Cola de Fabricación) */}
-      <AppErrorBoundary sectionName="Party Stash" onReset={() => setIsStashModalOpen(false)}>
+      <AppErrorBoundary
+        sectionName={t('app.sections.partyStash', 'Botín del Grupo')}
+        onReset={() => setIsStashModalOpen(false)}
+      >
         <PartyStashModal
           isOpen={isStashModalOpen}
           parties={parties}

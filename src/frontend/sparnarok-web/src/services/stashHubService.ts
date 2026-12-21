@@ -23,6 +23,7 @@ export interface StashHubCallbacks {
   onDowntimeAdvanced?: (result: DowntimeAdvanceResultDto) => void;
   onStashUpdated?: (stash: PartyStashDto) => void;
   onConnectionStateChange?: (state: SignalRConnectionState) => void;
+  onError?: (err: unknown) => void;
 }
 
 /**
@@ -90,6 +91,7 @@ class StashHubService {
           await activeConn.invoke('LeavePartyGroup', this.currentPartyId);
         } catch (err) {
           console.warn('[StashHub] Error al abandonar grupo previo:', err);
+          this.callbacks?.onError?.(err);
         }
       }
       if (myGen !== this.connectionGeneration) return;
@@ -100,6 +102,7 @@ class StashHubService {
       } catch (err) {
         console.warn('[StashHub] Error al unirse al nuevo grupo de party:', err);
         this.setConnectionState('disconnected');
+        this.callbacks?.onError?.(err);
       }
       return;
     }
@@ -176,6 +179,7 @@ class StashHubService {
         } catch (err) {
           console.error('[StashHub] Error reconectando al grupo:', err);
           this.setConnectionState('disconnected');
+          this.callbacks?.onError?.(err);
         }
       }
     });
