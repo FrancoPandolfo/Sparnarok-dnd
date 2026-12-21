@@ -17,14 +17,27 @@ namespace Sparnarok.Api.Mcp;
 public interface IMcpToolExecutionHelper
 {
     /// <summary>
-    /// Valida el usuario autenticado y el scope requerido, ejecuta la operación y devuelve un <see cref="CallToolResult"/>
-    /// JSON estructurado (con <c>IsError = true</c> y sobre <see cref="McpErrorEnvelope"/> ante cualquier fallo).
+    /// Valida el usuario autenticado y que posea el scope requerido, ejecuta la operación y devuelve un <see cref="CallToolResult"/>.
     /// </summary>
     Task<CallToolResult> ExecuteAsync<T>(
         string toolName,
         string requiredScope,
         Func<McpCallerContext, CancellationToken, Task<T>> action,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Valida el usuario autenticado y que posea al menos uno de los scopes aceptados, ejecuta la operación y devuelve un <see cref="CallToolResult"/>.
+    /// </summary>
+    Task<CallToolResult> ExecuteAnyScopeAsync<T>(
+        string toolName,
+        IReadOnlyList<string> acceptedScopes,
+        Func<McpCallerContext, CancellationToken, Task<T>> action,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Valida identidad y scopes para lectura de Resources MCP (lanza <see cref="McpToolErrorException"/> si no autorizado).
+    /// </summary>
+    McpCallerContext AuthorizeCaller(params string[] acceptedScopes);
 
     /// <summary>Localiza una clave de recurso con fallback seguro.</summary>
     string Localize(string key, string fallback, params object[] args);
@@ -74,9 +87,54 @@ public sealed class McpToolExecutionHelper : IMcpToolExecutionHelper
     }
 
     /// <inheritdoc />
-    public async Task<CallToolResult> ExecuteAsync<T>(
+    public Task<CallToolResult> ExecuteAsync<T>(
         string toolName,
         string requiredScope,
+        Func<McpCallerContext, CancellationToken, Task<T>> action,
+        CancellationToken ct = default) =>
+        ExecuteAnyScopeAsync(toolName, new[] { requiredScope }, action, ct);
+
+    /// <inheritdoc />
+    public McpCallerContext AuthorizeCaller(params string[] acceptedScopes)
+    {
+        var httpContext = _httpContextAccessor.HttpContext;
+        var correlationId = httpContext?.TraceIdentifier;
+        if (string.IsNullOrWhiteSpace(correlationId))
+        {
+            correlationId = Guid.NewGuid().ToString("N");
+        }
+
+        var principal = httpContext?.User;
+        var userId = principal.GetUserId();
+
+        if (principal?.Identity?.IsAuthenticated != true || !userId.HasValue)
+        {
+            throw new McpToolErrorException(
+                "UNAUTHORIZED",
+                Localize("Mcp.Unauthorized", "Autenticación requerida para invocar herramientas MCP."),
+                correlationId);
+        }
+
+        if (acceptedScopes.Length > 0 && !acceptedScopes.Any(scope => principal.HasMcpScope(scope)))
+        {
+            var message = acceptedScopes.Length == 1
+                ? Localize("Mcp.InsufficientScope", "El token no posee el permiso requerido '{0}' para ejecutar esta herramienta.", acceptedScopes[0])
+                : Localize("Mcp.InsufficientAnyScope", "El token requiere al menos uno de los siguientes permisos: {0}.", string.Join(", ", acceptedScopes));
+
+            throw new McpToolErrorException("FORBIDDEN", message, correlationId);
+        }
+
+        return new McpCallerContext(
+            userId.Value,
+            principal.IsInRole("Admin"),
+            correlationId,
+            principal);
+    }
+
+    /// <inheritdoc />
+    public async Task<CallToolResult> ExecuteAnyScopeAsync<T>(
+        string toolName,
+        IReadOnlyList<string> acceptedScopes,
         Func<McpCallerContext, CancellationToken, Task<T>> action,
         CancellationToken ct = default)
     {
@@ -93,31 +151,10 @@ public sealed class McpToolExecutionHelper : IMcpToolExecutionHelper
 
         try
         {
-            var principal = httpContext?.User;
-            userId = principal.GetUserId();
-            tokenId = principal.GetApiTokenId();
-
-            if (principal?.Identity?.IsAuthenticated != true || !userId.HasValue)
-            {
-                throw new McpToolErrorException(
-                    "UNAUTHORIZED",
-                    Localize("Mcp.Unauthorized", "Autenticación requerida para invocar herramientas MCP."),
-                    correlationId);
-            }
-
-            if (!principal.HasMcpScope(requiredScope))
-            {
-                throw new McpToolErrorException(
-                    "FORBIDDEN",
-                    Localize("Mcp.InsufficientScope", "El token no posee el permiso requerido '{0}' para ejecutar esta herramienta.", requiredScope),
-                    correlationId);
-            }
-
-            var caller = new McpCallerContext(
-                userId.Value,
-                principal.IsInRole("Admin"),
-                correlationId,
-                principal);
+            tokenId = httpContext?.User.GetApiTokenId();
+            var caller = AuthorizeCaller(acceptedScopes.ToArray());
+            userId = caller.UserId;
+            correlationId = caller.CorrelationId;
 
             var payload = await action(caller, ct);
             stopwatch.Stop();

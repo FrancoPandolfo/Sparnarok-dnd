@@ -201,7 +201,9 @@ builder.Services.AddMcpServer(options =>
 {
     options.Stateless = true;
 })
-.WithToolsFromAssembly();
+.WithToolsFromAssembly()
+.WithResourcesFromAssembly()
+.WithPromptsFromAssembly();
 
 // 6. Validadores de Aplicación (FluentValidation)
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCreatureRequestValidator>();
