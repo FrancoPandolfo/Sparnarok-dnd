@@ -32,6 +32,7 @@ public class AuthController : ControllerBase
     private readonly IValidator<LoginRequestDto> _loginValidator;
     private readonly IValidator<GoogleLoginRequestDto> _googleLoginValidator;
     private readonly IValidator<SetPasswordRequestDto> _setPasswordValidator;
+    private readonly IMcpAccessWhitelistService? _mcpWhitelist;
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="AuthController"/>.
@@ -46,7 +47,8 @@ public class AuthController : ControllerBase
         IValidator<RegisterRequestDto>? registerValidator = null,
         IValidator<LoginRequestDto>? loginValidator = null,
         IValidator<GoogleLoginRequestDto>? googleLoginValidator = null,
-        IValidator<SetPasswordRequestDto>? setPasswordValidator = null)
+        IValidator<SetPasswordRequestDto>? setPasswordValidator = null,
+        IMcpAccessWhitelistService? mcpWhitelist = null)
     {
         _googleAuthService = googleAuthService;
         _jwtTokenService = jwtTokenService;
@@ -58,6 +60,23 @@ public class AuthController : ControllerBase
         _loginValidator = loginValidator ?? new LoginRequestValidator(localizer);
         _googleLoginValidator = googleLoginValidator ?? new GoogleLoginRequestValidator(localizer);
         _setPasswordValidator = setPasswordValidator ?? new SetPasswordRequestValidator(localizer);
+        _mcpWhitelist = mcpWhitelist;
+    }
+
+    private AuthResponseDto BuildAuthResponse(string token, ApplicationUser user)
+    {
+        var isAdmin = (User?.IsInRole("Admin") ?? false) || _jwtTokenService.IsAdminEmail(user.Email);
+        var canUseMcp = _mcpWhitelist?.IsAllowed(user.Email, isAdmin) ?? true;
+        return new AuthResponseDto(
+            token,
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            user.AvatarUrl,
+            user.HasPassword,
+            user.HasGoogleLinked,
+            user.GlobalNickname,
+            canUseMcp);
     }
 
     /// <summary>
@@ -124,14 +143,7 @@ public class AuthController : ControllerBase
 
         var token = _jwtTokenService.GenerateToken(user);
 
-        return Ok(new AuthResponseDto(
-            token,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked));
+        return Ok(BuildAuthResponse(token, user));
     }
 
     /// <summary>
@@ -206,15 +218,7 @@ public class AuthController : ControllerBase
             ? authHeader["Bearer ".Length..].Trim()
             : string.Empty;
 
-        return Ok(new AuthResponseDto(
-            currentToken,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked,
-            user.GlobalNickname));
+        return Ok(BuildAuthResponse(currentToken, user));
     }
 
     /// <summary>
@@ -301,14 +305,7 @@ public class AuthController : ControllerBase
 
         var token = _jwtTokenService.GenerateToken(user);
 
-        return Ok(new AuthResponseDto(
-            token,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked));
+        return Ok(BuildAuthResponse(token, user));
     }
 
     /// <summary>
@@ -386,15 +383,7 @@ public class AuthController : ControllerBase
             ? authHeader["Bearer ".Length..].Trim()
             : string.Empty;
 
-        return Ok(new AuthResponseDto(
-            currentToken,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked,
-            user.GlobalNickname));
+        return Ok(BuildAuthResponse(currentToken, user));
     }
 
     /// <summary>
@@ -482,15 +471,7 @@ public class AuthController : ControllerBase
             ? authHeader["Bearer ".Length..].Trim()
             : string.Empty;
 
-        return Ok(new AuthResponseDto(
-            currentToken,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked,
-            user.GlobalNickname));
+        return Ok(BuildAuthResponse(currentToken, user));
     }
 
     /// <summary>
@@ -523,14 +504,6 @@ public class AuthController : ControllerBase
             ? authHeader["Bearer ".Length..].Trim()
             : string.Empty;
 
-        return Ok(new AuthResponseDto(
-            currentToken,
-            user.Id,
-            user.Email,
-            user.DisplayName,
-            user.AvatarUrl,
-            user.HasPassword,
-            user.HasGoogleLinked,
-            user.GlobalNickname));
+        return Ok(BuildAuthResponse(currentToken, user));
     }
 }

@@ -21,15 +21,18 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
     public const string DualPolicyScheme = "JwtOrApiToken";
 
     private readonly IApiTokenService _apiTokenService;
+    private readonly IMcpAccessWhitelistService? _whitelistService;
 
     public ApiTokenAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        IApiTokenService apiTokenService)
+        IApiTokenService apiTokenService,
+        IMcpAccessWhitelistService? whitelistService = null)
         : base(options, logger, encoder)
     {
         _apiTokenService = apiTokenService;
+        _whitelistService = whitelistService;
     }
 
     /// <inheritdoc />
@@ -57,6 +60,12 @@ public class ApiTokenAuthenticationHandler : AuthenticationHandler<Authenticatio
 
         var user = validation.User;
         var token = validation.Token;
+
+        if (_whitelistService is not null && !_whitelistService.IsAllowed(user.Email, validation.IsAdmin))
+        {
+            Logger.LogWarning("Autenticación PAT rechazada: usuario '{Email}' no se encuentra en la whitelist MCP.", user.Email);
+            return AuthenticateResult.Fail("API token owner is not authorized in the MCP whitelist.");
+        }
 
         var claims = new List<Claim>
         {

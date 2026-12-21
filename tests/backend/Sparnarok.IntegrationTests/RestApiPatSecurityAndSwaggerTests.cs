@@ -179,4 +179,74 @@ public class RestApiPatSecurityAndSwaggerTests : IClassFixture<CustomWebApplicat
         json.Should().Contain("spk_live_");
         json.Should().ContainEquivalentOf("/api/v1/creatures/bulk");
     }
+
+    [Fact]
+    public async Task McpWhitelist_BlocksUnlistedUsersAllowsWhitelistedAndAdminsAndRevokesPatWhenRemoved()
+    {
+        var allowedEmail = $"wl-ok-{Guid.NewGuid():N}@sparnarok.dnd";
+        var blockedEmail = $"wl-no-{Guid.NewGuid():N}@sparnarok.dnd";
+
+        await using var wlFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Mcp:RequireWhitelist"] = "true",
+                    ["Mcp:AllowedEmails"] = allowedEmail
+                });
+            });
+        });
+
+        var allowedJwtSource = _factory.CreateAuthenticatedClient(allowedEmail, "Whitelisted User");
+        var blockedJwtSource = _factory.CreateAuthenticatedClient(blockedEmail, "Blocked User");
+        var adminJwtSource = _factory.CreateAdminClient();
+
+        // 1. Blocked user: canUseMcp=false on /me and 403 on /api/v1/tokens
+        var blockedClient = wlFactory.CreateClient();
+        blockedClient.DefaultRequestHeaders.Authorization = blockedJwtSource.DefaultRequestHeaders.Authorization;
+
+        var blockedMe = await blockedClient.GetFromJsonAsync<AuthResponseDto>("/api/auth/me", _jsonOptions);
+        blockedMe!.CanUseMcp.Should().BeFalse();
+
+        var blockedCreate = await blockedClient.PostAsJsonAsync("/api/v1/tokens", new CreateApiTokenRequestDto(
+            "Blocked Token", new[] { McpScopes.CodexRead }, 30));
+        blockedCreate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 2. Whitelisted user: canUseMcp=true, creates PAT, and accesses REST with PAT
+        var allowedClient = wlFactory.CreateClient();
+        allowedClient.DefaultRequestHeaders.Authorization = allowedJwtSource.DefaultRequestHeaders.Authorization;
+
+        var allowedMe = await allowedClient.GetFromJsonAsync<AuthResponseDto>("/api/auth/me", _jsonOptions);
+        allowedMe!.CanUseMcp.Should().BeTrue();
+
+        var pat = await IssuePatAsync(allowedClient, McpScopes.CodexRead);
+        var patClient = wlFactory.CreateClient();
+        patClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pat);
+        (await patClient.GetAsync("/api/v1/creatures")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 3. Admin user: always allowed even when not in Mcp:AllowedEmails
+        var adminClient = wlFactory.CreateClient();
+        adminClient.DefaultRequestHeaders.Authorization = adminJwtSource.DefaultRequestHeaders.Authorization;
+        var adminMe = await adminClient.GetFromJsonAsync<AuthResponseDto>("/api/auth/me", _jsonOptions);
+        adminMe!.CanUseMcp.Should().BeTrue();
+
+        // 4. Removing user from whitelist immediately invalidates their existing PAT (401)
+        await using var strictFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Mcp:RequireWhitelist"] = "true",
+                    ["Mcp:AllowedEmails"] = "someone-else@sparnarok.dnd"
+                });
+            });
+        });
+
+        var revokedPatClient = strictFactory.CreateClient();
+        revokedPatClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pat);
+        var afterRemovalResp = await revokedPatClient.GetAsync("/api/auth/me");
+        afterRemovalResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 }

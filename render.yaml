@@ -20,3 +20,7 @@ services:
         value: Production
       - key: ENABLE_SWAGGER
         value: "true"
+      - key: Mcp__RequireWhitelist
+        value: "true"
+      - key: Mcp__AllowedEmails
+        sync: false

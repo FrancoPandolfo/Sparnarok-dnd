@@ -25,17 +25,42 @@ public class ApiTokensController : ControllerBase
     private readonly IApiTokenService _tokenService;
     private readonly IValidator<CreateApiTokenRequestDto> _createValidator;
     private readonly IStringLocalizer<SharedResource>? _localizer;
+    private readonly IMcpAccessWhitelistService? _whitelistService;
 
     public ApiTokensController(
         IApiTokenRepository tokenRepository,
         IApiTokenService tokenService,
         IValidator<CreateApiTokenRequestDto> createValidator,
-        IStringLocalizer<SharedResource>? localizer = null)
+        IStringLocalizer<SharedResource>? localizer = null,
+        IMcpAccessWhitelistService? whitelistService = null)
     {
         _tokenRepository = tokenRepository;
         _tokenService = tokenService;
         _createValidator = createValidator;
         _localizer = localizer;
+        _whitelistService = whitelistService;
+    }
+
+    private ObjectResult? EnsureWhitelistedOrForbidden()
+    {
+        if (_whitelistService is null)
+        {
+            return null;
+        }
+
+        var email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+            ?? User.FindFirst("email")?.Value;
+        var isAdmin = User.IsInRole("Admin");
+
+        if (_whitelistService.IsAllowed(email, isAdmin))
+        {
+            return null;
+        }
+
+        return this.ForbiddenProblem(
+            _localizer,
+            "Mcp.AccessNotWhitelistedDetail",
+            "El acceso al Servidor MCP y Personal Access Tokens está restringido por whitelist. Solicita autorización al administrador.");
     }
 
     /// <summary>
@@ -48,6 +73,9 @@ public class ApiTokensController : ControllerBase
     {
         var userId = User.GetUserId();
         if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
+
+        var forbidden = EnsureWhitelistedOrForbidden();
+        if (forbidden is not null) return forbidden;
 
         var isAdmin = User.IsInRole("Admin");
         var catalog = McpScopes.OrderedAll
@@ -81,6 +109,9 @@ public class ApiTokensController : ControllerBase
                 "La gestión de Personal Access Tokens requiere una sesión interactiva (JWT) y no puede ejecutarse desde otro API Token.");
         }
 
+        var forbidden = EnsureWhitelistedOrForbidden();
+        if (forbidden is not null) return forbidden;
+
         var tokens = await _tokenRepository.GetByUserIdAsync(userId.Value, ct);
         var now = DateTime.UtcNow;
         var result = tokens.Select(t => ApiTokenSummaryDto.FromEntity(t, now)).ToList();
@@ -109,6 +140,9 @@ public class ApiTokensController : ControllerBase
                 "ApiTokens.JwtSessionRequiredDetail",
                 "La gestión de Personal Access Tokens requiere una sesión interactiva (JWT) y no puede ejecutarse desde otro API Token.");
         }
+
+        var forbidden = EnsureWhitelistedOrForbidden();
+        if (forbidden is not null) return forbidden;
 
         var validation = await _createValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)

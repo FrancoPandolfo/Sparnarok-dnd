@@ -188,6 +188,7 @@ builder.Services.AddSingleton<ILiveCombatManager, Sparnarok.Api.Infrastructure.S
 
 // 5.3 Servidor MCP (Model Context Protocol - Streamable HTTP en /mcp, ADR-0022)
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IMcpAccessWhitelistService, Sparnarok.Api.Infrastructure.Services.McpAccessWhitelistService>();
 builder.Services.AddScoped<Sparnarok.Api.Mcp.IMcpToolExecutionHelper, Sparnarok.Api.Mcp.McpToolExecutionHelper>();
 builder.Services.AddRateLimiter(options =>
 {
