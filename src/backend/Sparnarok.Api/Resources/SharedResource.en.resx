@@ -778,4 +778,28 @@
   <data name="Mcp.RateLimitDetail" xml:space="preserve">
     <value>You exceeded the MCP server request rate limit. Please retry in {0} seconds.</value>
   </data>
+  <data name="Validation.PageOutOfRange" xml:space="preserve">
+    <value>Page number must be greater than or equal to 1.</value>
+  </data>
+  <data name="Validation.PageSizeOutOfRange" xml:space="preserve">
+    <value>Page size must be between 1 and 500.</value>
+  </data>
+  <data name="Import.BatchEmptyTitle" xml:space="preserve">
+    <value>Empty import batch</value>
+  </data>
+  <data name="Import.BatchEmptyDetail" xml:space="preserve">
+    <value>You must include at least one creature in the import batch.</value>
+  </data>
+  <data name="Import.BatchLimitExceededTitle" xml:space="preserve">
+    <value>Batch size limit exceeded</value>
+  </data>
+  <data name="Import.BatchLimitExceededDetail" xml:space="preserve">
+    <value>Each request supports at most {0} creatures. Split your file into smaller batches.</value>
+  </data>
+  <data name="Import.CsvRowLimitTitle" xml:space="preserve">
+    <value>CSV row limit exceeded</value>
+  </data>
+  <data name="Import.CsvRowLimitDetail" xml:space="preserve">
+    <value>The CSV file exceeds the maximum allowed limit of {0} rows.</value>
+  </data>
 </root>

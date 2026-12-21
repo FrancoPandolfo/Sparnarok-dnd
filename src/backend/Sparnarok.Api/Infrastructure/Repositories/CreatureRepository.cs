@@ -38,8 +38,37 @@ public class CreatureRepository : ICreatureRepository
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
             .Where(c => c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value))
+            .OrderBy(c => c.Name)
+            .AsSplitQuery()
             .AsNoTracking()
             .ToListAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<(IReadOnlyList<Creature> Items, int TotalCount)> GetPagedAsync(
+        Guid? currentUserId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var baseQuery = _context.Creatures
+            .AsNoTracking()
+            .Where(c => c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value));
+
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        var items = await baseQuery
+            .OrderBy(c => c.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Include(c => c.Actions)
+                .ThenInclude(a => a.AssociatedMastery)
+            .Include(c => c.KnownMasteries)
+            .Include(c => c.EquippedArmor)
+            .Include(c => c.EquippedShield)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
     }
 
     /// <inheritdoc />
@@ -57,6 +86,7 @@ public class CreatureRepository : ICreatureRepository
             .Include(c => c.KnownMasteries)
             .Include(c => c.EquippedArmor)
             .Include(c => c.EquippedShield)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.Id == id && (c.OwnerUserId == null || (currentUserId.HasValue && c.OwnerUserId == currentUserId.Value)), cancellationToken);
     }
 

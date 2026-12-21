@@ -778,4 +778,28 @@
   <data name="Mcp.RateLimitDetail" xml:space="preserve">
     <value>Excediste el límite de solicitudes al servidor MCP. Intenta nuevamente en {0} segundos.</value>
   </data>
+  <data name="Validation.PageOutOfRange" xml:space="preserve">
+    <value>El número de página debe ser mayor o igual a 1.</value>
+  </data>
+  <data name="Validation.PageSizeOutOfRange" xml:space="preserve">
+    <value>El tamaño de página debe estar entre 1 y 500.</value>
+  </data>
+  <data name="Import.BatchEmptyTitle" xml:space="preserve">
+    <value>Lote de importación vacío</value>
+  </data>
+  <data name="Import.BatchEmptyDetail" xml:space="preserve">
+    <value>Debes incluir al menos una criatura en el lote a importar.</value>
+  </data>
+  <data name="Import.BatchLimitExceededTitle" xml:space="preserve">
+    <value>Límite de lote excedido</value>
+  </data>
+  <data name="Import.BatchLimitExceededDetail" xml:space="preserve">
+    <value>Cada solicitud admite como máximo {0} criaturas. Divide el archivo en lotes más pequeños.</value>
+  </data>
+  <data name="Import.CsvRowLimitTitle" xml:space="preserve">
+    <value>Límite de filas CSV excedido</value>
+  </data>
+  <data name="Import.CsvRowLimitDetail" xml:space="preserve">
+    <value>El archivo CSV supera el límite máximo permitido de {0} filas.</value>
+  </data>
 </root>

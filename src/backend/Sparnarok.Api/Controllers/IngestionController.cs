@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
+using Sparnarok.Api.Application.Exceptions;
 using Sparnarok.Api.Application.Interfaces;
 using Sparnarok.Api.Domain.Entities;
 using Sparnarok.Api.Infrastructure.Persistence;
@@ -62,6 +64,7 @@ public class IngestionController : ControllerBase
     /// <response code="401">Si el usuario no está autenticado.</response>
     /// <response code="403">Si el usuario no posee privilegios de administrador para modificar el catálogo global.</response>
     [Authorize(Policy = "AdminOnly")]
+    [EnableRateLimiting("BulkImportPerUser")]
     [HttpPost("weapons")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(5 * 1024 * 1024)]
@@ -91,10 +94,20 @@ public class IngestionController : ControllerBase
                 file.FileName);
         }
 
-        await using var stream = file.OpenReadStream();
-        var result = await _weaponIngestionService.IngestWeaponsAsync(stream, ct);
-
-        return Ok(result);
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var result = await _weaponIngestionService.IngestWeaponsAsync(stream, ct);
+            return Ok(result);
+        }
+        catch (CsvRowLimitExceededException ex)
+        {
+            return this.BadRequestProblem(
+                _localizer,
+                "Import.CsvRowLimitTitle", "Límite de filas CSV excedido",
+                "Import.CsvRowLimitDetail", "El archivo CSV supera el límite máximo permitido de {0} filas.",
+                ex.MaxRows);
+        }
     }
 
     /// <summary>
@@ -136,6 +149,7 @@ public class IngestionController : ControllerBase
     /// <response code="401">Si el usuario no está autenticado.</response>
     /// <response code="403">Si el usuario no posee privilegios de administrador para modificar el catálogo global.</response>
     [Authorize(Policy = "AdminOnly")]
+    [EnableRateLimiting("BulkImportPerUser")]
     [HttpPost("armors")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(5 * 1024 * 1024)]
@@ -165,10 +179,20 @@ public class IngestionController : ControllerBase
                 file.FileName);
         }
 
-        await using var stream = file.OpenReadStream();
-        var result = await _armorIngestionService.IngestArmorsAsync(stream, ct);
-
-        return Ok(result);
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var result = await _armorIngestionService.IngestArmorsAsync(stream, ct);
+            return Ok(result);
+        }
+        catch (CsvRowLimitExceededException ex)
+        {
+            return this.BadRequestProblem(
+                _localizer,
+                "Import.CsvRowLimitTitle", "Límite de filas CSV excedido",
+                "Import.CsvRowLimitDetail", "El archivo CSV supera el límite máximo permitido de {0} filas.",
+                ex.MaxRows);
+        }
     }
 
     /// <summary>
@@ -197,6 +221,7 @@ public class IngestionController : ControllerBase
     /// <response code="401">Si el usuario no está autenticado.</response>
     /// <response code="403">Si el usuario no posee privilegios de administrador para sincronizar el catálogo global.</response>
     [Authorize(Policy = "AdminOnly")]
+    [EnableRateLimiting("BulkImportPerUser")]
     [HttpPost("open5e/monsters/sync")]
     [ProducesResponseType(typeof(IngestionResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]

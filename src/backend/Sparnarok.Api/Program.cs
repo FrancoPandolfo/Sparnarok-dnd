@@ -214,6 +214,28 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    var importPermitLimit = Math.Max(1, builder.Configuration.GetValue<int>("Import:RateLimitPermitLimit", 10));
+    var importWindowSeconds = Math.Max(1, builder.Configuration.GetValue<int>("Import:RateLimitWindowSeconds", 60));
+
+    options.AddPolicy("BulkImportPerUser", httpContext =>
+    {
+        var partitionKey =
+            Sparnarok.Api.Application.Extensions.ClaimsPrincipalExtensions.GetUserId(httpContext.User)?.ToString()
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            $"import:{partitionKey}",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = importPermitLimit,
+                Window = TimeSpan.FromSeconds(importWindowSeconds),
+                QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
     options.OnRejected = async (context, ct) =>
     {
         var httpContext = context.HttpContext;
@@ -324,7 +346,8 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowCredentials()
+              .WithExposedHeaders("X-Total-Count", "X-Correlation-Id");
     });
 });
 

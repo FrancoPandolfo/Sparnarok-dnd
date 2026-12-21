@@ -62,3 +62,19 @@ public record UpdateCreatureRequestDto(
     int ShieldBonus,
     bool AllowsDexterityModifier,
     int? MaxDexterityModifier);
+
+/// <summary>
+/// Solicitud de importación por lotes de criaturas hacia el Bestiario (máx. 200 por solicitud).
+/// </summary>
+public record BulkImportCreaturesRequestDto(
+    IReadOnlyList<CreateCreatureRequestDto> Creatures);
+
+/// <summary>
+/// Resultado consolidado de una importación por lotes de criaturas, incluyendo errores parciales por ítem.
+/// </summary>
+public record BulkImportCreaturesResponseDto(
+    int Processed,
+    int Inserted,
+    int Failed,
+    IReadOnlyList<string> Errors,
+    IReadOnlyList<CreatureResponseDto> Creatures);

@@ -19,6 +19,15 @@ public interface ICreatureRepository
     Task<IReadOnlyList<Creature>> GetAllAsync(Guid? currentUserId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Obtiene una página de criaturas visibles para el usuario actual junto con el total disponible.
+    /// </summary>
+    Task<(IReadOnlyList<Creature> Items, int TotalCount)> GetPagedAsync(
+        Guid? currentUserId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Obtiene una criatura por su identificador único incluyendo sus acciones y maestrías asociadas.
     /// </summary>
     Task<Creature?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
