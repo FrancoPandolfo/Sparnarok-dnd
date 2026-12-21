@@ -682,4 +682,19 @@
   <data name="Validation.EquipmentSlugInvalid" xml:space="preserve">
     <value>El identificador de equipamiento debe contener únicamente letras minúsculas, números y guiones.</value>
   </data>
+  <data name="CombatMaxCombatantsExceeded" xml:space="preserve">
+    <value>El número de combatientes excede el límite máximo permitido por sesión.</value>
+  </data>
+  <data name="InvalidCombatantName" xml:space="preserve">
+    <value>Cada combatiente debe tener un nombre válido de hasta 150 caracteres.</value>
+  </data>
+  <data name="CombatNotInitialized" xml:space="preserve">
+    <value>El combate no ha sido inicializado para esta Party.</value>
+  </data>
+  <data name="CombatNotActive" xml:space="preserve">
+    <value>El combate no está activo o no tiene combatientes.</value>
+  </data>
+  <data name="StashPersistenceFailed" xml:space="preserve">
+    <value>No se pudo consultar la Party para conectarse al alijo en tiempo real.</value>
+  </data>
 </root>

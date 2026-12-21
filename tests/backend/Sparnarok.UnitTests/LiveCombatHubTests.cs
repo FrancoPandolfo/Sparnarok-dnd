@@ -1202,6 +1202,132 @@ public class LiveCombatHubTests
         manager.GetState(endedPartyId).Should().BeNull();
         manager.GetState(activePartyId).Should().NotBeNull();
     }
+
+    [Fact]
+    public void BroadcastCombatStateAsync_IsNotExposedAsPublicHubMethod()
+    {
+        var publicMethod = typeof(LiveCombatHub).GetMethod(
+            "BroadcastCombatStateAsync",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+        publicMethod.Should().BeNull("BroadcastCombatStateAsync no debe ser invocable públicamente por clientes SignalR.");
+    }
+
+    [Fact]
+    public async Task InitializeCombat_WithBlankCombatantNameOrExcessiveCount_ThrowsBadRequestHubException()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+        var context = Substitute.For<HubCallerContext>();
+        context.Items.Returns(new Dictionary<object, object?> { ["Role"] = "DungeonMaster" });
+
+        var hub = new LiveCombatHub(manager)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        var blankNameReq = new InitializeLiveCombatRequest("Party", [
+            new InitializeLiveCombatantRequest(Guid.NewGuid(), "   ", 10, 12, false, true, null, 10)
+        ]);
+        await FluentActions.Awaiting(() => hub.InitializeCombat(partyId.ToString(), blankNameReq))
+            .Should().ThrowAsync<HubException>().WithMessage("*BAD_REQUEST*");
+
+        var oversizedList = Enumerable.Range(0, LiveCombatHub.MaxCombatantsPerSession + 1)
+            .Select(i => new InitializeLiveCombatantRequest(Guid.NewGuid(), $"Mob {i}", 10, 12, false, true, null, 10))
+            .ToList();
+        await FluentActions.Awaiting(() => hub.InitializeCombat(partyId.ToString(), new InitializeLiveCombatRequest("Party", oversizedList)))
+            .Should().ThrowAsync<HubException>().WithMessage("*BAD_REQUEST*");
+    }
+
+    [Fact]
+    public async Task JoinEncounter_WhenPartyMissingOrRepoFails_ThrowsStructuredCodePrefixedHubExceptions()
+    {
+        var userId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+
+        var partyRepo = Substitute.For<Sparnarok.Api.Application.Interfaces.IPartyRepository>();
+        partyRepo.GetByIdAsync(partyId, Arg.Any<CancellationToken>()).Returns((Sparnarok.Api.Domain.Entities.Party?)null);
+
+        var serviceProvider = Substitute.For<IServiceProvider>();
+        serviceProvider.GetService(typeof(Sparnarok.Api.Application.Interfaces.IPartyRepository)).Returns(partyRepo);
+        var scope = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+        scope.ServiceProvider.Returns(serviceProvider);
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactory.CreateScope().Returns(scope);
+
+        var claims = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity([
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, userId.ToString())
+            ], "TestAuth"));
+        var context = Substitute.For<HubCallerContext>();
+        context.User.Returns(claims);
+
+        var hub = new LiveCombatHub(manager, scopeFactory)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        var dto = new LiveCombatantPlayerDto(Guid.NewGuid(), "Hero", 15, true, 30, 30, "Healthy", null);
+        await FluentActions.Awaiting(() => hub.JoinEncounter(partyId.ToString(), dto))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+
+        partyRepo.GetByIdAsync(partyId, Arg.Any<CancellationToken>())
+            .Returns<Sparnarok.Api.Domain.Entities.Party?>(_ => throw new InvalidOperationException("DB offline"));
+        await FluentActions.Awaiting(() => hub.JoinEncounter(partyId.ToString(), dto))
+            .Should().ThrowAsync<HubException>().WithMessage("[PERSISTENCE_ERROR]*");
+    }
+
+    [Fact]
+    public async Task ForceAddPartyMemberToCombat_WhenAnonymousInQuickSession_ThrowsForbiddenHubException()
+    {
+        var manager = new LiveCombatManager();
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        var context = Substitute.For<HubCallerContext>();
+        context.Items.Returns(new Dictionary<object, object?> { ["Role"] = "DungeonMaster" });
+        context.User.Returns(new System.Security.Claims.ClaimsPrincipal());
+
+        var hub = new LiveCombatHub(manager, scopeFactory)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        await FluentActions.Awaiting(() => hub.ForceAddPartyMemberToCombat("quick-session", Guid.NewGuid().ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[FORBIDDEN]*");
+    }
+
+    [Fact]
+    public async Task CombatMutations_WhenCombatOrCombatantDoesNotExist_ThrowNotFoundHubException()
+    {
+        var partyId = Guid.NewGuid();
+        var manager = new LiveCombatManager();
+        var context = Substitute.For<HubCallerContext>();
+        context.Items.Returns(new Dictionary<object, object?> { ["PartyId"] = partyId, ["Role"] = "DungeonMaster" });
+
+        var hub = new LiveCombatHub(manager)
+        {
+            Clients = Substitute.For<IHubCallerClients>(),
+            Context = context
+        };
+
+        await FluentActions.Awaiting(() => hub.ModifyHp(partyId.ToString(), Guid.NewGuid(), -5))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+
+        await FluentActions.Awaiting(() => hub.RemoveCombatant(partyId.ToString(), Guid.NewGuid().ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+
+        await FluentActions.Awaiting(() => hub.StartCombat(partyId.ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+
+        await FluentActions.Awaiting(() => hub.NextTurn(partyId.ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+
+        await FluentActions.Awaiting(() => hub.EndCombat(partyId.ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[NOT_FOUND]*");
+    }
 }
 
 

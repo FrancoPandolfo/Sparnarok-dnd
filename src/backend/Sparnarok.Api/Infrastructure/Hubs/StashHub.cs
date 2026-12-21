@@ -61,12 +61,22 @@ public class StashHub : Hub
                 throw CreateHubException("FORBIDDEN", "StashAccessDenied", "No tienes autorización para acceder al alijo de esta Party.");
             }
 
-            using var scope = _scopeFactory.CreateScope();
-            var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
-            var party = await partyRepo.GetByIdAsync(id);
+            Sparnarok.Api.Domain.Entities.Party? party;
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
+                party = await partyRepo.GetByIdAsync(id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error de persistencia al consultar la Party {PartyId} en StashHub.", id);
+                throw CreateHubException("PERSISTENCE_ERROR", "StashPersistenceFailed", "No se pudo consultar la Party para conectarse al alijo en tiempo real.");
+            }
+
             if (party == null)
             {
-                throw CreateHubException("NOT_FOUND", "Errors.NotFoundDetail", "El recurso solicitado no existe.");
+                throw CreateHubException("NOT_FOUND", "PartyNotFoundTitle", "Party no encontrada.");
             }
 
             var isMember = party.OwnerUserId == userId.Value ||

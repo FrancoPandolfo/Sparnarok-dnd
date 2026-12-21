@@ -682,4 +682,19 @@
   <data name="Validation.EquipmentSlugInvalid" xml:space="preserve">
     <value>Equipment identifier must contain only lowercase letters, numbers, and hyphens.</value>
   </data>
+  <data name="CombatMaxCombatantsExceeded" xml:space="preserve">
+    <value>The number of combatants exceeds the maximum allowed per session.</value>
+  </data>
+  <data name="InvalidCombatantName" xml:space="preserve">
+    <value>Each combatant must have a valid name of up to 150 characters.</value>
+  </data>
+  <data name="CombatNotInitialized" xml:space="preserve">
+    <value>Combat has not been initialized for this Party.</value>
+  </data>
+  <data name="CombatNotActive" xml:space="preserve">
+    <value>Combat is not active or has no combatants.</value>
+  </data>
+  <data name="StashPersistenceFailed" xml:space="preserve">
+    <value>Could not query the Party to connect to the real-time stash.</value>
+  </data>
 </root>
