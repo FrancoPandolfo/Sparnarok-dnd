@@ -168,4 +168,39 @@ public class StashHubTests
             Arg.Is<object?[]>(args => args.Length == 1 && ReferenceEquals(args[0], fundDto)),
             default);
     }
+
+    [Fact]
+    public async Task JoinPartyGroup_WhenDatabaseThrows_ThrowsPersistenceErrorHubException()
+    {
+        var partyId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        var partyRepo = Substitute.For<Sparnarok.Api.Application.Interfaces.IPartyRepository>();
+        partyRepo.GetByIdAsync(partyId, Arg.Any<CancellationToken>())
+            .Returns<Sparnarok.Api.Domain.Entities.Party?>(_ => throw new InvalidOperationException("DB unreachable"));
+
+        var serviceProvider = Substitute.For<IServiceProvider>();
+        serviceProvider.GetService(typeof(Sparnarok.Api.Application.Interfaces.IPartyRepository)).Returns(partyRepo);
+        var scope = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+        scope.ServiceProvider.Returns(serviceProvider);
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactory.CreateScope().Returns(scope);
+
+        var claims = new System.Security.Claims.ClaimsPrincipal(
+            new System.Security.Claims.ClaimsIdentity([
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, userId.ToString())
+            ], "TestAuth"));
+        var context = Substitute.For<HubCallerContext>();
+        context.ConnectionId.Returns("conn-err");
+        context.User.Returns(claims);
+
+        var hub = new StashHub(scopeFactory)
+        {
+            Context = context,
+            Groups = Substitute.For<IGroupManager>()
+        };
+
+        await FluentActions.Awaiting(() => hub.JoinPartyGroup(partyId.ToString()))
+            .Should().ThrowAsync<HubException>().WithMessage("[PERSISTENCE_ERROR]*");
+    }
 }
