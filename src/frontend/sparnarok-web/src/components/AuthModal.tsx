@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -17,6 +19,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   initialTab = 'login',
 }) => {
+  const { t } = useTranslation();
   const { loginConventional, registerConventional, loginWithGoogle } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'login' | 'register'>(initialTab);
@@ -54,7 +57,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       if (activeTab === 'login') {
         if (!email.trim() || !password) {
-          setErrorMessage('Por favor, ingresa tu correo y contraseña.');
+          setErrorMessage(t('auth.errors.emailAndPasswordRequired', 'Por favor, ingresa tu correo y contraseña.'));
           setIsSubmitting(false);
           return;
         }
@@ -62,20 +65,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         handleClose();
       } else {
         if (!displayName.trim() || !email.trim() || !password) {
-          setErrorMessage('Todos los campos son obligatorios.');
+          setErrorMessage(t('auth.errors.allFieldsRequired', 'Todos los campos son obligatorios.'));
           setIsSubmitting(false);
           return;
         }
         if (password.length < 6) {
-          setErrorMessage('La contraseña debe contener al menos 6 caracteres.');
+          setErrorMessage(t('auth.errors.passwordMinLength', 'La contraseña debe contener al menos 6 caracteres.'));
           setIsSubmitting(false);
           return;
         }
         await registerConventional(email.trim(), password, displayName.trim());
         handleClose();
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Ocurrió un error en la autenticación.');
+    } catch (err: unknown) {
+      setErrorMessage(
+        getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'auth.errors.authenticationFailed'
+        ).message
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -87,8 +96,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setIsSubmitting(true);
         await loginWithGoogle(credentialResponse.credential);
         handleClose();
-      } catch (err: any) {
-        setErrorMessage(err.message || 'Error al validar credencial de Google.');
+      } catch (err: unknown) {
+        setErrorMessage(
+          getLocalizedErrorMessage(
+            err,
+            (key, fallback) => t(key, { defaultValue: fallback }),
+            'auth.errors.googleValidationFailed'
+          ).message
+        );
       } finally {
         setIsSubmitting(false);
       }
@@ -97,7 +112,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleGoogleError = () => {
     setGoogleError(
-      'Google bloqueó el origen local (Error 401: no registered origin). Agrega http://localhost:5173 en Orígenes de JavaScript autorizados en tu consola de Google Cloud, o usa el botón de prueba de desarrollo debajo.'
+      t(
+        'auth.errors.googleOriginBlocked',
+        'Google bloqueó el origen local (Error 401: no registered origin). Agrega http://localhost:5173 en Orígenes de JavaScript autorizados en tu consola de Google Cloud, o usa el botón de prueba de desarrollo debajo.'
+      )
     );
   };
 
@@ -109,8 +127,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         `mock-google-token:${email || 'adventurer@sparnarok.dnd'}:${displayName || 'Aventurero del Códice'}:sub-12345:https://lh3.googleusercontent.com/a/default-user=s96-c`
       );
       handleClose();
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Error al iniciar sesión de desarrollo.');
+    } catch (err: unknown) {
+      setErrorMessage(
+        getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'auth.errors.devLoginFailed'
+        ).message
+      );
     } finally {
       setIsSubmitting(false);
     }

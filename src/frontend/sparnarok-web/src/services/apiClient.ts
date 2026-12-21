@@ -1315,7 +1315,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
     const found = inMemoryCreatures.find((c) => c.id === id);
@@ -2283,7 +2291,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2320,7 +2336,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2391,7 +2415,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2606,7 +2638,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2699,7 +2739,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2862,7 +2910,15 @@ export const apiClient = {
       if (response.ok) {
         return await response.json();
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar el alijo de la party.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 
@@ -2886,7 +2942,15 @@ export const apiClient = {
         }
         return data;
       }
-    } catch {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.headers.get('content-type') ?? '').includes('application/problem+json')
+      ) {
+        throw await parseApiError(response, 'Error al cargar las notas de sesión.');
+      }
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
       // Fallback local
     }
 

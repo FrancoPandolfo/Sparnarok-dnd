@@ -17,6 +17,7 @@ import { apiClient, ApiHttpError } from '../services/apiClient';
 import { stashHubService } from '../services/stashHubService';
 import type { SignalRConnectionState } from '../services/liveCombatHubService';
 import { useToast } from '../context/ToastContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
 import {
   downloadStashFile,
   formatPartyStashJson,
@@ -228,6 +229,7 @@ export function PartyStashModal({
   const [suggestions, setSuggestions] = useState<ReferenceItemSummaryDto[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -235,6 +237,7 @@ export function PartyStashModal({
   const loadInitialData = useCallback(async () => {
     if (!activePartyId) return;
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [stashData, logsData] = await Promise.all([
         apiClient.getPartyStash(activePartyId),
@@ -255,12 +258,22 @@ export function PartyStashModal({
         setCraftingQueue(stashData.craftingQueue);
       }
       setActivityLogs(logsData);
-    } catch {
-      // Ignorar fallback
+    } catch (err) {
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'errors.loadFailed'
+      );
+      setLoadError(resolved.message);
+      showToast({
+        type: 'error',
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
+      });
     } finally {
       setIsLoading(false);
     }
-  }, [activePartyId]);
+  }, [activePartyId, showToast, t]);
 
   // Suscripción a eventos en tiempo real con SignalR
   useEffect(() => {
@@ -320,12 +333,20 @@ export function PartyStashModal({
       onConnectionStateChange: (nextState) => {
         setConnectionState(nextState);
       },
+      onError: (err) => {
+        const resolved = getLocalizedErrorMessage(
+          err,
+          (key, fallback) => t(key, { defaultValue: fallback }),
+          'errors.actionFailed'
+        );
+        showToast({ type: 'error', message: resolved.message, correlationId: resolved.correlationId });
+      },
     });
 
     return () => {
       stashHubService.stopConnection();
     };
-  }, [isOpen, activePartyId, loadInitialData]);
+  }, [isOpen, activePartyId, loadInitialData, showToast]);
 
   // Recalcular peso acumulado de forma reactiva sin efectos secundarios dentro de updaters
   useEffect(() => {
@@ -731,6 +752,31 @@ export function PartyStashModal({
             {t('stash.tabLogs', '📜 Historial / Auditoría')}
           </button>
         </nav>
+
+        {loadError && (
+          <div
+            className="form-error-banner"
+            role="alert"
+            data-testid="stash-load-error"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              margin: '0.75rem 1rem 0',
+            }}
+          >
+            <span>⚠️ {loadError}</span>
+            <button
+              type="button"
+              id="stash-load-retry-btn"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void loadInitialData()}
+            >
+              {t('common.retry', 'Reintentar')}
+            </button>
+          </div>
+        )}
 
         {/* -------------------- TAB 1: STASH & MONEDAS -------------------- */}
         {activeTab === 'stash' && (

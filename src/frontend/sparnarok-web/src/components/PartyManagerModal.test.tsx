@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { PartyManagerModal } from './PartyManagerModal';
+import { ToastProvider } from '../context/ToastContext';
 import { apiClient } from '../services/apiClient';
 import type { PartyResponseDto } from '../types/partyEncounter';
 
@@ -136,8 +137,8 @@ describe('PartyManagerModal Component Suite', () => {
     });
   });
 
-  it('copies invite link to clipboard with feedback', () => {
-    const writeTextSpy = vi.fn();
+  it('copies invite link to clipboard with feedback', async () => {
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, {
       clipboard: {
         writeText: writeTextSpy,
@@ -159,7 +160,37 @@ describe('PartyManagerModal Component Suite', () => {
     expect(writeTextSpy).toHaveBeenCalledWith(
       expect.stringContaining('?inviteToken=invite-alpha-token')
     );
-    expect(screen.getByText('✓ Enlace Copiado')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('✓ Enlace Copiado')).toBeInTheDocument();
+    });
+  });
+
+  it('shows error toast and does not mark link copied when clipboard write fails', async () => {
+    const writeTextSpy = vi.fn().mockRejectedValue(new Error('Permission denied'));
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: writeTextSpy,
+      },
+    });
+
+    render(
+      <ToastProvider>
+        <PartyManagerModal
+          isOpen={true}
+          onClose={vi.fn()}
+          parties={mockParties}
+          currentUserId="user-1"
+        />
+      </ToastProvider>
+    );
+
+    const copyBtn = screen.getAllByRole('button', { name: /Copiar Enlace/i })[0];
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('toast-error')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('✓ Enlace Copiado')).not.toBeInTheDocument();
   });
 
   it('allows owner to delete a party with confirmation', async () => {

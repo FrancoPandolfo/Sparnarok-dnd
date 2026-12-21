@@ -98,7 +98,7 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('El nombre de la criatura es obligatorio.');
+      setError(t('bestiary.formErrors.creatureNameRequired', 'El nombre de la criatura es obligatorio.'));
       return;
     }
 
@@ -127,7 +127,11 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
       });
       handleClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error al registrar la criatura.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('bestiary.formErrors.creatureSaveFailed', 'Error al registrar la criatura.')
+      );
     } finally {
       setIsSubmitting(false);
     }

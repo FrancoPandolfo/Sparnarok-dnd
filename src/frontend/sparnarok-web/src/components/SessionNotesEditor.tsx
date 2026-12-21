@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
+import { getLocalizedErrorMessage } from '../utils/errorMessages';
+import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 import type { SessionNoteResponseDto } from '../types/liveCombat';
 
 export interface SessionNotesEditorProps {
@@ -28,14 +30,16 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
   const [savedContent, setSavedContent] = useState<string>('');
   const [previewMode, setPreviewMode] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const loadNotes = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       if (isQuickMode) {
         if (typeof window !== 'undefined') {
-          const raw = window.localStorage.getItem('sparnarok_session_notes_quick');
+          const raw = safeLocalStorageGet('sparnarok_session_notes_quick');
           const localNotes: SessionNoteResponseDto[] = raw ? JSON.parse(raw) : [];
           setNotes(localNotes);
           if (localNotes.length > 0) {
@@ -79,10 +83,16 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       }
     } catch (err) {
       console.error('[SessionNotes] Error cargando notas:', err);
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'errors.loadFailed'
+      );
+      setLoadError(resolved.message);
       showToast({
         type: 'error',
-        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
-        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
       });
     } finally {
       setIsLoading(false);
@@ -145,7 +155,7 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
             n.id === selectedNoteId ? { ...n, title: title.trim(), content: content.trim(), updatedAt: now } : n
           );
           setNotes(updated);
-          window.localStorage.setItem('sparnarok_session_notes_quick', JSON.stringify(updated));
+          safeLocalStorageSet('sparnarok_session_notes_quick', JSON.stringify(updated));
         } else {
           const newNote: SessionNoteResponseDto = {
             id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `local-${Date.now()}`,
@@ -159,7 +169,7 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
           const updated = [newNote, ...notes];
           setNotes(updated);
           setSelectedNoteId(newNote.id);
-          window.localStorage.setItem('sparnarok_session_notes_quick', JSON.stringify(updated));
+          safeLocalStorageSet('sparnarok_session_notes_quick', JSON.stringify(updated));
         }
         setSavedTitle(title.trim());
         setSavedContent(content.trim());
@@ -191,10 +201,15 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       }
     } catch (err) {
       console.error('[SessionNotes] Error guardando nota:', err);
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'errors.actionFailed'
+      );
       showToast({
         type: 'error',
-        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
-        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
       });
     } finally {
       setIsLoading(false);
@@ -214,7 +229,7 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       if (isQuickMode) {
         const remaining = notes.filter((n) => n.id !== noteId);
         setNotes(remaining);
-        window.localStorage.setItem('sparnarok_session_notes_quick', JSON.stringify(remaining));
+        safeLocalStorageSet('sparnarok_session_notes_quick', JSON.stringify(remaining));
         if (remaining.length > 0) {
           setSelectedNoteId(remaining[0].id);
           setTitle(remaining[0].title);
@@ -243,10 +258,15 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
       }
     } catch (err) {
       console.error('[SessionNotes] Error eliminando nota:', err);
+      const resolved = getLocalizedErrorMessage(
+        err,
+        (key, fallback) => t(key, { defaultValue: fallback }),
+        'errors.actionFailed'
+      );
       showToast({
         type: 'error',
-        message: err instanceof Error ? err.message : t('errors.actionFailed', 'No se pudo completar la operación.'),
-        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+        message: resolved.message,
+        correlationId: resolved.correlationId ?? (err instanceof ApiHttpError ? err.correlationId : undefined),
       });
     }
   };
@@ -339,6 +359,31 @@ export const SessionNotesEditor: React.FC<SessionNotesEditorProps> = ({ partyId 
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{ width: '100%', fontSize: '0.8rem', padding: '0.3rem 0.5rem' }}
             />
+          </div>
+        )}
+
+        {loadError && (
+          <div
+            className="form-error-banner"
+            role="alert"
+            data-testid="notes-load-error"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+              margin: '0.5rem',
+              fontSize: '0.82rem',
+            }}
+          >
+            <span>⚠️ {loadError}</span>
+            <button
+              type="button"
+              id="notes-load-retry-btn"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void loadNotes()}
+            >
+              {t('common.retry', 'Reintentar')}
+            </button>
           </div>
         )}
 

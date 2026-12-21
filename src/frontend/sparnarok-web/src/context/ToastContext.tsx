@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -32,6 +33,7 @@ const defaultToastContext: ToastContextType = {
 export const ToastContext = createContext<ToastContextType>(defaultToastContext);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useTranslation();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Map<string, number>>(new Map());
 
@@ -82,7 +84,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           className="toast-container"
           role="region"
           aria-live="polite"
-          aria-label="Notificaciones"
+          aria-label={t('common.notifications', 'Notificaciones')}
         >
           {toasts.map((toast) => (
             <div
@@ -95,14 +97,16 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 {toast.title && <strong className="toast-title">{toast.title}</strong>}
                 <p className="toast-message">{toast.message}</p>
                 {toast.correlationId && (
-                  <span className="toast-correlation-id">ID: {toast.correlationId}</span>
+                  <span className="toast-correlation-id">
+                    {t('errors.correlationIdLabel', 'ID de diagnóstico')}: {toast.correlationId}
+                  </span>
                 )}
               </div>
               <button
                 type="button"
                 className="toast-close-btn"
                 onClick={() => dismissToast(toast.id)}
-                aria-label="Cerrar notificación"
+                aria-label={t('common.dismissNotification', 'Cerrar notificación')}
               >
                 ✕
               </button>

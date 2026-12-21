@@ -19,3 +19,10 @@
    - En footers de modales y formularios (`.modal-actions`, `.form-actions-footer`), botones de cancelación/secundarios a la izquierda y botones primarios/confirmación a la derecha. En pantallas móviles, colapsan invirtiéndose verticalmente (`column-reverse`).
 4. **Calidad de Código y Pre-Commit:**
    - Ejecutar `npm run lint:css` en `src/frontend/sparnarok-web`. Husky y lint-staged bloquean automáticamente cualquier commit que rompa reglas de CSS o formato.
+
+## Manejo de Errores y Resiliencia Obligatorio en Planes y Features (ADR-0021)
+- Todo plan, feature o fix debe diseñar e incluir explícitamente el manejo de errores desde el inicio:
+  - **Backend HTTP:** respuestas RFC 7807 (`ProblemDetails` / `ValidationProblemDetails`) localizadas vía `IStringLocalizer<SharedResource>` (`es`/`en`), validadores FluentValidation completos y manejo explícito de fallos de red/upstream (`UpstreamServiceException`, `CancellationToken`).
+  - **Backend SignalR:** `HubException` estructurados (`[CODE] mensaje localizado`), sin no-ops ni retornos silenciosos.
+  - **Frontend:** cero `catch` silenciosos ni `alert()`/`window.confirm()`, uso de `fetchWithTimeout`, `safeLocalStorage*`, `getLocalizedErrorMessage`, toasts/estados de error con botón Reintentar y `AppErrorBoundary`.
+  - **Verificación:** cubrir caminos de error con tests unitarios, integración y/o E2E y paridad I18N (`es`/`en`).

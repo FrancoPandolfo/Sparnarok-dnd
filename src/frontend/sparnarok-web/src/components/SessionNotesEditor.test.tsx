@@ -3,14 +3,18 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SessionNotesEditor } from './SessionNotesEditor';
 import { apiClient } from '../services/apiClient';
 
-vi.mock('../services/apiClient', () => ({
-  apiClient: {
-    getSessionNotes: vi.fn(),
-    createSessionNote: vi.fn(),
-    updateSessionNote: vi.fn(),
-    deleteSessionNote: vi.fn(),
-  },
-}));
+vi.mock('../services/apiClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/apiClient')>();
+  return {
+    ...actual,
+    apiClient: {
+      getSessionNotes: vi.fn(),
+      createSessionNote: vi.fn(),
+      updateSessionNote: vi.fn(),
+      deleteSessionNote: vi.fn(),
+    },
+  };
+});
 
 describe('SessionNotesEditor Component Suite', () => {
   beforeEach(() => {
@@ -110,6 +114,25 @@ describe('SessionNotesEditor Component Suite', () => {
     await waitFor(() => {
       expect(screen.getByPlaceholderText(/Título de la nota/i)).toHaveValue('');
       expect(screen.getByPlaceholderText(/Escribe tus notas en formato Markdown/i)).toHaveValue('');
+    });
+  });
+
+  it('renders inline load error banner with Retry button and recovers on retry', async () => {
+    vi.mocked(apiClient.getSessionNotes)
+      .mockRejectedValueOnce(new Error('Fallo temporal cargando notas'))
+      .mockResolvedValueOnce(mockNotes);
+
+    render(<SessionNotesEditor partyId="party-1" />);
+
+    const errorBanner = await screen.findByTestId('notes-load-error');
+    expect(errorBanner).toHaveTextContent('Fallo temporal cargando notas');
+
+    const retryBtn = document.getElementById('notes-load-retry-btn')!;
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('notes-load-error')).not.toBeInTheDocument();
+      expect(screen.getByText('Sesión 1: Emboscada')).toBeInTheDocument();
     });
   });
 });

@@ -82,7 +82,11 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
       onHeroSaved(hero);
       handleClose();
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error al guardar el héroe custom.');
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : t('simulation.customHeroModal.saveFailed', 'Error al guardar el héroe custom.')
+      );
     } finally {
       setIsSubmitting(false);
     }

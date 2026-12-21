@@ -157,6 +157,15 @@
       "description": "Operational effect description",
       "submit": "Incorporate Action",
       "cancel": "Cancel"
+    },
+    "searchingSrd": "Searching and ingesting creatures from Open5e SRD...",
+    "searchingCreatures": "Searching creatures...",
+    "searchingCodex": "Querying Codex and translating creatures from Open5e SRD...",
+    "formErrors": {
+      "actionNameRequired": "Action name is required.",
+      "actionSaveFailed": "Failed to save action.",
+      "creatureNameRequired": "Creature name is required.",
+      "creatureSaveFailed": "Failed to register creature."
     }
   },
   "ingestion": {
@@ -236,7 +245,8 @@
       "damageFormulaPlaceholder": "E.g. 1d8+3, 2d6, 1d10...",
       "cancel": "Cancel",
       "submit": "Add to Simulator",
-      "saving": "Saving Hero..."
+      "saving": "Saving Hero...",
+      "saveFailed": "Failed to save custom hero."
     },
     "noWeaponRequiredDpr": "⚡ Archetype DPR ({{dpr}} DPR) [No weapon required]",
     "loadSavedParty": "Load Saved Party",
@@ -255,6 +265,9 @@
     "encounterNotesPlaceholder": "E.g. Surprise ambush with initiative advantage...",
     "saveSuccessParty": "Party saved successfully!",
     "saveSuccessEncounter": "Encounter saved successfully!",
+    "saveErrorParty": "Failed to save Party.",
+    "saveErrorEncounter": "Failed to save Encounter.",
+    "deleteErrorEncounter": "Failed to delete Encounter.",
     "members": "members",
     "monsters": "monsters",
     "invalidMemberWeaponOrDpr": "Each combatant must have a selected weapon or a configured expected DPR.",
@@ -508,6 +521,8 @@
     "partyLevelBadge": "Level {{level}}",
     "xpNextLevelHint": "{{remaining}} XP to Lv {{nextLevel}}",
     "partyLevelUpAlert": "Level Up! The Party reached Level {{level}}.",
+    "joinError": "Failed to join combat.",
+    "quickNameRequired": "Name is required.",
     "awardXpAmountLabel": "XP to award",
     "awardXpReasonPlaceholder": "Reason (e.g. Goblin Ambush)",
     "awardXpBtn": "Award XP",
@@ -553,7 +568,8 @@
     "ownerBadge": "Owner",
     "memberBadge": "Member",
     "nameRequired": "Party name is required.",
-    "createError": "Failed to create Party. Please try again."
+    "createError": "Failed to create Party. Please try again.",
+    "deleteError": "Failed to delete Party."
   },
   "common": {
     "cancel": "Cancel",
@@ -564,8 +580,41 @@
     "close": "Close",
     "loading": "Loading...",
     "retry": "Retry",
+    "notifications": "Notifications",
+    "dismissNotification": "Dismiss notification",
     "unsavedChangesTitle": "Unsaved changes",
     "unsavedChangesMessage": "You have unsaved changes in this note. Discard them and continue?"
+  },
+  "auth": {
+    "errors": {
+      "emailAndPasswordRequired": "Please enter your email and password.",
+      "allFieldsRequired": "All fields are required.",
+      "passwordMinLength": "Password must be at least 6 characters long.",
+      "authenticationFailed": "An authentication error occurred.",
+      "googleValidationFailed": "Failed to validate Google credential.",
+      "googleOriginBlocked": "Google blocked the local origin (Error 401: no registered origin). Add http://localhost:5173 to Authorized JavaScript Origins in Google Cloud Console, or use the dev test button below.",
+      "devLoginFailed": "Failed to sign in with dev account."
+    }
+  },
+  "profile": {
+    "nicknameUpdated": "Global nickname updated successfully!",
+    "passwordSetSuccess": "Password set successfully! You can now sign in with your email and password.",
+    "googleLinkSuccess": "Google account linked successfully! You can now use both Google and password.",
+    "errors": {
+      "nicknameUpdateFailed": "Failed to update nickname.",
+      "currentPasswordRequired": "You must enter your current password to change it.",
+      "passwordsMismatch": "Passwords do not match.",
+      "setPasswordFailed": "Failed to set password.",
+      "googleLinkFailed": "Failed to link Google account."
+    }
+  },
+  "onboarding": {
+    "errors": {
+      "invalidOrExpiredToken": "Invitation token is invalid or expired.",
+      "inGameNameRequired": "You must specify your character name or in-game nickname.",
+      "joinFailed": "Failed to join party.",
+      "loginRequired": "You must sign in to your account before joining a Party."
+    }
   },
   "errors": {
     "boundaryTitle": "Something went wrong in this section",
