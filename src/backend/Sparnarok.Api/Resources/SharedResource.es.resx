@@ -826,4 +826,7 @@
   <data name="Api.InsufficientScopeDetail" xml:space="preserve">
     <value>El token API no posee el permiso requerido '{0}' para acceder a este endpoint.</value>
   </data>
+  <data name="Mcp.AccessNotWhitelistedDetail" xml:space="preserve">
+    <value>El acceso al Servidor MCP y Personal Access Tokens está restringido por whitelist. Solicita autorización al administrador.</value>
+  </data>
 </root>

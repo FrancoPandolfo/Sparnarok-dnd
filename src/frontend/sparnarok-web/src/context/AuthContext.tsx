@@ -49,6 +49,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       token: effectiveToken,
       hasPassword: response.hasPassword,
       hasGoogleLinked: response.hasGoogleLinked,
+      canUseMcp: response.canUseMcp,
     };
     apiClient.setAuthToken(effectiveToken || null);
     safeLocalStorageSet(STORAGE_KEY, JSON.stringify(authUser));

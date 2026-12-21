@@ -10,6 +10,7 @@ export interface AuthUser {
   token: string;
   hasPassword?: boolean;
   hasGoogleLinked?: boolean;
+  canUseMcp?: boolean;
 }
 
 /**
@@ -76,4 +77,5 @@ export interface AuthResponseDto {
   avatarUrl?: string | null;
   hasPassword?: boolean;
   hasGoogleLinked?: boolean;
+  canUseMcp?: boolean;
 }

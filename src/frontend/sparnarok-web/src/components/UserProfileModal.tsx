@@ -179,25 +179,27 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
             type="button"
             id="profile-tab-account-btn"
             role="tab"
-            aria-selected={activeTab === 'account'}
-            className={`profile-tab-btn ${activeTab === 'account' ? 'active' : ''}`}
+            aria-selected={activeTab === 'account' || user.canUseMcp === false}
+            className={`profile-tab-btn ${activeTab === 'account' || user.canUseMcp === false ? 'active' : ''}`}
             onClick={() => setActiveTab('account')}
           >
             👤 {t('profile.tabs.account', 'Perfil y Seguridad')}
           </button>
-          <button
-            type="button"
-            id="profile-tab-mcp-btn"
-            role="tab"
-            aria-selected={activeTab === 'mcp'}
-            className={`profile-tab-btn ${activeTab === 'mcp' ? 'active' : ''}`}
-            onClick={() => setActiveTab('mcp')}
-          >
-            🔌 {t('profile.tabs.mcp', 'Integración MCP (API Tokens)')}
-          </button>
+          {user.canUseMcp !== false && (
+            <button
+              type="button"
+              id="profile-tab-mcp-btn"
+              role="tab"
+              aria-selected={activeTab === 'mcp'}
+              className={`profile-tab-btn ${activeTab === 'mcp' ? 'active' : ''}`}
+              onClick={() => setActiveTab('mcp')}
+            >
+              🔌 {t('profile.tabs.mcp', 'Integración MCP (API Tokens)')}
+            </button>
+          )}
         </nav>
 
-        {activeTab === 'mcp' ? (
+        {activeTab === 'mcp' && user.canUseMcp !== false ? (
           <AppErrorBoundary sectionName={t('profile.mcpTokens.title', 'Integración MCP / API Tokens')}>
             <McpTokensPanel />
           </AppErrorBoundary>

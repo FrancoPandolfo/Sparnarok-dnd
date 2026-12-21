@@ -55,7 +55,8 @@ public record AuthResponseDto(
     string? AvatarUrl,
     bool HasPassword = false,
     bool HasGoogleLinked = false,
-    string? GlobalNickname = null);
+    string? GlobalNickname = null,
+    bool CanUseMcp = true);
 
 /// <summary>
 /// Solicitud de actualización del perfil global del usuario (Fase 3.7).
