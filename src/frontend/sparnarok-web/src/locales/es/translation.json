@@ -597,6 +597,10 @@
     }
   },
   "profile": {
+    "tabs": {
+      "account": "Perfil y Seguridad",
+      "mcp": "Integración MCP (API Tokens)"
+    },
     "nicknameUpdated": "¡Apodo global actualizado correctamente!",
     "passwordSetSuccess": "¡Contraseña establecida exitosamente! Ahora puedes iniciar sesión con tu email y contraseña.",
     "googleLinkSuccess": "¡Cuenta de Google vinculada exitosamente! Ahora puedes usar tanto Google como contraseña.",
@@ -606,6 +610,54 @@
       "passwordsMismatch": "Las contraseñas no coinciden.",
       "setPasswordFailed": "Error al establecer la contraseña.",
       "googleLinkFailed": "Error al vincular con Google."
+    },
+    "mcpTokens": {
+      "title": "Integración MCP / API Tokens",
+      "subtitle": "Genera Personal Access Tokens con permisos granulares para conectar Antigravity, Claude Desktop, Cursor o Gemini CLI a Sparnarok.",
+      "oneTimeNotice": "Copia tu token ahora — no volverá a mostrarse:",
+      "copyTokenBtn": "Copiar Token",
+      "copied": "✓ Copiado",
+      "nameLabel": "Nombre del Token",
+      "namePlaceholder": "Ej: Antigravity Laptop, Cursor Casa...",
+      "expiryLabel": "Expiración",
+      "expiry7d": "7 días",
+      "expiry30d": "30 días",
+      "expiry90d": "90 días",
+      "expiry365d": "1 año",
+      "expiryNever": "Sin expiración",
+      "scopesLabel": "Permisos (Scopes)",
+      "createBtn": "+ Generar Token MCP",
+      "creating": "Generando token...",
+      "createdToast": "¡Token MCP creado! Copialo ahora, solo se muestra una vez.",
+      "listTitle": "Tus API Tokens",
+      "emptyList": "Todavía no generaste ningún token MCP.",
+      "statusActive": "Activo",
+      "statusRevoked": "Revocado",
+      "statusExpired": "Expirado",
+      "lastUsed": "Último uso",
+      "expiresAt": "Expira",
+      "revokeBtn": "Revocar",
+      "revokeConfirmTitle": "Revocar API Token",
+      "revokeConfirmMessage": "¿Seguro que deseas revocar el token \"{{name}}\"? Cualquier cliente MCP que lo use perderá acceso de inmediato.",
+      "revokedToast": "Token revocado correctamente.",
+      "snippetTitle": "Configuración para Clientes MCP",
+      "copySnippetBtn": "Copiar configuración JSON",
+      "scopes": {
+        "codex_read": "Leer bestiario, armas, armaduras y maestrías",
+        "bestiary_write": "Crear/editar criaturas propias, acciones, equipamiento y héroes",
+        "catalog_admin": "Carga masiva de bestias, armas, armaduras y sync Open5e (Admin)",
+        "notes_read": "Leer y buscar tus notas privadas de sesión",
+        "notes_write": "Crear, editar, anexar y eliminar tus notas privadas",
+        "parties_read": "Consultar tus Partys, encuentros y Party Stash",
+        "parties_write": "Crear encuentros, agregar botín al Stash y fondos (DM)",
+        "simulation_run": "Ejecutar simulaciones de combate de Montecarlo"
+      },
+      "errors": {
+        "nameRequired": "El nombre del token debe tener al menos 2 caracteres.",
+        "scopesRequired": "Selecciona al menos un permiso (scope) para el token.",
+        "createFailed": "No se pudo crear el Personal Access Token.",
+        "revokeFailed": "No se pudo revocar el Personal Access Token."
+      }
     }
   },
   "onboarding": {

@@ -22,6 +22,12 @@ import type {
   UserProfileResponseDto,
 } from '../types/auth';
 import type {
+  ApiTokenSummaryDto,
+  CreateApiTokenRequestDto,
+  CreateApiTokenResponseDto,
+  McpScopeCatalogItemDto,
+} from '../types/apiTokens';
+import type {
   CreatePartyRequestDto,
   PartyResponseDto,
   CreateEncounterRequestDto,
@@ -3259,6 +3265,80 @@ export const apiClient = {
       safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
     }
     return joinedParty;
+  },
+
+  /**
+   * Retorna la URL absoluta del endpoint MCP Streamable HTTP (/mcp) del backend activo.
+   */
+  getMcpEndpointUrl(): string {
+    const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+    if (rawApiBase && /^https?:\/\//i.test(rawApiBase)) {
+      try {
+        const parsed = new URL(rawApiBase);
+        return `${parsed.origin}/mcp`;
+      } catch {
+        // Fallback al origen actual
+      }
+    }
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}/mcp`;
+    }
+    return 'https://sparnarok-dnd.onrender.com/mcp';
+  },
+
+  /**
+   * Consulta el catálogo oficial de scopes MCP y la elegibilidad del usuario autenticado.
+   */
+  async getAvailableMcpScopes(signal?: AbortSignal): Promise<McpScopeCatalogItemDto[]> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/tokens/scopes`, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo obtener el catálogo de permisos MCP.');
+    return await response.json();
+  },
+
+  /**
+   * Lista los Personal Access Tokens (metadatos seguros) del usuario autenticado.
+   */
+  async getApiTokens(signal?: AbortSignal): Promise<ApiTokenSummaryDto[]> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/tokens`, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudieron cargar tus API Tokens.');
+    return await response.json();
+  },
+
+  /**
+   * Crea un nuevo Personal Access Token con scopes granulares. El secreto en texto plano se devuelve una sola vez.
+   */
+  async createApiToken(
+    request: CreateApiTokenRequestDto,
+    signal?: AbortSignal
+  ): Promise<CreateApiTokenResponseDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/tokens`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify(request),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo crear el Personal Access Token.');
+    return await response.json();
+  },
+
+  /**
+   * Revoca de forma permanente un Personal Access Token del usuario autenticado.
+   */
+  async revokeApiToken(tokenId: string, signal?: AbortSignal): Promise<void> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/tokens/${tokenId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo revocar el Personal Access Token.');
   },
 };
 
