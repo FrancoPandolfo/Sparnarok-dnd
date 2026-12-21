@@ -232,6 +232,43 @@ async function setupCommonRoutes(page: Page, creaturesRef: typeof mockCreatures)
     });
   });
 
+  await page.route('**/api/v1/creatures/bulk', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    const body = route.request().postDataJSON();
+    const incoming = Array.isArray(body?.creatures) ? body.creatures : [];
+    const createdList = incoming.map((item: Record<string, unknown>, idx: number) => ({
+      ...creaturesRef[0],
+      id: `c0000001-0000-0000-0000-${String(Date.now() + idx).slice(-12)}`,
+      name: (item?.name as string) || `Imported Creature ${idx + 1}`,
+      size: (item?.size as string) || 'Medium',
+      type: (item?.type as string) || 'Humanoid',
+      alignment: (item?.alignment as string) || 'Unaligned',
+      challengeRating: (item?.challengeRating as number) ?? 1,
+      speedFeet: (item?.speedFeet as number) ?? 30,
+      effectiveArmorClass: (item?.baseArmorClass as number) ?? 13,
+      hitPoints: {
+        max: (item?.maxHitPoints as number) ?? 20,
+        current: (item?.maxHitPoints as number) ?? 20,
+        temporary: 0,
+      },
+    }));
+    creaturesRef.push(...createdList);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        processed: createdList.length,
+        inserted: createdList.length,
+        failed: 0,
+        errors: [],
+        creatures: createdList,
+      }),
+    });
+  });
+
   await page.route('**/api/v1/weapons*', async (route) => {
     await route.fulfill({
       status: 200,
