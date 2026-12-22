@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   CreatureResponseDto,
+  CreatureType,
   WeaponDto,
   MontecarloRequestDto,
   MontecarloResultDto,
@@ -140,6 +141,16 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
   const [targetingStrategy, setTargetingStrategy] = useState<TargetingStrategy>('LowestHp');
   const [genEncounterTier, setGenEncounterTier] = useState<TargetEncounterTier>('Moderate');
+  const [genCreatureType, setGenCreatureType] = useState<CreatureType | 'All'>('All');
+  const [genMaxMonsters, setGenMaxMonsters] = useState<number>(6);
+  const [genMinCr, setGenMinCr] = useState<string>('');
+  const [genMaxCr, setGenMaxCr] = useState<string>('');
+  const [lastGeneratedSummary, setLastGeneratedSummary] = useState<{
+    count: number;
+    xp: number;
+    budgetXp: number;
+    partyName?: string;
+  } | null>(null);
   const [iterations, setIterations] = useState<number>(10000);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -585,15 +596,54 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
   const handleClearTeamB = () => {
     setTeamB([]);
     setSelectedEncounterId('');
+    setLastGeneratedSummary(null);
   };
 
   const handleGenerateRandomEncounter = () => {
     setErrorMessage(null);
-    const partyList = teamA
+    let partyList = teamA
       .map((m) => allCreatures.find((c) => c.id === m.creatureId))
       .filter((c): c is CreatureResponseDto => Boolean(c));
 
-    const generated = generateBalancedEncounter(partyList, allCreatures, genEncounterTier);
+    const activeParty = parties.find((p) => p.id === selectedPartyId);
+    if (partyList.length === 0 && activeParty && activeParty.members.length > 0) {
+      const defaultWeaponId = weapons[0]?.id || '';
+      activeParty.members.forEach((m) => {
+        if (!allCreatures.some((x) => x.id === m.id)) {
+          onHeroCreated?.(m);
+        }
+      });
+      setTeamA(
+        activeParty.members.map((m, idx) => ({
+          id: `member-a-party-${generateSafeId()}-${idx}`,
+          creatureId: m.id,
+          weaponId: m.expectedDpr ? undefined : defaultWeaponId,
+        }))
+      );
+      partyList = activeParty.members;
+    }
+
+    const parsedMinCr = genMinCr.trim() !== '' ? Number(genMinCr) : null;
+    const parsedMaxCr = genMaxCr.trim() !== '' ? Number(genMaxCr) : null;
+    if (
+      parsedMinCr !== null &&
+      parsedMaxCr !== null &&
+      Number.isFinite(parsedMinCr) &&
+      Number.isFinite(parsedMaxCr) &&
+      parsedMinCr > parsedMaxCr
+    ) {
+      setErrorMessage(
+        t('simulator.generateEncounterCrOrderError', 'El CR mínimo no puede ser mayor que el CR máximo.')
+      );
+      return;
+    }
+
+    const generated = generateBalancedEncounter(partyList, allCreatures, genEncounterTier, Math.random, {
+      creatureType: genCreatureType,
+      minCr: parsedMinCr,
+      maxCr: parsedMaxCr,
+      maxMonsters: genMaxMonsters,
+    });
     if (generated.error || generated.monsters.length === 0) {
       setErrorMessage(
         generated.error || t('simulator.generateEncounterError', 'No se pudo generar un encuentro balanceado.')
@@ -610,6 +660,12 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
 
     setTeamB(nextTeamB);
     setSelectedEncounterId('');
+    setLastGeneratedSummary({
+      count: nextTeamB.length,
+      xp: generated.totalXp,
+      budgetXp: generated.targetBudgetXp,
+      partyName: activeParty?.name,
+    });
     showTimedFeedback(
       t('simulator.generateEncounterSuccess', {
         count: nextTeamB.length,
@@ -1081,13 +1137,131 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
                 id="generate-random-encounter-btn"
                 className="btn btn-secondary btn-sm"
                 onClick={handleGenerateRandomEncounter}
-                disabled={isSimulating || teamA.length === 0 || allCreatures.length === 0}
+                disabled={
+                  isSimulating ||
+                  (teamA.length === 0 && !(parties.find((p) => p.id === selectedPartyId)?.members.length)) ||
+                  allCreatures.length === 0
+                }
                 title={t('simulator.generateEncounterTooltip', 'Generar encuentro balanceado según presupuesto de XP D&D 2024')}
               >
                 🎲 {t('simulator.generateEncounterBtn', 'Generar Encuentro')}
               </button>
             </div>
           </div>
+
+          {/* Filtros tácticos del Generador Inteligente de Encuentros */}
+          <div className="encounter-gen-filters-bar" data-testid="encounter-gen-filters-bar">
+            <label className="encounter-gen-filter-item">
+              <span>{t('simulator.genFilterType', 'Tipo')}:</span>
+              <select
+                id="encounter-gen-type-select"
+                className="sim-select"
+                value={genCreatureType}
+                onChange={(e) => setGenCreatureType(e.target.value as CreatureType | 'All')}
+                disabled={isSimulating}
+              >
+                <option value="All">{t('simulator.genFilterAllTypes', 'Todos')}</option>
+                <option value="Aberration">Aberration</option>
+                <option value="Beast">Beast</option>
+                <option value="Celestial">Celestial</option>
+                <option value="Construct">Construct</option>
+                <option value="Dragon">Dragon</option>
+                <option value="Elemental">Elemental</option>
+                <option value="Fey">Fey</option>
+                <option value="Fiend">Fiend</option>
+                <option value="Giant">Giant</option>
+                <option value="Humanoid">Humanoid</option>
+                <option value="Monstrosity">Monstrosity</option>
+                <option value="Ooze">Ooze</option>
+                <option value="Plant">Plant</option>
+                <option value="Undead">Undead</option>
+              </select>
+            </label>
+
+            <label className="encounter-gen-filter-item">
+              <span>{t('simulator.genFilterMaxMonsters', 'Máx.')}:</span>
+              <select
+                id="encounter-gen-max-select"
+                className="sim-select"
+                value={genMaxMonsters}
+                onChange={(e) => setGenMaxMonsters(Number(e.target.value))}
+                disabled={isSimulating}
+              >
+                <option value={2}>2</option>
+                <option value={4}>4</option>
+                <option value={6}>6</option>
+                <option value={8}>8</option>
+                <option value={12}>12</option>
+              </select>
+            </label>
+
+            <label className="encounter-gen-filter-item">
+              <span>{t('simulator.genFilterCrRange', 'CR')}:</span>
+              <input
+                id="encounter-gen-min-cr-input"
+                type="number"
+                className="form-input encounter-gen-cr-input"
+                min={0}
+                max={30}
+                step="0.25"
+                placeholder="Min"
+                value={genMinCr}
+                onChange={(e) => setGenMinCr(e.target.value)}
+                disabled={isSimulating}
+              />
+              <span>–</span>
+              <input
+                id="encounter-gen-max-cr-input"
+                type="number"
+                className="form-input encounter-gen-cr-input"
+                min={0}
+                max={30}
+                step="0.25"
+                placeholder="Max"
+                value={genMaxCr}
+                onChange={(e) => setGenMaxCr(e.target.value)}
+                disabled={isSimulating}
+              />
+            </label>
+
+            {teamB.length > 0 && (
+              <div className="encounter-gen-quick-actions" data-testid="generated-encounter-actions">
+                <button
+                  type="button"
+                  id="quick-simulate-generated-btn"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => void handleRun()}
+                  disabled={isSimulating || teamA.length === 0 || teamB.length === 0}
+                  title={t('simulator.quickSimulateTooltip', 'Simular este encuentro ahora en Montecarlo')}
+                >
+                  🎲 {t('simulator.quickSimulateBtn', 'Probar en Montecarlo')}
+                </button>
+                <button
+                  type="button"
+                  id="launch-encounter-live-btn"
+                  className="btn btn-gold btn-xs"
+                  onClick={() => setIsLiveSessionModalOpen(true)}
+                  disabled={isSimulating || teamB.length === 0}
+                  title={t('simulator.launchLiveTooltip', 'Abrir Modo Partida en Vivo con estos monstruos ocultos por defecto')}
+                >
+                  ⚔️ {t('simulator.launchLiveBtn', 'Lanzar a Partida en Vivo')}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {lastGeneratedSummary && teamB.length > 0 && (
+            <div className="encounter-gen-summary-pill" data-testid="encounter-gen-summary-pill" role="status">
+              ✨{' '}
+              {t('simulator.genSummaryBanner', {
+                count: lastGeneratedSummary.count,
+                xp: lastGeneratedSummary.xp.toLocaleString(),
+                budget: lastGeneratedSummary.budgetXp.toLocaleString(),
+                defaultValue: `Encuentro listo: ${lastGeneratedSummary.count} monstruo(s) · ${lastGeneratedSummary.xp.toLocaleString()} / ${lastGeneratedSummary.budgetXp.toLocaleString()} XP objetivo`,
+              })}
+              {lastGeneratedSummary.partyName ? ` (${lastGeneratedSummary.partyName})` : ''}
+            </div>
+          )}
 
           {/* Buscador Dinámico de Criaturas SRD con Lazy Ingestion y Debounce */}
           <div className="simulator-creature-search-container">
@@ -1790,7 +1964,21 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         isOpen={isLiveSessionModalOpen}
         parties={parties}
         activePartyId={selectedPartyId || (parties.length > 0 ? parties[0].id : '')}
-        activeEncounter={encounters.find((e) => e.id === selectedEncounterId) || null}
+        activeEncounter={(() => {
+          const saved = encounters.find((e) => e.id === selectedEncounterId);
+          if (saved) return saved;
+          const liveMonsters = teamB
+            .map((m) => allCreatures.find((c) => c.id === m.creatureId))
+            .filter((c): c is CreatureResponseDto => Boolean(c));
+          if (liveMonsters.length === 0) return null;
+          return {
+            id: 'generated-live-encounter',
+            name: t('simulator.generatedEncounterDefaultName', 'Encuentro Generado'),
+            ownerUserId: auth.user?.id || 'dm',
+            createdAt: new Date().toISOString(),
+            creatures: liveMonsters,
+          } satisfies EncounterResponseDto;
+        })()}
         currentUserId={auth.user?.id}
         onPartyChange={(newPartyId) => setSelectedPartyId(newPartyId)}
         onClose={() => setIsLiveSessionModalOpen(false)}

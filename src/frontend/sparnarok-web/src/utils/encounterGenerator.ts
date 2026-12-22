@@ -1,10 +1,17 @@
-import type { CreatureResponseDto } from '../types/dnd';
+import type { CreatureResponseDto, CreatureType } from '../types/dnd';
 import {
   calculateEncounterDifficulty,
   getXpForChallengeRating,
 } from './encounterDifficulty';
 
 export type TargetEncounterTier = 'Low' | 'Moderate' | 'High' | 'Deadly';
+
+export interface EncounterGeneratorFilters {
+  creatureType?: CreatureType | 'All';
+  minCr?: number | null;
+  maxCr?: number | null;
+  maxMonsters?: number;
+}
 
 export interface GeneratedEncounterResult {
   monsters: CreatureResponseDto[];
@@ -16,14 +23,15 @@ export interface GeneratedEncounterResult {
 type RngFn = () => number;
 
 /**
- * Genera un encuentro (lista de 1 a 6 monstruos) ajustado al presupuesto de XP D&D 2024
- * para la Party indicada y la dificultad objetivo (Low / Moderate / High / Deadly).
+ * Genera un encuentro (lista de 1 a N monstruos, máx. 12) ajustado al presupuesto de XP D&D 2024
+ * para la Party indicada, la dificultad objetivo (Low / Moderate / High / Deadly) y filtros tácticos opcionales.
  */
 export function generateBalancedEncounter(
   partyCreatures: readonly CreatureResponseDto[],
   candidateCreatures: readonly CreatureResponseDto[],
   targetTier: TargetEncounterTier,
-  rngFn: RngFn = Math.random
+  rngFn: RngFn = Math.random,
+  filters?: EncounterGeneratorFilters
 ): GeneratedEncounterResult {
   if (partyCreatures.length === 0) {
     return {
@@ -35,13 +43,37 @@ export function generateBalancedEncounter(
   }
 
   const nonHeroPool = candidateCreatures.filter((c) => !c.isPlayerCharacter);
-  const pool = nonHeroPool.length > 0 ? nonHeroPool : [...candidateCreatures];
+  const basePool = nonHeroPool.length > 0 ? nonHeroPool : [...candidateCreatures];
+
+  const pool = basePool.filter((c) => {
+    if (filters?.creatureType && filters.creatureType !== 'All' && c.type !== filters.creatureType) {
+      return false;
+    }
+    if (
+      filters?.minCr !== undefined &&
+      filters?.minCr !== null &&
+      Number.isFinite(filters.minCr) &&
+      c.challengeRating < filters.minCr
+    ) {
+      return false;
+    }
+    if (
+      filters?.maxCr !== undefined &&
+      filters?.maxCr !== null &&
+      Number.isFinite(filters.maxCr) &&
+      c.challengeRating > filters.maxCr
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   if (pool.length === 0) {
     return {
       monsters: [],
       totalXp: 0,
       targetBudgetXp: 0,
-      error: 'No hay monstruos disponibles en el catálogo para generar un encuentro.',
+      error: 'No hay monstruos disponibles en el catálogo que coincidan con los filtros seleccionados.',
     };
   }
 
@@ -61,7 +93,7 @@ export function generateBalancedEncounter(
       : Math.round(summary.highBudget * 1.4);
 
   const maxXpCap = Math.round(targetBudgetXp * 1.25);
-  const maxMonsters = 6;
+  const maxMonsters = Math.min(12, Math.max(1, Math.round(filters?.maxMonsters ?? 6)));
   const selected: CreatureResponseDto[] = [];
   let totalXp = 0;
 
