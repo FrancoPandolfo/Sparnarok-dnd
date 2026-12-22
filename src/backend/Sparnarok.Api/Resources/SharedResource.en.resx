@@ -829,4 +829,31 @@
   <data name="Mcp.AccessNotWhitelistedDetail" xml:space="preserve">
     <value>Access to the MCP Server and Personal Access Tokens is restricted by whitelist. Request authorization from the administrator.</value>
   </data>
+  <data name="PartyCharacterForbiddenDetail" xml:space="preserve">
+    <value>You must be a member of the Party to assign characters.</value>
+  </data>
+  <data name="PartyCharacterOwnerForbiddenDetail" xml:space="preserve">
+    <value>You can only assign your own characters to the Party (or be the Dungeon Master).</value>
+  </data>
+  <data name="PartyHeroAlreadyAssignedTitle" xml:space="preserve">
+    <value>Character already assigned</value>
+  </data>
+  <data name="PartyHeroAlreadyAssignedDetail" xml:space="preserve">
+    <value>The character '{0}' is already part of this Party.</value>
+  </data>
+  <data name="PartyCharacterLimitTitle" xml:space="preserve">
+    <value>Character limit reached</value>
+  </data>
+  <data name="PartyCharacterLimitDetail" xml:space="preserve">
+    <value>Each user can assign at most {0} characters to a single Party.</value>
+  </data>
+  <data name="PartyHeroNotFoundTitle" xml:space="preserve">
+    <value>Character not found in Party</value>
+  </data>
+  <data name="PartyHeroNotFoundDetail" xml:space="preserve">
+    <value>Character with ID '{0}' is not assigned to this Party.</value>
+  </data>
+  <data name="PartyCharacterRemoveForbiddenDetail" xml:space="preserve">
+    <value>Only the character owner or the Dungeon Master can remove it from the Party.</value>
+  </data>
 </root>

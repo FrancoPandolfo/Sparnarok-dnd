@@ -410,4 +410,124 @@ public sealed class PartyAndSimulationMcpTools
             }
         }, ct);
     }
+
+    [McpServerTool(Name = "assign_hero_to_party")]
+    [Description("Assigns a Player Character (Hero) to a Party. Each user may assign multiple characters (up to 10) to the same Party. Requires scope 'parties:write'.")]
+    public Task<CallToolResult> AssignHeroToPartyAsync(
+        [Description("Target Party GUID.")] Guid partyId,
+        [Description("Player Character (Hero) GUID to assign.")] Guid creatureId,
+        CancellationToken ct = default)
+    {
+        return _mcp.ExecuteAsync("assign_hero_to_party", McpScopes.PartiesWrite, async (caller, token) =>
+        {
+            var party = await _partyRepository.GetByIdAsync(partyId, token);
+            if (party is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId),
+                    caller.CorrelationId);
+            }
+
+            if (!IsPartyMember(party, caller.UserId))
+            {
+                throw new McpToolErrorException(
+                    "FORBIDDEN",
+                    _mcp.Localize("PartyCharacterForbiddenDetail", "Debes ser miembro de la Party para asignar personajes."),
+                    caller.CorrelationId);
+            }
+
+            var isDm = IsPartyDm(party, caller.UserId);
+            var creature = await _creatureRepository.GetByIdUnfilteredAsync(creatureId, token);
+            if (creature is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", creatureId),
+                    caller.CorrelationId);
+            }
+
+            if (!creature.IsPlayerCharacter)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("PartyMemberNotPcDetail", "La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.", creature.Name),
+                    caller.CorrelationId);
+            }
+
+            if (creature.OwnerUserId != caller.UserId && !isDm)
+            {
+                throw new McpToolErrorException(
+                    "FORBIDDEN",
+                    _mcp.Localize("PartyCharacterOwnerForbiddenDetail", "Solo puedes asignar tus propios personajes a la Party (o ser Dungeon Master)."),
+                    caller.CorrelationId);
+            }
+
+            if (party.Members.Any(m => m.Id == creature.Id))
+            {
+                throw new McpToolErrorException(
+                    "DUPLICATE_CONFLICT",
+                    _mcp.Localize("PartyHeroAlreadyAssignedDetail", "El personaje '{0}' ya forma parte de esta Party.", creature.Name),
+                    caller.CorrelationId);
+            }
+
+            if (creature.OwnerUserId.HasValue && party.Members.Count(m => m.OwnerUserId == creature.OwnerUserId.Value) >= Sparnarok.Api.Controllers.PartiesController.MaxCharactersPerUserInParty)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("PartyCharacterLimitDetail", "Cada usuario puede asignar como máximo {0} personajes a una misma Party.", Sparnarok.Api.Controllers.PartiesController.MaxCharactersPerUserInParty),
+                    caller.CorrelationId);
+            }
+
+            party.AddMember(creature);
+            await _partyRepository.UpdateAsync(party, token);
+            await _partyRepository.SaveChangesAsync(token);
+
+            return PartyResponseDto.FromEntity(party);
+        }, ct);
+    }
+
+    [McpServerTool(Name = "remove_hero_from_party")]
+    [Description("Removes a Player Character (Hero) from a Party. Allowed for the character owner or Party DM. Requires scope 'parties:write'.")]
+    public Task<CallToolResult> RemoveHeroFromPartyAsync(
+        [Description("Target Party GUID.")] Guid partyId,
+        [Description("Player Character (Hero) GUID to remove.")] Guid creatureId,
+        CancellationToken ct = default)
+    {
+        return _mcp.ExecuteAsync("remove_hero_from_party", McpScopes.PartiesWrite, async (caller, token) =>
+        {
+            var party = await _partyRepository.GetByIdAsync(partyId, token);
+            if (party is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId),
+                    caller.CorrelationId);
+            }
+
+            var isDm = IsPartyDm(party, caller.UserId);
+            var existing = party.Members.FirstOrDefault(m => m.Id == creatureId);
+            if (existing is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("PartyHeroNotFoundDetail", "El personaje con ID '{0}' no está asignado a esta Party.", creatureId),
+                    caller.CorrelationId);
+            }
+
+            if (existing.OwnerUserId != caller.UserId && !isDm)
+            {
+                throw new McpToolErrorException(
+                    "FORBIDDEN",
+                    _mcp.Localize("PartyCharacterRemoveForbiddenDetail", "Solo el dueño del personaje o el Dungeon Master puede desvincularlo de la Party."),
+                    caller.CorrelationId);
+            }
+
+            party.RemoveMember(creatureId);
+            await _partyRepository.UpdateAsync(party, token);
+            await _partyRepository.SaveChangesAsync(token);
+
+            return PartyResponseDto.FromEntity(party);
+        }, ct);
+    }
 }
