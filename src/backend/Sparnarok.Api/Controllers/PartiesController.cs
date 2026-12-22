@@ -393,9 +393,13 @@ public class PartiesController : ControllerBase
             return this.BadRequestProblem(_localizer, "PartyInvalidMemberTitle", "Integrante no válido", "PartyMemberNotPcDetail", "La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.", creature.Name);
         }
 
-        if (creature.OwnerUserId != userId.Value && !isDm)
+        var creatureBelongsToPartyMember = creature.OwnerUserId.HasValue
+            && (party.OwnerUserId == creature.OwnerUserId.Value
+                || party.PartyMembers.Any(pm => pm.UserId == creature.OwnerUserId.Value));
+
+        if (creature.OwnerUserId != userId.Value && !(isDm && creatureBelongsToPartyMember))
         {
-            return this.ForbiddenProblem(_localizer, "PartyCharacterOwnerForbiddenDetail", "Solo puedes asignar tus propios personajes a la Party (o ser Dungeon Master).");
+            return this.ForbiddenProblem(_localizer, "PartyCharacterOwnerForbiddenDetail", "Solo puedes asignar tus propios personajes a la Party (o ser Dungeon Master de un miembro de la Party).");
         }
 
         if (party.Members.Any(m => m.Id == creature.Id))
