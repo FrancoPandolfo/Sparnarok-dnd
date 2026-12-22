@@ -708,13 +708,24 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   const [rosterFilter, setRosterFilter] = useState<'all' | 'alive' | 'enemies'>('all');
 
   useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem(combatLogStorageKey);
-      setCombatLog(raw ? (JSON.parse(raw) as LiveCombatLogEntry[]) : []);
-    } catch {
-      setCombatLog([]);
-    }
-  }, [combatLogStorageKey]);
+    const syncLog = () => {
+      try {
+        const raw = window.sessionStorage.getItem(combatLogStorageKey);
+        setCombatLog(raw ? (JSON.parse(raw) as LiveCombatLogEntry[]) : []);
+      } catch {
+        setCombatLog([]);
+      }
+    };
+    syncLog();
+    const handleExternalLog = (e: Event) => {
+      const detail = (e as CustomEvent<{ partyId?: string }>).detail;
+      if (!detail?.partyId || detail.partyId === effectivePartyId) {
+        syncLog();
+      }
+    };
+    window.addEventListener('sparnarok_combat_log_updated', handleExternalLog);
+    return () => window.removeEventListener('sparnarok_combat_log_updated', handleExternalLog);
+  }, [combatLogStorageKey, effectivePartyId]);
 
   const updateCombatLog = (updater: (prev: LiveCombatLogEntry[]) => LiveCombatLogEntry[]) => {
     setCombatLog((prev) => {

@@ -2,6 +2,7 @@ import { HubConnection, HubConnectionBuilder, LogLevel, HubConnectionState } fro
 import { apiClient, BASE_URL } from './apiClient';
 import { isServerHubException } from '../utils/errorMessages';
 import { safeLocalStorageSet } from '../utils/safeStorage';
+import { rollDiceFormulaLocally } from '../utils/liveDiceAndRest';
 import type {
   LiveCombatDmProjectionDto,
   LiveCombatPlayerProjectionDto,
@@ -12,6 +13,11 @@ import type {
   LiveCombatStatus,
   AddQuickCombatantRequest,
   SortMode,
+  BroadcastCharacterRollRequest,
+  CombatRollBroadcastDto,
+  ExecutePartyRestRequest,
+  PartyRestExecutedDto,
+  RollAdvantageMode,
 } from '../types/liveCombat';
 
 export type SignalRConnectionState =
@@ -34,6 +40,8 @@ export interface LiveCombatHubCallbacks {
     state: LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto
   ) => void;
   onEncounterStarted?: (encounter: EncounterStartedNotificationDto) => void;
+  onCombatRoll?: (roll: CombatRollBroadcastDto) => void;
+  onPartyRestExecuted?: (rest: PartyRestExecutedDto) => void;
   onConnectionStateChange?: (state: SignalRConnectionState) => void;
   onError?: (err: unknown) => void;
 }
@@ -82,6 +90,10 @@ class LiveCombatHubService {
           this.broadcastChannel.onmessage = (event) => {
             if (event.data?.type === 'EncounterStarted') {
               this.callbacks?.onEncounterStarted?.(event.data.encounter);
+            } else if (event.data?.type === 'CombatRoll' && event.data?.partyId === this.currentPartyId) {
+              this.callbacks?.onCombatRoll?.(event.data.roll);
+            } else if (event.data?.type === 'PartyRestExecuted' && event.data?.partyId === this.currentPartyId) {
+              this.callbacks?.onPartyRestExecuted?.(event.data.rest);
             } else if (event.data?.partyId === this.currentPartyId) {
               this.emitFallbackProjection();
             }
@@ -213,6 +225,14 @@ class LiveCombatHubService {
 
     connection.on('EncounterStarted', (enc: EncounterStartedNotificationDto) => {
       this.callbacks?.onEncounterStarted?.(enc);
+    });
+
+    connection.on('ReceiveCombatRoll', (roll: CombatRollBroadcastDto) => {
+      this.callbacks?.onCombatRoll?.(roll);
+    });
+
+    connection.on('PartyRestExecuted', (rest: PartyRestExecutedDto) => {
+      this.callbacks?.onPartyRestExecuted?.(rest);
     });
 
     connection.onreconnecting(() => {
@@ -969,6 +989,135 @@ class LiveCombatHubService {
         // no-op
       }
     }
+  }
+
+  /**
+   * Ajusta el HP de un Personaje Jugador propio desde la Hoja Interactiva en Vivo.
+   */
+  async updateOwnCharacterHp(
+    partyId: string | null | undefined,
+    combatantId: string,
+    deltaHp: number
+  ): Promise<void> {
+    const resolvedId = partyId || this.currentPartyId || 'quick-session';
+    if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      try {
+        await this.invokeConnected('UpdateOwnCharacterHp', resolvedId, combatantId, deltaHp);
+        return;
+      } catch (err) {
+        if (isServerHubException(err)) throw err;
+      }
+    }
+
+    // Fallback offline-local
+    const raw = this.getRawState(resolvedId);
+    if (!raw) return;
+    const target = raw.combatants.find((c) => c.id === combatantId);
+    if (!target) return;
+    target.currentHp = Math.min(target.maxHp, Math.max(0, target.currentHp + deltaHp));
+    this.saveRawState(resolvedId, raw);
+    this.broadcastFallbackUpdate(resolvedId);
+  }
+
+  /**
+   * Evalúa y difunde una tirada de dado desde la Hoja de Personaje en Vivo al Registro de Combate.
+   */
+  async broadcastCharacterRoll(
+    partyId: string | null | undefined,
+    request: BroadcastCharacterRollRequest
+  ): Promise<CombatRollBroadcastDto | null> {
+    const resolvedId = partyId || this.currentPartyId || 'quick-session';
+    if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      try {
+        await this.invokeConnected('BroadcastCharacterRoll', resolvedId, request);
+        return null;
+      } catch (err) {
+        if (isServerHubException(err)) throw err;
+      }
+    }
+
+    // Fallback offline-local
+    const rolled = rollDiceFormulaLocally(
+      request.formula,
+      (request.advantageMode as RollAdvantageMode) || 'Normal'
+    );
+    if (!rolled) {
+      throw new Error('Fórmula de dado inválida.');
+    }
+
+    const dto: CombatRollBroadcastDto = {
+      id: `roll-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      partyId: resolvedId,
+      userId: null,
+      characterName: request.characterName.trim(),
+      label: request.label.trim(),
+      rollType: request.rollType || 'Check',
+      formula: rolled.formula,
+      advantageMode: rolled.advantageMode,
+      rolls: rolled.rolls,
+      modifier: rolled.modifier,
+      total: rolled.total,
+      isCriticalSuccess: rolled.isCriticalSuccess,
+      isCriticalFailure: rolled.isCriticalFailure,
+      timestampUtc: new Date().toISOString(),
+    };
+
+    this.callbacks?.onCombatRoll?.(dto);
+    this.broadcastChannel?.postMessage({ type: 'CombatRoll', partyId: resolvedId, roll: dto });
+    return dto;
+  }
+
+  /**
+   * Ejecuta un Descanso Corto (Short) o Descanso Largo (Long) en la Party.
+   */
+  async executePartyRest(
+    partyId: string | null | undefined,
+    request: ExecutePartyRestRequest
+  ): Promise<PartyRestExecutedDto | null> {
+    const resolvedId = partyId || this.currentPartyId || 'quick-session';
+    if (this.connection && this.connection.state === HubConnectionState.Connected) {
+      try {
+        await this.invokeConnected('ExecutePartyRest', resolvedId, request);
+        return null;
+      } catch (err) {
+        if (isServerHubException(err)) throw err;
+      }
+    }
+
+    // Fallback offline-local
+    const isLong = request.restType === 'Long';
+    const raw = this.getRawState(resolvedId);
+    const restoredNames: string[] = [];
+
+    if (raw) {
+      for (const c of raw.combatants) {
+        if (!c.isPlayerCharacter) continue;
+        if (isLong) {
+          c.currentHp = c.maxHp;
+          c.conditions = null;
+          restoredNames.push(c.name);
+        } else if (request.shortRestHealingByCombatantId?.[c.id]) {
+          const heal = Math.min(500, Math.max(0, request.shortRestHealingByCombatantId[c.id]));
+          c.currentHp = Math.min(c.maxHp, c.currentHp + heal);
+          restoredNames.push(c.name);
+        }
+      }
+      this.saveRawState(resolvedId, raw);
+      this.broadcastFallbackUpdate(resolvedId);
+    }
+
+    const dto: PartyRestExecutedDto = {
+      partyId: resolvedId,
+      restType: request.restType,
+      clockMinutesAdvanced: isLong ? 480 : 60,
+      resetSpellSlots: isLong,
+      restoredCombatantNames: restoredNames,
+      timestampUtc: new Date().toISOString(),
+    };
+
+    this.callbacks?.onPartyRestExecuted?.(dto);
+    this.broadcastChannel?.postMessage({ type: 'PartyRestExecuted', partyId: resolvedId, rest: dto });
+    return dto;
   }
 
   private emitFallbackProjection(): void {

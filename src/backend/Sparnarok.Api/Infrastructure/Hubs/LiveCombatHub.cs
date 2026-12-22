@@ -4,6 +4,7 @@ using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
+using Sparnarok.Api.Application.Services;
 using Sparnarok.Api.Domain.Models;
 
 namespace Sparnarok.Api.Infrastructure.Hubs;
@@ -833,6 +834,244 @@ public class LiveCombatHub : Hub
 
         await PersistCombatStateAsync(id);
         await BroadcastCombatStateAsync(id);
+    }
+
+    /// <summary>
+    /// Permite a un Jugador ajustar el HP de su propio Personaje Jugador (o al DM ajustar cualquier combatiente)
+    /// directamente desde la Hoja de Personaje en Vivo.
+    /// </summary>
+    public async Task UpdateOwnCharacterHp(string? partyId, Guid combatantId, int deltaHp)
+    {
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (Math.Abs(deltaHp) > 1000)
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidCombatRequest", "La solicitud de combate en vivo no es válida.");
+        }
+
+        var state = _combatManager.GetState(id);
+        var target = state?.Combatants.FirstOrDefault(c => c.Id == combatantId);
+        if (target == null)
+        {
+            throw CreateHubException("NOT_FOUND", "CombatantNotFound", "El combatiente especificado no existe en este combate.");
+        }
+
+        var isDm = await IsCallerDungeonMasterAsync(id);
+        if (!isDm)
+        {
+            var currentUserId = Context.User?.GetUserId();
+            var isOwnPc = target.IsPlayerCharacter && currentUserId.HasValue && (
+                (target.AssignedPlayerUserId.HasValue && target.AssignedPlayerUserId.Value == currentUserId.Value) ||
+                target.Id == currentUserId.Value
+            );
+
+            if (!isOwnPc)
+            {
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
+            }
+        }
+
+        if (!_combatManager.ModifyCombatantHp(id, combatantId, deltaHp))
+        {
+            throw CreateHubException("NOT_FOUND", "CombatantNotFound", "El combatiente especificado no existe en este combate.");
+        }
+
+        await PersistCombatStateAsync(id);
+        await BroadcastCombatStateAsync(id);
+    }
+
+    /// <summary>
+    /// Evalúa de forma segura en servidor una tirada de dado desde la Hoja Interactiva en Vivo
+    /// y la emite a todos los miembros conectados de la Party ('ReceiveCombatRoll').
+    /// </summary>
+    public async Task BroadcastCharacterRoll(string? partyId, BroadcastCharacterRollRequest? request)
+    {
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (request == null ||
+            string.IsNullOrWhiteSpace(request.CharacterName) ||
+            string.IsNullOrWhiteSpace(request.Label) ||
+            string.IsNullOrWhiteSpace(request.Formula))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidRollRequest", "La solicitud de tirada de dado no es válida.");
+        }
+
+        var characterName = request.CharacterName.Trim();
+        var label = request.Label.Trim();
+        if (characterName.Length > 100 || label.Length > 120)
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidRollRequest", "La solicitud de tirada de dado no es válida.");
+        }
+
+        var userId = await EnsureCallerIsPartyMemberOrThrowAsync(id);
+
+        // Throttling liviano anti-spam por conexión (máx. 15 tiradas cada 5 segundos)
+        var now = DateTime.UtcNow;
+        var rollTimestamps = Context.Items.TryGetValue("RollTimestamps", out var tsObj) && tsObj is Queue<DateTime> q
+            ? q
+            : new Queue<DateTime>();
+        while (rollTimestamps.Count > 0 && (now - rollTimestamps.Peek()).TotalSeconds > 5)
+        {
+            rollTimestamps.Dequeue();
+        }
+        if (rollTimestamps.Count >= 15)
+        {
+            throw CreateHubException("RATE_LIMITED", "CombatRollRateLimited", "Demasiadas tiradas seguidas. Espera unos segundos antes de volver a tirar.");
+        }
+        rollTimestamps.Enqueue(now);
+        Context.Items["RollTimestamps"] = rollTimestamps;
+
+        if (!SafeDiceRoller.TryRoll(request.Formula, request.AdvantageMode, out var rolled) || rolled == null)
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidDiceFormula", "La fórmula de dado no es válida (ejemplo: 1d20+5, 2d6+3; máx. 20 dados de hasta 100 caras).");
+        }
+
+        var allowedRollTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Attack", "Damage", "Save", "Check", "HitDice" };
+        var rollType = allowedRollTypes.Contains(request.RollType?.Trim() ?? string.Empty)
+            ? request.RollType!.Trim()
+            : "Check";
+
+        var broadcastDto = new CombatRollBroadcastDto(
+            Guid.NewGuid(),
+            id,
+            userId,
+            characterName,
+            label,
+            rollType,
+            rolled.NormalizedFormula,
+            rolled.AdvantageMode,
+            rolled.Rolls,
+            rolled.Modifier,
+            rolled.Total,
+            rolled.IsCriticalSuccess,
+            rolled.IsCriticalFailure,
+            now);
+
+        await Clients.Group(GetPartyGroupName(id)).SendAsync("ReceiveCombatRoll", broadcastDto);
+    }
+
+    /// <summary>
+    /// Ejecuta un Descanso Corto (Short) o Descanso Largo (Long) en la Party.
+    /// El Descanso Largo es exclusivo del DM; el Descanso Corto puede ser invocado por el DM (toda la Party)
+    /// o por un Jugador únicamente sobre sus propios Personajes Jugadores.
+    /// </summary>
+    public async Task ExecutePartyRest(string? partyId, ExecutePartyRestRequest? request)
+    {
+        var id = ResolvePartyIdOrThrow(partyId);
+        if (request == null || string.IsNullOrWhiteSpace(request.RestType))
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidRestRequest", "Debes especificar un tipo de descanso válido (Short o Long).");
+        }
+
+        var trimmedType = request.RestType.Trim();
+        var isLongRest = trimmedType.Equals("Long", StringComparison.OrdinalIgnoreCase);
+        var isShortRest = trimmedType.Equals("Short", StringComparison.OrdinalIgnoreCase);
+        if (!isLongRest && !isShortRest)
+        {
+            throw CreateHubException("BAD_REQUEST", "InvalidRestRequest", "Debes especificar un tipo de descanso válido (Short o Long).");
+        }
+
+        var normalizedRestType = isLongRest ? "Long" : "Short";
+        var isDm = await IsCallerDungeonMasterAsync(id);
+        HashSet<Guid>? allowedCombatantIds = null;
+
+        if (isLongRest)
+        {
+            if (!isDm)
+            {
+                throw CreateHubException("FORBIDDEN", "CombatDmRequired", "Solo el Dungeon Master puede ejecutar esta acción de combate.");
+            }
+        }
+        else if (!isDm)
+        {
+            var callerUserId = await EnsureCallerIsPartyMemberOrThrowAsync(id);
+            var state = _combatManager.GetState(id);
+            allowedCombatantIds = new HashSet<Guid>();
+            if (state != null && callerUserId.HasValue)
+            {
+                foreach (var c in state.Combatants)
+                {
+                    if (c.IsPlayerCharacter &&
+                        ((c.AssignedPlayerUserId.HasValue && c.AssignedPlayerUserId.Value == callerUserId.Value) ||
+                         c.Id == callerUserId.Value))
+                    {
+                        allowedCombatantIds.Add(c.Id);
+                    }
+                }
+            }
+
+            if (request.ShortRestHealingByCombatantId != null &&
+                request.ShortRestHealingByCombatantId.Keys.Any(cid => !allowedCombatantIds.Contains(cid)))
+            {
+                throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
+            }
+        }
+
+        var restoredNames = _combatManager.ApplyPartyRest(
+            id,
+            isLongRest,
+            request.ShortRestHealingByCombatantId,
+            allowedCombatantIds);
+
+        if (_combatManager.GetState(id) != null)
+        {
+            await PersistCombatStateAsync(id);
+            await BroadcastCombatStateAsync(id);
+        }
+
+        var restEvent = new PartyRestExecutedDto(
+            id,
+            normalizedRestType,
+            ClockMinutesAdvanced: isLongRest ? 480 : 60,
+            ResetSpellSlots: isLongRest,
+            RestoredCombatantNames: restoredNames,
+            TimestampUtc: DateTime.UtcNow);
+
+        await Clients.Group(GetPartyGroupName(id)).SendAsync("PartyRestExecuted", restEvent);
+    }
+
+    private async Task<Guid?> EnsureCallerIsPartyMemberOrThrowAsync(Guid partyId)
+    {
+        var currentUserId = Context.User?.GetUserId();
+        if (_scopeFactory == null)
+        {
+            return currentUserId;
+        }
+
+        if (!currentUserId.HasValue)
+        {
+            throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
+        }
+
+        if (partyId == QuickSessionGuid)
+        {
+            return currentUserId;
+        }
+
+        Sparnarok.Api.Domain.Entities.Party? party;
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var partyRepo = scope.ServiceProvider.GetRequiredService<IPartyRepository>();
+            party = await partyRepo.GetByIdAsync(partyId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al verificar pertenencia a Party {PartyId}.", partyId);
+            throw CreateHubException("PERSISTENCE_ERROR", "CombatPersistenceFailed", "No se pudo persistir el estado del combate en vivo.");
+        }
+
+        if (party == null)
+        {
+            throw CreateHubException("NOT_FOUND", "PartyNotFoundTitle", "Party no encontrada.");
+        }
+
+        var isMember = party.OwnerUserId == currentUserId.Value ||
+            party.PartyMembers.Any(m => m.UserId == currentUserId.Value);
+        if (!isMember)
+        {
+            throw CreateHubException("FORBIDDEN", "CombatAccessDenied", "No tienes autorización para acceder o modificar este combate en vivo.");
+        }
+
+        return currentUserId;
     }
 
     /// <summary>

@@ -128,4 +128,56 @@ public record AddQuickCombatantRequest(
     decimal? Initiative = null
 );
 
+/// <summary>
+/// Solicitud de tirada de dado interactiva desde la Hoja de Personaje en Vivo.
+/// </summary>
+public record BroadcastCharacterRollRequest(
+    string CharacterName,
+    string Label,
+    string Formula,
+    string RollType = "Check",
+    string? AdvantageMode = "Normal",
+    Guid? CreatureId = null
+);
+
+/// <summary>
+/// Resultado de tirada validado en servidor y emitido en tiempo real al Registro de Combate de la Party.
+/// </summary>
+public record CombatRollBroadcastDto(
+    Guid Id,
+    Guid PartyId,
+    Guid? UserId,
+    string CharacterName,
+    string Label,
+    string RollType,
+    string Formula,
+    string AdvantageMode,
+    IReadOnlyList<int> Rolls,
+    int Modifier,
+    int Total,
+    bool IsCriticalSuccess,
+    bool IsCriticalFailure,
+    DateTime TimestampUtc
+);
+
+/// <summary>
+/// Solicitud para ejecutar un Descanso Corto (Short) o Descanso Largo (Long) en la Party.
+/// </summary>
+public record ExecutePartyRestRequest(
+    string RestType,
+    Dictionary<Guid, int>? ShortRestHealingByCombatantId = null
+);
+
+/// <summary>
+/// Evento emitido a todos los miembros de la Party cuando se completa un Descanso Corto o Largo.
+/// </summary>
+public record PartyRestExecutedDto(
+    Guid PartyId,
+    string RestType,
+    int ClockMinutesAdvanced,
+    bool ResetSpellSlots,
+    IReadOnlyList<string> RestoredCombatantNames,
+    DateTime TimestampUtc
+);
+
 

@@ -99,6 +99,16 @@ public interface ILiveCombatManager
     bool SetCombatantConditions(Guid partyId, Guid combatantId, string? conditions);
 
     /// <summary>
+    /// Aplica los efectos de un Descanso Corto (curación por Dados de Golpe) o Descanso Largo
+    /// (restaura HP al máximo y limpia condiciones temporales) sobre los Personajes Jugadores (PCs) elegibles.
+    /// </summary>
+    IReadOnlyList<string> ApplyPartyRest(
+        Guid partyId,
+        bool isLongRest,
+        IReadOnlyDictionary<Guid, int>? shortRestHealingByCombatantId = null,
+        IReadOnlySet<Guid>? allowedCombatantIds = null);
+
+    /// <summary>
     /// Finaliza el combate activo.
     /// </summary>
     bool EndCombat(Guid partyId);

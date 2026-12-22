@@ -892,4 +892,16 @@
   <data name="EncounterGenerateNoMatchesDetail" xml:space="preserve">
     <value>No se encontraron monstruos en el catálogo que coincidan con los filtros seleccionados.</value>
   </data>
+  <data name="InvalidRollRequest" xml:space="preserve">
+    <value>La solicitud de tirada de dado no es válida.</value>
+  </data>
+  <data name="CombatRollRateLimited" xml:space="preserve">
+    <value>Demasiadas tiradas seguidas. Espera unos segundos antes de volver a tirar.</value>
+  </data>
+  <data name="InvalidDiceFormula" xml:space="preserve">
+    <value>La fórmula de dado no es válida (ejemplo: 1d20+5, 2d6+3; máx. 20 dados de hasta 100 caras).</value>
+  </data>
+  <data name="InvalidRestRequest" xml:space="preserve">
+    <value>Debes especificar un tipo de descanso válido (Short o Long).</value>
+  </data>
 </root>

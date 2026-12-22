@@ -521,6 +521,46 @@ public class LiveCombatManager : ILiveCombatManager
         }
     }
 
+    public IReadOnlyList<string> ApplyPartyRest(
+        Guid partyId,
+        bool isLongRest,
+        IReadOnlyDictionary<Guid, int>? shortRestHealingByCombatantId = null,
+        IReadOnlySet<Guid>? allowedCombatantIds = null)
+    {
+        lock (GetPartyLock(partyId))
+        {
+            if (!_states.TryGetValue(partyId, out var state) || state.Combatants.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var restoredNames = new List<string>();
+
+            foreach (var c in state.Combatants)
+            {
+                if (!c.IsPlayerCharacter) continue;
+                if (allowedCombatantIds != null && !allowedCombatantIds.Contains(c.Id)) continue;
+
+                if (isLongRest)
+                {
+                    c.CurrentHp = c.MaxHp;
+                    c.Conditions = null;
+                    restoredNames.Add(c.Name);
+                }
+                else if (shortRestHealingByCombatantId != null &&
+                         shortRestHealingByCombatantId.TryGetValue(c.Id, out var healAmount) &&
+                         healAmount > 0)
+                {
+                    var clampedHeal = Math.Clamp(healAmount, 0, 500);
+                    c.CurrentHp = Math.Clamp(c.CurrentHp + clampedHeal, 0, c.MaxHp);
+                    restoredNames.Add(c.Name);
+                }
+            }
+
+            return restoredNames;
+        }
+    }
+
     public bool EndCombat(Guid partyId)
     {
         lock (GetPartyLock(partyId))
