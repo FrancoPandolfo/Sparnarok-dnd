@@ -2158,6 +2158,93 @@ export const apiClient = {
   },
 
   /**
+   * Asigna un Personaje Jugador (PC) a una Party (soporta múltiples personajes por usuario, hasta 10).
+   */
+  async assignCharacterToParty(partyId: string, creatureId: string): Promise<PartyResponseDto> {
+    try {
+      const response = await fetchWithTimeout(
+        `${API_BASE_URL}/parties/${partyId}/characters/${creatureId}`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+        }
+      );
+      if (response.ok) {
+        const updatedParty: PartyResponseDto = await response.json();
+        inMemoryParties = inMemoryParties.map((p) => (p.id === updatedParty.id ? updatedParty : p));
+        if (typeof window !== 'undefined') {
+          safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
+        }
+        return updatedParty;
+      }
+      await throwIfHttpError(response, 'Error al asignar el personaje a la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+
+    // Fallback offline-local
+    const existing = inMemoryParties.find((p) => p.id === partyId);
+    if (!existing) {
+      throw new ApiHttpError('Party no encontrada', 404);
+    }
+    const hero = inMemoryCreatures.find((c) => c.id === creatureId);
+    if (!hero) {
+      throw new ApiHttpError('Personaje no encontrado', 404);
+    }
+    const alreadyIn = existing.members.some((m) => m.id === creatureId);
+    const updatedParty: PartyResponseDto = {
+      ...existing,
+      members: alreadyIn ? existing.members : [...existing.members, hero],
+    };
+    inMemoryParties = inMemoryParties.map((p) => (p.id === partyId ? updatedParty : p));
+    if (typeof window !== 'undefined') {
+      safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
+    }
+    return updatedParty;
+  },
+
+  /**
+   * Desvincula un Personaje Jugador (PC) de una Party sin eliminarlo del Códice.
+   */
+  async removeCharacterFromParty(partyId: string, creatureId: string): Promise<PartyResponseDto> {
+    try {
+      const response = await fetchWithTimeout(
+        `${API_BASE_URL}/parties/${partyId}/characters/${creatureId}`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        }
+      );
+      if (response.ok) {
+        const updatedParty: PartyResponseDto = await response.json();
+        inMemoryParties = inMemoryParties.map((p) => (p.id === updatedParty.id ? updatedParty : p));
+        if (typeof window !== 'undefined') {
+          safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
+        }
+        return updatedParty;
+      }
+      await throwIfHttpError(response, 'Error al quitar el personaje de la Party');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+
+    // Fallback offline-local
+    const existing = inMemoryParties.find((p) => p.id === partyId);
+    if (!existing) {
+      throw new ApiHttpError('Party no encontrada', 404);
+    }
+    const updatedParty: PartyResponseDto = {
+      ...existing,
+      members: existing.members.filter((m) => m.id !== creatureId),
+    };
+    inMemoryParties = inMemoryParties.map((p) => (p.id === partyId ? updatedParty : p));
+    if (typeof window !== 'undefined') {
+      safeLocalStorageSet('sparnarok_parties', JSON.stringify(inMemoryParties));
+    }
+    return updatedParty;
+  },
+
+  /**
    * Obtiene todos los Encuentros guardados pertenecientes al usuario actual.
    */
   async getEncounters(): Promise<EncounterResponseDto[]> {

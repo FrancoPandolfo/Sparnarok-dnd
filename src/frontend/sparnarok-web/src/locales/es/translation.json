@@ -25,6 +25,7 @@
     "currentLanguage": "Idioma actual: Español",
     "nav": {
       "bestiary": "Bestiario del Códice",
+      "characters": "Mis Personajes",
       "simulation": "Simulador Táctico",
       "ingestCsv": "Importar Armas (CSV)",
       "newCreature": "+ Nueva Criatura"
@@ -365,6 +366,7 @@
     "roleDm": "Dungeon Master",
     "rolePlayer": "Jugador",
     "characterBadge": "Personaje: {{name}}",
+    "charactersBadge": "Personajes: {{names}}",
     "enterFullscreen": "Pantalla completa",
     "exitFullscreen": "Salir de pantalla completa",
     "selectParty": "Seleccionar Party:",
@@ -569,6 +571,8 @@
     "roleDm": "Dungeon Master",
     "rolePlayer": "Jugador",
     "characterLabel": "Personaje: {{name}}",
+    "assignCharacterLabel": "Asignar personaje a la Party",
+    "assignCharacterOption": "Asignar personaje...",
     "creatorInGameName": "Mi Apodo / Nombre en Juego",
     "creatorInGameNamePlaceholder": "ej. Gandalf el Gris o Dungeon Master",
     "createPartySubmit": "Crear Party",
@@ -769,5 +773,28 @@
       "pdfParseError": "No se pudo leer el archivo PDF. Verificá que no esté dañado.",
       "generic": "No se pudo importar el archivo del personaje."
     }
+  },
+  "myCharacters": {
+    "title": "Mis Personajes",
+    "subtitle": "Crea o importa tus personajes sin necesidad de Party y asígnalos o desvinculalos de cualquier grupo cuando quieras.",
+    "createBtn": "Nuevo / Importar Personaje",
+    "emptyState": "Todavía no creaste ningún personaje propio. Podés crear uno manualmente o importar una hoja de D&D Beyond (.pdf / .json).",
+    "createFirstBtn": "Crear mi primer personaje",
+    "countBadge": "{{count}} personaje(s)",
+    "noHeroesInParty": "No tenés personajes propios asignados a esta Party todavía.",
+    "unassignedTitle": "Sin Party asignada",
+    "unassignedEmpty": "Todos tus personajes están asignados a alguna Party.",
+    "assignPlaceholder": "Asignar a Party...",
+    "assignBtn": "Asignar",
+    "assignSuccess": "Personaje asignado a la Party.",
+    "assignError": "No se pudo asignar el personaje a la Party.",
+    "unassignFromParty": "Quitar de la Party",
+    "unassignSuccess": "Personaje quitado de la Party.",
+    "unassignError": "No se pudo quitar el personaje de la Party.",
+    "editBtn": "Editar",
+    "deleteBtn": "Eliminar",
+    "deleteConfirm": "¿Seguro que querés eliminar el personaje \"{{name}}\"? Esta acción no se puede deshacer.",
+    "deleteSuccess": "Personaje \"{{name}}\" eliminado.",
+    "deleteError": "No se pudo eliminar el personaje."
   }
 }

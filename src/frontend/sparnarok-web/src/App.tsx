@@ -12,6 +12,7 @@ import type { PartyResponseDto } from './types/partyEncounter';
 import { apiClient, BASE_URL } from './services/apiClient';
 import { Navbar } from './components/Navbar';
 import { BestiaryView } from './components/BestiaryView';
+import { MyCharactersView } from './components/MyCharactersView';
 import { CombatSimulatorView } from './components/CombatSimulatorView';
 import { WeaponIngestionModal } from './components/WeaponIngestionModal';
 import { LiveSessionModal } from './components/LiveSessionModal';
@@ -45,7 +46,7 @@ export function AppContent() {
   const { showToast } = useToast();
   const lastRejectionRef = useRef<{ message: string; at: number }>({ message: '', at: 0 });
 
-  const [activeTab, setActiveTab] = useState<'bestiary' | 'simulation'>('bestiary');
+  const [activeTab, setActiveTab] = useState<'bestiary' | 'characters' | 'simulation'>('bestiary');
   const [simulationCount, setSimulationCount] = useState<number>(0);
 
   const [creatures, setCreatures] = useState<CreatureResponseDto[]>([]);
@@ -308,6 +309,21 @@ export function AppContent() {
               }
             />
           </AppErrorBoundary>
+        ) : activeTab === 'characters' ? (
+          <AppErrorBoundary sectionName={t('app.nav.characters', 'Mis Personajes')}>
+            <MyCharactersView
+              creatures={creatures}
+              parties={parties}
+              currentUserId={user?.id}
+              onHeroSaved={(hero) =>
+                setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])
+              }
+              onDeleteHero={handleDeleteCreature}
+              onPartyUpdated={(updatedParty) =>
+                setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)))
+              }
+            />
+          </AppErrorBoundary>
         ) : (
           <div className="simulation-tab-container fade-in">
             {/* Vista del Simulador Táctico de Montecarlo */}
@@ -407,11 +423,15 @@ export function AppContent() {
         <PartyManagerModal
           isOpen={isPartiesModalOpen}
           parties={parties}
+          creatures={creatures}
           currentUserId={user?.id}
           currentUserDisplayName={user?.globalNickname || user?.displayName}
           onClose={() => setIsPartiesModalOpen(false)}
           onPartyCreated={(newParty) => {
             setParties((prev) => [newParty, ...prev.filter((p) => p.id !== newParty.id)]);
+          }}
+          onPartyUpdated={(updatedParty) => {
+            setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)));
           }}
           onPartyDeleted={(deletedId) => {
             setParties((prev) => prev.filter((p) => p.id !== deletedId));

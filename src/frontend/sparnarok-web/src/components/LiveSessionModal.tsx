@@ -311,6 +311,32 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
     ? currentParty?.partyMembers?.find((m) => m.userId === resolvedUserId)?.inGameName?.trim()
     : undefined;
 
+  const assignedUserCharacters = !isQuickMode
+    ? (currentParty?.members ?? []).filter(
+        (m) =>
+          m.isPlayerCharacter &&
+          (!resolvedUserId || !m.ownerUserId || m.ownerUserId === resolvedUserId)
+      )
+    : [];
+
+  const characterBadgeLabel =
+    assignedUserCharacters.length > 1
+      ? t('liveCombat.charactersBadge', {
+          names: assignedUserCharacters.map((c) => c.name).join(', '),
+          defaultValue: `Personajes: ${assignedUserCharacters.map((c) => c.name).join(', ')}`,
+        })
+      : assignedUserCharacters.length === 1
+      ? t('liveCombat.characterBadge', {
+          name: assignedUserCharacters[0].name,
+          defaultValue: `Personaje: ${assignedUserCharacters[0].name}`,
+        })
+      : currentMemberInGameName
+      ? t('liveCombat.characterBadge', {
+          name: currentMemberInGameName,
+          defaultValue: `Personaje: ${currentMemberInGameName}`,
+        })
+      : null;
+
   return (
     <div
       className={`modal-backdrop live-session-modal-backdrop${isFullscreen ? ' is-fullscreen' : ''}`}
@@ -345,17 +371,13 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                     ? `👑 ${t('liveCombat.roleDm', 'Dungeon Master')}`
                     : `🛡️ ${t('liveCombat.rolePlayer', 'Jugador')}`}
                 </span>
-                {currentMemberInGameName && (
+                {characterBadgeLabel && (
                   <span
                     className="character-name-badge"
                     id="user-party-character-badge"
                     data-testid="user-party-character-badge"
                   >
-                    🎭{' '}
-                    {t('liveCombat.characterBadge', {
-                      name: currentMemberInGameName,
-                      defaultValue: `Personaje: ${currentMemberInGameName}`,
-                    })}
+                    🎭 {characterBadgeLabel}
                   </span>
                 )}
                 <span className="signalr-status-group">
