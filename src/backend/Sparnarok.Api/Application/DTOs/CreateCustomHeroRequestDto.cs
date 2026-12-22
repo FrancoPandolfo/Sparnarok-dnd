@@ -56,3 +56,12 @@ public class CreateCustomHeroRequestDto
     /// <summary>Característica gobernante para la tirada de ataque del héroe.</summary>
     public AbilityScoreType AttackModifierAbility { get; set; } = AbilityScoreType.Strength;
 }
+
+/// <summary>
+/// Resultado de una operación de creación o actualización (upsert) de un Héroe Custom.
+/// </summary>
+/// <param name="Action">Acción ejecutada: <c>"created"</c> o <c>"updated"</c>.</param>
+/// <param name="Creature">Representación completa del héroe resultante.</param>
+public record UpsertCustomHeroResponseDto(
+    string Action,
+    CreatureResponseDto Creature);

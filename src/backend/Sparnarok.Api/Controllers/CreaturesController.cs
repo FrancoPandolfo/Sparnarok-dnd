@@ -471,6 +471,145 @@ public class CreaturesController : ControllerBase
     }
 
     /// <summary>
+    /// Crea o actualiza (upsert) un perfil de Héroe Custom (PC) del usuario autenticado buscando por nombre
+    /// (insensible a mayúsculas). Accesible para cualquier usuario autenticado en la app web y vía PAT (<c>bestiary:write</c>).
+    /// </summary>
+    [Authorize]
+    [HttpPost("custom/upsert")]
+    [ProducesResponseType(typeof(UpsertCustomHeroResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(UpsertCustomHeroResponseDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<UpsertCustomHeroResponseDto>> UpsertCustomHero(
+        [FromBody] CreateCustomHeroRequestDto request,
+        [FromServices] IValidator<CreateCustomHeroRequestDto> customValidator,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (!userId.HasValue)
+        {
+            return this.UnauthorizedProblem(_localizer);
+        }
+
+        var validationResult = await customValidator.ValidateAsync(request, ct);
+        if (!validationResult.IsValid)
+        {
+            return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
+        }
+
+        var trimmedName = request.Name.Trim();
+        var normalizedLower = trimmedName.ToLowerInvariant();
+        var matchingOwned = await _creatureRepository.GetByNamesForOwnerAsync(new[] { normalizedLower }, userId.Value, ct)
+            ?? Array.Empty<Creature>();
+
+        var abilityScores = new AbilityScores(
+            request.Strength,
+            request.Dexterity,
+            request.Constitution,
+            request.Intelligence,
+            request.Wisdom,
+            request.Charisma);
+
+        int level = request.Level is >= 1 and <= 20 ? request.Level : 1;
+        int speedFeet = request.SpeedFeet > 0 ? request.SpeedFeet : 30;
+        double? expectedDpr = request.ExpectedDpr;
+        if (!expectedDpr.HasValue && !string.IsNullOrWhiteSpace(request.Archetype))
+        {
+            expectedDpr = _dprBaselineService.GetExpectedDpr(request.Archetype, level);
+        }
+
+        var existingHero = matchingOwned.FirstOrDefault(c => c.IsPlayerCharacter);
+        if (existingHero is not null)
+        {
+            existingHero.UpdateCustomHeroProfile(
+                trimmedName,
+                request.MaxHitPoints,
+                request.ArmorClass,
+                speedFeet,
+                abilityScores,
+                level,
+                expectedDpr,
+                request.Archetype);
+
+            if (existingHero.Actions.Count == 0)
+            {
+                var attackName = string.IsNullOrWhiteSpace(request.AttackName)
+                    ? (!string.IsNullOrWhiteSpace(request.Archetype) ? $"Ataque de {request.Archetype}" : "Ataque Principal")
+                    : request.AttackName.Trim();
+                var damageFormula = string.IsNullOrWhiteSpace(request.DamageFormula) ? "1d8" : request.DamageFormula.Trim();
+
+                var primaryAttack = new Action(
+                    existingHero.Id,
+                    attackName,
+                    ActionType.Action,
+                    $"Ataque estándar del héroe {existingHero.Name}.",
+                    isAttack: true,
+                    reachOrRangeFeet: 5,
+                    damageFormula: damageFormula,
+                    damageType: DamageType.Slashing,
+                    attackModifierAbility: request.AttackModifierAbility);
+
+                existingHero.AddAction(primaryAttack);
+                await _creatureRepository.AddActionAsync(primaryAttack, ct);
+            }
+
+            await _creatureRepository.SaveChangesAsync(ct);
+            return Ok(new UpsertCustomHeroResponseDto("updated", CreatureResponseDto.FromEntity(existingHero)));
+        }
+
+        if (matchingOwned.Count > 0)
+        {
+            return this.ConflictProblem(
+                _localizer,
+                "CreatureDuplicateTitle", "Criatura duplicada",
+                "CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.",
+                trimmedName);
+        }
+
+        var creature = new Creature(
+            trimmedName,
+            CreatureSize.Medium,
+            CreatureType.Humanoid,
+            "Heroic",
+            challengeRating: 1,
+            speedFeet: speedFeet,
+            abilityScores: abilityScores,
+            hitPoints: new HitPoints(request.MaxHitPoints, request.MaxHitPoints),
+            armorClass: new ArmorClass(request.ArmorClass, shieldBonus: 0, allowsDexterityModifier: false),
+            isPlayerCharacter: true,
+            level: level,
+            expectedDpr: expectedDpr,
+            archetype: request.Archetype,
+            ownerUserId: userId.Value);
+
+        var newAttackName = string.IsNullOrWhiteSpace(request.AttackName)
+            ? (!string.IsNullOrWhiteSpace(request.Archetype) ? $"Ataque de {request.Archetype}" : "Ataque Principal")
+            : request.AttackName.Trim();
+        var newDamageFormula = string.IsNullOrWhiteSpace(request.DamageFormula) ? "1d8" : request.DamageFormula.Trim();
+
+        var newPrimaryAttack = new Action(
+            creature.Id,
+            newAttackName,
+            ActionType.Action,
+            $"Ataque estándar del héroe {creature.Name}.",
+            isAttack: true,
+            reachOrRangeFeet: 5,
+            damageFormula: newDamageFormula,
+            damageType: DamageType.Slashing,
+            attackModifierAbility: request.AttackModifierAbility);
+
+        creature.AddAction(newPrimaryAttack);
+
+        await _creatureRepository.AddAsync(creature, ct);
+        await _creatureRepository.SaveChangesAsync(ct);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            new UpsertCustomHeroResponseDto("created", CreatureResponseDto.FromEntity(creature)));
+    }
+
+    /// <summary>
     /// Actualiza los atributos base, salud y armadura de una criatura existente.
     /// </summary>
     /// <param name="id">Identificador único de la criatura.</param>

@@ -347,6 +347,125 @@ public class PartiesController : ControllerBase
         return Ok(PartyResponseDto.FromEntity(party));
     }
 
+    /// <summary>Límite máximo de personajes propios que un mismo usuario puede vincular a una Party.</summary>
+    public const int MaxCharactersPerUserInParty = 10;
+
+    /// <summary>
+    /// Vincula un personaje (Héroe Custom / PC) a una Party. Permite que cada usuario tenga múltiples personajes en la misma Party.
+    /// </summary>
+    [HttpPost("{partyId:guid}/characters/{creatureId:guid}")]
+    [ProducesResponseType(typeof(PartyResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PartyResponseDto>> AssignCharacterToParty(
+        Guid partyId,
+        Guid creatureId,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
+
+        var party = await _partyRepository.GetByIdAsync(partyId, ct);
+        if (party is null)
+        {
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId);
+        }
+
+        var isDm = party.OwnerUserId == userId.Value
+            || party.PartyMembers.Any(pm => pm.UserId == userId.Value && pm.Role == "DungeonMaster");
+        var isMember = isDm || party.PartyMembers.Any(pm => pm.UserId == userId.Value);
+        if (!isMember)
+        {
+            return this.ForbiddenProblem(_localizer, "PartyCharacterForbiddenDetail", "Debes ser miembro de la Party para asignar personajes.");
+        }
+
+        var creature = await _creatureRepository.GetByIdUnfilteredAsync(creatureId, ct);
+        if (creature is null)
+        {
+            return this.NotFoundProblem(_localizer, "CreatureNotFound", "Criatura no encontrada", "CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", creatureId);
+        }
+
+        if (!creature.IsPlayerCharacter)
+        {
+            return this.BadRequestProblem(_localizer, "PartyInvalidMemberTitle", "Integrante no válido", "PartyMemberNotPcDetail", "La criatura '{0}' no es un Personaje de Jugador (PC). Solo los héroes pueden conformar una Party.", creature.Name);
+        }
+
+        if (creature.OwnerUserId != userId.Value && !isDm)
+        {
+            return this.ForbiddenProblem(_localizer, "PartyCharacterOwnerForbiddenDetail", "Solo puedes asignar tus propios personajes a la Party (o ser Dungeon Master).");
+        }
+
+        if (party.Members.Any(m => m.Id == creature.Id))
+        {
+            return this.ConflictProblem(_localizer, "PartyHeroAlreadyAssignedTitle", "Personaje ya asignado", "PartyHeroAlreadyAssignedDetail", "El personaje '{0}' ya forma parte de esta Party.", creature.Name);
+        }
+
+        var targetOwnerId = creature.OwnerUserId;
+        if (targetOwnerId.HasValue)
+        {
+            var ownedCountInParty = party.Members.Count(m => m.OwnerUserId == targetOwnerId.Value);
+            if (ownedCountInParty >= MaxCharactersPerUserInParty)
+            {
+                return this.BadRequestProblem(
+                    _localizer,
+                    "PartyCharacterLimitTitle", "Límite de personajes alcanzado",
+                    "PartyCharacterLimitDetail", "Cada usuario puede asignar como máximo {0} personajes a una misma Party.",
+                    MaxCharactersPerUserInParty);
+            }
+        }
+
+        party.AddMember(creature);
+        await _partyRepository.UpdateAsync(party, ct);
+        await _partyRepository.SaveChangesAsync(ct);
+
+        return Ok(PartyResponseDto.FromEntity(party));
+    }
+
+    /// <summary>
+    /// Desvincula un personaje (Héroe Custom / PC) de una Party. Puede hacerlo el dueño del personaje o el Dungeon Master.
+    /// </summary>
+    [HttpDelete("{partyId:guid}/characters/{creatureId:guid}")]
+    [ProducesResponseType(typeof(PartyResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PartyResponseDto>> RemoveCharacterFromParty(
+        Guid partyId,
+        Guid creatureId,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
+
+        var party = await _partyRepository.GetByIdAsync(partyId, ct);
+        if (party is null)
+        {
+            return this.NotFoundProblem(_localizer, "PartyNotFoundTitle", "Party no encontrada", "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.", partyId);
+        }
+
+        var isDm = party.OwnerUserId == userId.Value
+            || party.PartyMembers.Any(pm => pm.UserId == userId.Value && pm.Role == "DungeonMaster");
+        var existingMember = party.Members.FirstOrDefault(m => m.Id == creatureId);
+        if (existingMember is null)
+        {
+            return this.NotFoundProblem(_localizer, "PartyHeroNotFoundTitle", "Personaje no encontrado en la Party", "PartyHeroNotFoundDetail", "El personaje con ID '{0}' no está asignado a esta Party.", creatureId);
+        }
+
+        if (existingMember.OwnerUserId != userId.Value && !isDm)
+        {
+            return this.ForbiddenProblem(_localizer, "PartyCharacterRemoveForbiddenDetail", "Solo el dueño del personaje o el Dungeon Master puede desvincularlo de la Party.");
+        }
+
+        party.RemoveMember(creatureId);
+        await _partyRepository.UpdateAsync(party, ct);
+        await _partyRepository.SaveChangesAsync(ct);
+
+        return Ok(PartyResponseDto.FromEntity(party));
+    }
+
     /// <summary>
     /// Elimina una Party perteneciente al usuario autenticado.
     /// </summary>

@@ -219,6 +219,48 @@ public class Creature
         Archetype = string.IsNullOrWhiteSpace(archetype) ? null : archetype.Trim();
     }
 
+    /// <summary>
+    /// Actualiza integralmente el perfil de un Héroe Custom (PC) preservando su identificador y vínculos con Partys.
+    /// </summary>
+    public void UpdateCustomHeroProfile(
+        string name,
+        int maxHitPoints,
+        int armorClassBase,
+        int speedFeet,
+        AbilityScores abilityScores,
+        int level,
+        double? expectedDpr,
+        string? archetype)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("El nombre del héroe no puede estar vacío.", nameof(name));
+
+        if (maxHitPoints <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxHitPoints), maxHitPoints, "Los puntos de golpe máximos deben ser mayores a 0.");
+
+        if (armorClassBase < 1)
+            throw new ArgumentOutOfRangeException(nameof(armorClassBase), armorClassBase, "La clase de armadura debe ser al menos 1.");
+
+        if (speedFeet < 0)
+            throw new ArgumentOutOfRangeException(nameof(speedFeet), speedFeet, "La velocidad no puede ser negativa.");
+
+        if (level is < 1 or > 20)
+            throw new ArgumentOutOfRangeException(nameof(level), level, "El nivel del personaje debe estar comprendido entre 1 y 20.");
+
+        if (expectedDpr.HasValue && expectedDpr.Value < 0)
+            throw new ArgumentOutOfRangeException(nameof(expectedDpr), expectedDpr.Value, "El DPR esperado no puede ser negativo.");
+
+        Name = name.Trim();
+        IsPlayerCharacter = true;
+        Level = level;
+        ExpectedDpr = expectedDpr;
+        Archetype = string.IsNullOrWhiteSpace(archetype) ? null : archetype.Trim();
+        SpeedFeet = speedFeet;
+        AbilityScores = abilityScores ?? throw new ArgumentNullException(nameof(abilityScores));
+        HitPoints = new HitPoints(maxHitPoints, Math.Min(HitPoints.Current, maxHitPoints));
+        ArmorClass = new ArmorClass(armorClassBase, shieldBonus: 0, allowsDexterityModifier: false);
+    }
+
 
     /// <summary>
     /// Calcula el Bono de Competencia canónico según el Challenge Rating de la criatura.

@@ -639,6 +639,143 @@ public sealed class BestiaryMcpTools
         }, ct);
     }
 
+    [McpServerTool(Name = "upsert_custom_hero")]
+    [Description("Creates or updates (upserts) a custom Player Character (Hero) owned by the caller, matched case-insensitively by name, preserving its ID and Party links. Requires scope 'bestiary:write'.")]
+    public Task<CallToolResult> UpsertCustomHeroAsync(
+        [Description("Hero name.")] string name,
+        [Description("Maximum hit points (> 0).")] int maxHitPoints,
+        [Description("Final effective Armor Class (>= 1).")] int armorClass,
+        [Description("Character level (1 to 20).")] int level = 1,
+        [Description("Optional archetype for DPR baseline (e.g. 'Fighter 2H', 'Paladin 2H', 'Rogue Sneak Attack', 'Ranger Ranged', 'Barbarian 2H', 'Warlock Eldritch Blast').")] string? archetype = null,
+        [Description("Optional explicit expected DPR override.")] double? expectedDpr = null,
+        [Description("Strength score (1-30).")] int strength = 10,
+        [Description("Dexterity score (1-30).")] int dexterity = 10,
+        [Description("Constitution score (1-30).")] int constitution = 10,
+        [Description("Intelligence score (1-30).")] int intelligence = 10,
+        [Description("Wisdom score (1-30).")] int wisdom = 10,
+        [Description("Charisma score (1-30).")] int charisma = 10,
+        [Description("Speed in feet (default 30).")] int speedFeet = 30,
+        [Description("Primary attack name.")] string? attackName = null,
+        [Description("Primary attack damage formula (e.g. '1d8+3').")] string? damageFormula = null,
+        [Description("Governing ability score for primary attack (default Strength).")] string attackModifierAbility = "Strength",
+        CancellationToken ct = default)
+    {
+        return _mcp.ExecuteAsync("upsert_custom_hero", McpScopes.BestiaryWrite, async (caller, token) =>
+        {
+            var parsedAbility = ParseEnumOrThrow<AbilityScoreType>(attackModifierAbility, nameof(attackModifierAbility), caller.CorrelationId);
+
+            var request = new CreateCustomHeroRequestDto
+            {
+                Name = name,
+                MaxHitPoints = maxHitPoints,
+                ArmorClass = armorClass,
+                Level = level,
+                Archetype = archetype,
+                ExpectedDpr = expectedDpr,
+                Strength = strength,
+                Dexterity = dexterity,
+                Constitution = constitution,
+                Intelligence = intelligence,
+                Wisdom = wisdom,
+                Charisma = charisma,
+                SpeedFeet = speedFeet,
+                AttackName = string.IsNullOrWhiteSpace(attackName) ? "Ataque Principal" : attackName,
+                DamageFormula = string.IsNullOrWhiteSpace(damageFormula) ? "1d8" : damageFormula,
+                AttackModifierAbility = parsedAbility
+            };
+
+            var validation = await _createCustomHeroValidator.ValidateAsync(request, token);
+            if (!validation.IsValid)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.ValidationFailed", "Los datos enviados no superaron la validación."),
+                    caller.CorrelationId,
+                    validation.ToDictionary());
+            }
+
+            var trimmedName = request.Name.Trim();
+            var matchingOwned = await _creatureRepository.GetByNamesForOwnerAsync(
+                new[] { trimmedName.ToLowerInvariant() },
+                caller.UserId,
+                token) ?? Array.Empty<Creature>();
+
+            var safeLevel = request.Level is >= 1 and <= 20 ? request.Level : 1;
+            var safeSpeed = request.SpeedFeet > 0 ? request.SpeedFeet : 30;
+            var resolvedDpr = request.ExpectedDpr;
+            if (!resolvedDpr.HasValue && !string.IsNullOrWhiteSpace(request.Archetype))
+            {
+                resolvedDpr = _dprBaselineService.GetExpectedDpr(request.Archetype, safeLevel);
+            }
+
+            var abilities = new AbilityScores(request.Strength, request.Dexterity, request.Constitution, request.Intelligence, request.Wisdom, request.Charisma);
+            var existingHero = matchingOwned.FirstOrDefault(c => c.IsPlayerCharacter);
+
+            if (existingHero is not null)
+            {
+                existingHero.UpdateCustomHeroProfile(
+                    trimmedName,
+                    request.MaxHitPoints,
+                    request.ArmorClass,
+                    safeSpeed,
+                    abilities,
+                    safeLevel,
+                    resolvedDpr,
+                    request.Archetype);
+
+                await _creatureRepository.SaveChangesAsync(token);
+                return new UpsertCustomHeroResponseDto("updated", CreatureResponseDto.FromEntity(existingHero));
+            }
+
+            if (matchingOwned.Count > 0)
+            {
+                throw new McpToolErrorException(
+                    "DUPLICATE_CONFLICT",
+                    _mcp.Localize("CreatureDuplicateDetail", "Ya existe una criatura llamada '{0}' en este Bestiario.", trimmedName),
+                    caller.CorrelationId);
+            }
+
+            var creature = new Creature(
+                trimmedName,
+                CreatureSize.Medium,
+                CreatureType.Humanoid,
+                "Heroic",
+                challengeRating: 1,
+                speedFeet: safeSpeed,
+                abilityScores: abilities,
+                hitPoints: new HitPoints(request.MaxHitPoints, request.MaxHitPoints),
+                armorClass: new ArmorClass(request.ArmorClass, shieldBonus: 0, allowsDexterityModifier: false),
+                isPlayerCharacter: true,
+                level: safeLevel,
+                expectedDpr: resolvedDpr,
+                archetype: request.Archetype,
+                ownerUserId: caller.UserId);
+
+            var resolvedAttackName = string.IsNullOrWhiteSpace(attackName)
+                ? (!string.IsNullOrWhiteSpace(request.Archetype) ? $"Ataque de {request.Archetype}" : "Ataque Principal")
+                : attackName.Trim();
+            var resolvedDamage = string.IsNullOrWhiteSpace(request.DamageFormula) ? "1d8" : request.DamageFormula.Trim();
+
+            var primaryAttack = new Action(
+                creature.Id,
+                resolvedAttackName,
+                ActionType.Action,
+                $"Ataque estándar del héroe {creature.Name}.",
+                isAttack: true,
+                reachOrRangeFeet: 5,
+                damageFormula: resolvedDamage,
+                damageType: DamageType.Slashing,
+                attackModifierAbility: request.AttackModifierAbility);
+
+            creature.AddAction(primaryAttack);
+
+            await _creatureRepository.AddAsync(creature, token);
+            await _creatureRepository.SaveChangesAsync(token);
+
+            return new UpsertCustomHeroResponseDto("created", CreatureResponseDto.FromEntity(creature));
+        }, ct);
+    }
+
     private void EnsureCanMutateCreature(Creature creature, McpCallerContext caller)
     {
         if (!creature.OwnerUserId.HasValue)
