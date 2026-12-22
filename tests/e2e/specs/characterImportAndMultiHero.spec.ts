@@ -353,5 +353,30 @@ test.describe('Character Import, My Characters View & Multi-Hero Party', () => {
     await page.locator('#confirm-dialog-confirm-btn').click();
     await expect(unassignedSection.getByText('Lyra Moonwhisper')).toBeVisible();
     await expect(partyGroup.getByText('Thalion')).toBeVisible();
+
+    // 7. Re-importar Thalion a Nivel 6 -> debe detectar upsert y actualizar sin duplicar
+    const thalionLv6Json = JSON.stringify({
+      schema: 'sparnarok-character-v1',
+      name: 'Thalion',
+      className: 'Paladin',
+      level: 6,
+      maxHitPoints: 54,
+      armorClass: 19,
+      speedFeet: 30,
+      abilities: { str: 18, dex: 10, con: 14, int: 10, wis: 12, cha: 16 },
+      primaryAttack: { name: 'Espada Larga +1', damageFormula: '1d8+5', ability: 'STR' },
+    });
+    await page.locator('#my-characters-create-btn').click();
+    await page.locator('#import-hero-file-input').setInputFiles({
+      name: 'thalion-lv6.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(thalionLv6Json, 'utf-8'),
+    });
+    await expect(page.getByTestId('hero-upsert-notice')).toBeVisible();
+    await page.locator('#save-custom-hero-btn').click();
+
+    // Thalion sigue en la Party, actualizado a HP 54 y sin duplicarse
+    await expect(partyGroup.getByText('Thalion')).toHaveCount(1);
+    await expect(partyGroup.getByText(/HP 54/)).toBeVisible();
   });
 });

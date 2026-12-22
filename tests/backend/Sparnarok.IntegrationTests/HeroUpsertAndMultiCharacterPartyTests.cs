@@ -159,6 +159,21 @@ public class HeroUpsertAndMultiCharacterPartyTests : IClassFixture<CustomWebAppl
         var outsiderAssign = await outsiderClient.PostAsync($"/api/v1/parties/{party.Id}/characters/{hero1.Id}", null);
         outsiderAssign.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        // 6b. Anti-IDOR: DM cannot attach a private PC owned by an external non-member user -> 403 Forbidden
+        var outsiderHeroResp = await outsiderClient.PostAsJsonAsync("/api/v1/creatures/custom/upsert", new CreateCustomHeroRequestDto
+        {
+            Name = $"OutsiderPrivateHero_{Guid.NewGuid():N}",
+            MaxHitPoints = 30,
+            ArmorClass = 14,
+            Level = 3,
+            Archetype = "Ranger Ranged"
+        });
+        outsiderHeroResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var outsiderHero = (await outsiderHeroResp.Content.ReadFromJsonAsync<UpsertCustomHeroResponseDto>(_jsonOptions))!.Creature;
+
+        var dmIdorAssign = await ownerClient.PostAsync($"/api/v1/parties/{party.Id}/characters/{outsiderHero.Id}", null);
+        dmIdorAssign.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // 7. Remove one hero -> 200 OK with remaining hero intact
         var remove1 = await ownerClient.DeleteAsync($"/api/v1/parties/{party.Id}/characters/{hero1.Id}");
         remove1.StatusCode.Should().Be(HttpStatusCode.OK);
