@@ -946,6 +946,16 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     if (effectiveUserId && assignedUserId && assignedUserId === effectiveUserId) return true;
     if (effectiveUserId && c.id === effectiveUserId) return true;
     if (currentMember && c.name.toLowerCase() === currentMember.inGameName?.toLowerCase()) return true;
+    if (
+      party?.members?.some(
+        (m) =>
+          m.isPlayerCharacter &&
+          (!effectiveUserId || !m.ownerUserId || m.ownerUserId === effectiveUserId) &&
+          m.name.toLowerCase() === c.name.toLowerCase()
+      )
+    ) {
+      return true;
+    }
     if (!party?.partyMembers || party.partyMembers.length === 0) {
       return true;
     }

@@ -25,6 +25,7 @@
     "currentLanguage": "Current language: English",
     "nav": {
       "bestiary": "Codex Bestiary",
+      "characters": "My Characters",
       "simulation": "Tactical Simulator",
       "ingestCsv": "Import Weapons (CSV)",
       "newCreature": "+ New Creature"
@@ -365,6 +366,7 @@
     "roleDm": "Dungeon Master",
     "rolePlayer": "Player",
     "characterBadge": "Character: {{name}}",
+    "charactersBadge": "Characters: {{names}}",
     "enterFullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "selectParty": "Select Party:",
@@ -569,6 +571,8 @@
     "roleDm": "Dungeon Master",
     "rolePlayer": "Player",
     "characterLabel": "Character: {{name}}",
+    "assignCharacterLabel": "Assign character to Party",
+    "assignCharacterOption": "Assign character...",
     "creatorInGameName": "In-Game Name / Nickname",
     "creatorInGameNamePlaceholder": "e.g. Gandalf the Grey or Dungeon Master",
     "createPartySubmit": "Create Party",
@@ -769,5 +773,28 @@
       "pdfParseError": "Could not read the PDF file. Make sure it is not corrupted.",
       "generic": "Could not import the character file."
     }
+  },
+  "myCharacters": {
+    "title": "My Characters",
+    "subtitle": "Create or import your characters without requiring a Party, and assign or unassign them from any group anytime.",
+    "createBtn": "New / Import Character",
+    "emptyState": "You haven't created any characters yet. Create one manually or import a D&D Beyond sheet (.pdf / .json).",
+    "createFirstBtn": "Create my first character",
+    "countBadge": "{{count}} character(s)",
+    "noHeroesInParty": "You have no characters assigned to this Party yet.",
+    "unassignedTitle": "Unassigned (No Party)",
+    "unassignedEmpty": "All your characters are currently assigned to a Party.",
+    "assignPlaceholder": "Assign to Party...",
+    "assignBtn": "Assign",
+    "assignSuccess": "Character assigned to Party.",
+    "assignError": "Could not assign character to Party.",
+    "unassignFromParty": "Remove from Party",
+    "unassignSuccess": "Character removed from Party.",
+    "unassignError": "Could not remove character from Party.",
+    "editBtn": "Edit",
+    "deleteBtn": "Delete",
+    "deleteConfirm": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
+    "deleteSuccess": "Character \"{{name}}\" deleted.",
+    "deleteError": "Could not delete character."
   }
 }

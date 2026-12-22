@@ -8,8 +8,8 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { AppErrorBoundary } from './AppErrorBoundary';
 
 export interface NavbarProps {
-  activeTab: 'bestiary' | 'simulation';
-  onTabChange: (tab: 'bestiary' | 'simulation') => void;
+  activeTab: 'bestiary' | 'characters' | 'simulation';
+  onTabChange: (tab: 'bestiary' | 'characters' | 'simulation') => void;
   onOpenCreateModal: () => void;
   onOpenIngestionModal: () => void;
   onOpenLiveSession?: () => void;
@@ -111,6 +111,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onTabChange('bestiary')}
           >
             📖 {t('app.nav.bestiary')}
+          </button>
+          <button
+            type="button"
+            id="tab-characters-btn"
+            className={`nav-tab-btn ${activeTab === 'characters' ? 'active' : ''}`}
+            onClick={() => onTabChange('characters')}
+          >
+            🧙 {t('app.nav.characters', 'Mis Personajes')}
           </button>
           <button
             type="button"

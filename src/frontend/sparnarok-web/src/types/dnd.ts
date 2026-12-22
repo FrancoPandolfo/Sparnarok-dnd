@@ -165,6 +165,7 @@ export interface CreatureResponseDto {
   equippedShieldId?: string | null;
   equippedShieldName?: string | null;
   isPlayerCharacter?: boolean;
+  ownerUserId?: string | null;
   level?: number | null;
   expectedDpr?: number | null;
   archetype?: string | null;

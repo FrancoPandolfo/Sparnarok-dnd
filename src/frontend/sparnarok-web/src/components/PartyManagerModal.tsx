@@ -4,15 +4,18 @@ import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import type { PartyResponseDto, CreatePartyRequestDto } from '../types/partyEncounter';
+import type { CreatureResponseDto } from '../types/dnd';
 import type { PartyRole } from '../types/liveCombat';
 
 export interface PartyManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   parties: PartyResponseDto[];
+  creatures?: CreatureResponseDto[];
   currentUserId?: string | null;
   currentUserDisplayName?: string | null;
   onPartyCreated?: (party: PartyResponseDto) => void;
+  onPartyUpdated?: (party: PartyResponseDto) => void;
   onPartyDeleted?: (partyId: string) => void;
   onOpenLiveSession?: (partyId: string) => void;
 }
@@ -26,9 +29,11 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   isOpen,
   onClose,
   parties,
+  creatures = [],
   currentUserId,
   currentUserDisplayName,
   onPartyCreated,
+  onPartyUpdated,
   onPartyDeleted,
   onOpenLiveSession,
 }) => {
@@ -46,6 +51,7 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedPartyId, setCopiedPartyId] = useState<string | null>(null);
   const [deletingPartyId, setDeletingPartyId] = useState<string | null>(null);
+  const [busyHeroKey, setBusyHeroKey] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -143,6 +149,51 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
       });
     } finally {
       setDeletingPartyId(null);
+    }
+  };
+
+  const myHeroes = creatures.filter(
+    (c) => c.isPlayerCharacter && (!currentUserId || !c.ownerUserId || c.ownerUserId === currentUserId)
+  );
+
+  const handleAssignHero = async (partyId: string, creatureId: string) => {
+    if (!creatureId) return;
+    setBusyHeroKey(`${partyId}:${creatureId}`);
+    try {
+      const updated = await apiClient.assignCharacterToParty(partyId, creatureId);
+      onPartyUpdated?.(updated);
+      showToast({
+        type: 'success',
+        message: t('myCharacters.assignSuccess', 'Personaje asignado a la Party.'),
+      });
+    } catch (err: any) {
+      showToast({
+        type: 'error',
+        message: err?.message || t('myCharacters.assignError', 'No se pudo asignar el personaje a la Party.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
+    } finally {
+      setBusyHeroKey(null);
+    }
+  };
+
+  const handleRemoveHero = async (partyId: string, creatureId: string) => {
+    setBusyHeroKey(`${partyId}:${creatureId}`);
+    try {
+      const updated = await apiClient.removeCharacterFromParty(partyId, creatureId);
+      onPartyUpdated?.(updated);
+      showToast({
+        type: 'success',
+        message: t('myCharacters.unassignSuccess', 'Personaje quitado de la Party.'),
+      });
+    } catch (err: any) {
+      showToast({
+        type: 'error',
+        message: err?.message || t('myCharacters.unassignError', 'No se pudo quitar el personaje de la Party.'),
+        correlationId: err instanceof ApiHttpError ? err.correlationId : undefined,
+      });
+    } finally {
+      setBusyHeroKey(null);
     }
   };
 
@@ -350,6 +401,68 @@ export const PartyManagerModal: React.FC<PartyManagerModalProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {(() => {
+                        const assignedOwnHeroes = (party.members ?? []).filter(
+                          (m) =>
+                            m.isPlayerCharacter &&
+                            (!currentUserId || !m.ownerUserId || m.ownerUserId === currentUserId)
+                        );
+                        const assignedIds = new Set(assignedOwnHeroes.map((h) => h.id));
+                        const assignableHeroes = myHeroes.filter((h) => !assignedIds.has(h.id));
+                        if (assignedOwnHeroes.length === 0 && assignableHeroes.length === 0) {
+                          return null;
+                        }
+                        return (
+                          <div
+                            className="party-assigned-heroes-row"
+                            data-testid={`party-assigned-heroes-${party.id}`}
+                          >
+                            {assignedOwnHeroes.map((hero) => (
+                              <span
+                                key={hero.id}
+                                className="party-hero-chip"
+                                data-testid={`party-hero-chip-${party.id}-${hero.id}`}
+                              >
+                                🧙 {hero.name}
+                                <button
+                                  type="button"
+                                  className="party-hero-chip-remove"
+                                  onClick={() => void handleRemoveHero(party.id, hero.id)}
+                                  disabled={busyHeroKey === `${party.id}:${hero.id}`}
+                                  aria-label={t('myCharacters.unassignFromParty', 'Quitar de la Party')}
+                                  title={t('myCharacters.unassignFromParty', 'Quitar de la Party')}
+                                >
+                                  ✕
+                                </button>
+                              </span>
+                            ))}
+                            {assignableHeroes.length > 0 && (
+                              <select
+                                className="form-select form-select-sm party-hero-assign-select"
+                                data-testid={`party-hero-assign-select-${party.id}`}
+                                aria-label={t('parties.assignCharacterLabel', 'Asignar personaje a la Party')}
+                                value=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    void handleAssignHero(party.id, e.target.value);
+                                  }
+                                }}
+                                disabled={busyHeroKey !== null}
+                              >
+                                <option value="">
+                                  + {t('parties.assignCharacterOption', 'Asignar personaje...')}
+                                </option>
+                                {assignableHeroes.map((h) => (
+                                  <option key={h.id} value={h.id}>
+                                    {h.name} (HP {h.hitPoints.max} · CA {h.effectiveArmorClass || h.armorClass.base})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="party-card-actions">
