@@ -157,6 +157,11 @@ public sealed class PatRestScopeEnforcementMiddleware
         }
 
         // 7. Partys, invitaciones, Stash, fondos, crafting y encuentros
+        if (normalizedPath.Equals("/api/v1/encounters/generate", StringComparison.OrdinalIgnoreCase))
+        {
+            return PatRestAccessDecision.RequireScope(McpScopes.PartiesRead);
+        }
+
         if (normalizedPath.Equals("/api/v1/parties", StringComparison.OrdinalIgnoreCase)
             || normalizedPath.StartsWith("/api/v1/parties/", StringComparison.OrdinalIgnoreCase)
             || normalizedPath.StartsWith("/api/parties/join/", StringComparison.OrdinalIgnoreCase)

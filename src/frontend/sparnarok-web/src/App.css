@@ -5997,3 +5997,70 @@ button:disabled {
   border-color: rgba(140, 90, 11, 0.4);
   color: #6b4205;
 }
+
+/* ==========================================================================
+   Smart Encounter Generator Filters & One-Click Launch Bar
+   ========================================================================== */
+
+.encounter-gen-filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 8px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+}
+
+.encounter-gen-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.encounter-gen-filter-item .sim-select {
+  width: auto;
+  min-width: 72px;
+  padding: 0.22rem 0.45rem;
+  font-size: 0.78rem;
+}
+
+.encounter-gen-cr-input {
+  width: 60px;
+  padding: 0.22rem 0.4rem;
+  font-size: 0.78rem;
+}
+
+.encounter-gen-quick-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.encounter-gen-summary-pill {
+  padding: 0.45rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .encounter-gen-filters-bar {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+:root[data-theme='parchment'] .encounter-gen-summary-pill {
+  background: rgba(140, 90, 11, 0.12);
+  border-color: rgba(140, 90, 11, 0.4);
+  color: #5c3704;
+}

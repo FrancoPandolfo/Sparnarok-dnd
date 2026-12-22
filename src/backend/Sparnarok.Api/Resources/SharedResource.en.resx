@@ -856,4 +856,40 @@
   <data name="PartyCharacterRemoveForbiddenDetail" xml:space="preserve">
     <value>Only the character owner or the Dungeon Master can remove it from the Party.</value>
   </data>
+  <data name="Validation.EncounterGeneratePartyOrLevelsRequired" xml:space="preserve">
+    <value>You must specify a Party or at least one hero level to generate an encounter.</value>
+  </data>
+  <data name="Validation.EncounterGenerateMaxHeroes" xml:space="preserve">
+    <value>At most 12 hero levels are allowed per encounter.</value>
+  </data>
+  <data name="Validation.EncounterGenerateHeroLevelRange" xml:space="preserve">
+    <value>Each hero level must be between 1 and 20.</value>
+  </data>
+  <data name="Validation.EncounterGenerateDifficultyInvalid" xml:space="preserve">
+    <value>Difficulty must be Low, Moderate, High, or Deadly.</value>
+  </data>
+  <data name="Validation.EncounterGenerateMaxMonstersRange" xml:space="preserve">
+    <value>Maximum monsters must be between 1 and 12.</value>
+  </data>
+  <data name="Validation.EncounterGenerateCrRange" xml:space="preserve">
+    <value>Challenge Rating (CR) must be between 0 and 30.</value>
+  </data>
+  <data name="Validation.EncounterGenerateCrOrder" xml:space="preserve">
+    <value>Minimum CR cannot be greater than maximum CR.</value>
+  </data>
+  <data name="PartyEncounterGenerateForbiddenDetail" xml:space="preserve">
+    <value>You are not authorized to generate encounters for a Party you do not belong to.</value>
+  </data>
+  <data name="EncounterGenerateEmptyPartyTitle" xml:space="preserve">
+    <value>Party has no assigned characters</value>
+  </data>
+  <data name="EncounterGenerateEmptyPartyDetail" xml:space="preserve">
+    <value>Party '{0}' has no assigned characters yet. Assign at least one character or provide manual hero levels.</value>
+  </data>
+  <data name="EncounterGenerateNoMatchesTitle" xml:space="preserve">
+    <value>No matching monsters</value>
+  </data>
+  <data name="EncounterGenerateNoMatchesDetail" xml:space="preserve">
+    <value>No monsters in the catalog matched the selected filters.</value>
+  </data>
 </root>

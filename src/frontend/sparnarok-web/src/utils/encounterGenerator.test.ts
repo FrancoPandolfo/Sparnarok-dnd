@@ -57,4 +57,31 @@ describe('generateBalancedEncounter', () => {
     expect(deadly.error).toBeUndefined();
     expect(deadly.totalXp).toBeGreaterThanOrEqual(mod.totalXp);
   });
+
+  it('filters by creatureType, minCr, maxCr, and respects maxMonsters cap', () => {
+    const undead = { ...makeCreature('u1', 'Ghoul', 1), type: 'Undead' as const };
+    const wight = { ...makeCreature('u2', 'Wight', 3), type: 'Undead' as const };
+    const dragon = { ...makeCreature('d1', 'Young Dragon', 10), type: 'Dragon' as const };
+
+    const res = generateBalancedEncounter(
+      party,
+      [...monsters, undead, wight, dragon],
+      'High',
+      () => 0.4,
+      { creatureType: 'Undead', minCr: 0.5, maxCr: 4, maxMonsters: 2 }
+    );
+
+    expect(res.error).toBeUndefined();
+    expect(res.monsters.length).toBeGreaterThanOrEqual(1);
+    expect(res.monsters.length).toBeLessThanOrEqual(2);
+    expect(res.monsters.every((m) => m.type === 'Undead' && m.challengeRating >= 0.5 && m.challengeRating <= 4)).toBe(true);
+  });
+
+  it('returns an error when no monsters match the selected filters', () => {
+    const res = generateBalancedEncounter(party, monsters, 'Moderate', () => 0.5, {
+      creatureType: 'Celestial',
+    });
+    expect(res.monsters).toHaveLength(0);
+    expect(res.error).toBeTruthy();
+  });
 });

@@ -1,4 +1,5 @@
 using Sparnarok.Api.Domain.Entities;
+using Sparnarok.Api.Domain.Enums;
 
 namespace Sparnarok.Api.Application.DTOs;
 
@@ -75,3 +76,31 @@ public record EncounterSummaryDto(
         );
     }
 }
+
+/// <summary>
+/// Solicitud para generar un encuentro táctico balanceado (DMG D&amp;D 5e 2024) a partir de una Party real o niveles manuales.
+/// </summary>
+public record GenerateEncounterRequestDto(
+    Guid? PartyId = null,
+    List<int>? HeroLevels = null,
+    string Difficulty = "Moderate",
+    CreatureType? CreatureType = null,
+    double? MinChallengeRating = null,
+    double? MaxChallengeRating = null,
+    int MaxMonsters = 6,
+    int? Seed = null
+);
+
+/// <summary>
+/// Resultado de un encuentro táctico balanceado generado dinámicamente.
+/// </summary>
+public record GeneratedEncounterResponseDto(
+    Guid? PartyId,
+    string? PartyName,
+    int PartySize,
+    double AveragePartyLevel,
+    string Difficulty,
+    int TargetBudgetXp,
+    int TotalXp,
+    List<CreatureResponseDto> Monsters
+);

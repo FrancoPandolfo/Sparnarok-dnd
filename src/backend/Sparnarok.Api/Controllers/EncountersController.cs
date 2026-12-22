@@ -5,6 +5,7 @@ using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
 using Sparnarok.Api.Application.Extensions;
 using Sparnarok.Api.Application.Interfaces;
+using Sparnarok.Api.Application.Services;
 using Sparnarok.Api.Domain.Entities;
 
 namespace Sparnarok.Api.Controllers;
@@ -465,5 +466,115 @@ public class EncountersController : ControllerBase
         await _encounterRepository.SaveChangesAsync(ct);
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Genera un encuentro balanceado (DMG 2024) a partir de los personajes reales de una Party o una lista manual de niveles.
+    /// </summary>
+    [HttpPost("generate")]
+    [ProducesResponseType(typeof(GeneratedEncounterResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<GeneratedEncounterResponseDto>> GenerateEncounter(
+        [FromBody] GenerateEncounterRequestDto request,
+        [FromServices] IValidator<GenerateEncounterRequestDto> generateValidator,
+        CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (!userId.HasValue) return this.UnauthorizedProblem(_localizer);
+
+        var validationResult = await generateValidator.ValidateAsync(request, ct);
+        if (!validationResult.IsValid)
+        {
+            return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
+        }
+
+        string? partyName = null;
+        List<int> heroLevels;
+
+        if (request.PartyId.HasValue)
+        {
+            if (_partyRepository is null)
+            {
+                return this.BadRequestProblem(
+                    _localizer,
+                    "PartyRepoUnavailableTitle", "Repositorio de Partys no disponible",
+                    "PartyRepoUnavailableDetail", "No se pudo consultar la Party solicitada.");
+            }
+
+            var party = await _partyRepository.GetByIdAsync(request.PartyId.Value, ct);
+            if (party is null)
+            {
+                return this.NotFoundProblem(
+                    _localizer,
+                    "PartyNotFoundTitle", "Party no encontrada",
+                    "PartyNotFoundDetail", "No se encontró la Party con ID '{0}'.",
+                    request.PartyId.Value);
+            }
+
+            var isMember = party.OwnerUserId == userId.Value ||
+                party.PartyMembers.Any(m => m.UserId == userId.Value);
+            if (!isMember)
+            {
+                return this.ForbiddenProblem(
+                    _localizer,
+                    "PartyEncounterGenerateForbiddenDetail",
+                    "No tiene autorización para generar encuentros para una Party a la que no pertenece.");
+            }
+
+            partyName = party.Name;
+            heroLevels = party.Members
+                .Select(m => m.Level ?? Math.Clamp((int)Math.Round(m.ChallengeRating), 1, 20))
+                .ToList();
+
+            if (heroLevels.Count == 0 && request.HeroLevels is { Count: > 0 })
+            {
+                heroLevels = request.HeroLevels.ToList();
+            }
+
+            if (heroLevels.Count == 0)
+            {
+                return this.BadRequestProblem(
+                    _localizer,
+                    "EncounterGenerateEmptyPartyTitle", "Party sin personajes asignados",
+                    "EncounterGenerateEmptyPartyDetail", "La Party '{0}' no tiene personajes asignados todavía. Asigna al menos un personaje o especifica niveles manuales.",
+                    party.Name);
+            }
+        }
+        else
+        {
+            heroLevels = request.HeroLevels!.ToList();
+        }
+
+        var catalog = await _creatureRepository.GetAllAsync(userId.Value, ct);
+        var generated = EncounterGeneratorService.Generate(
+            heroLevels,
+            catalog,
+            request.Difficulty,
+            request.CreatureType,
+            request.MinChallengeRating,
+            request.MaxChallengeRating,
+            request.MaxMonsters,
+            request.Seed);
+
+        if (generated.Monsters.Count == 0)
+        {
+            return this.BadRequestProblem(
+                _localizer,
+                "EncounterGenerateNoMatchesTitle", "Sin monstruos compatibles",
+                "EncounterGenerateNoMatchesDetail", "No se encontraron monstruos en el catálogo que coincidan con los filtros seleccionados.");
+        }
+
+        return Ok(new GeneratedEncounterResponseDto(
+            request.PartyId,
+            partyName,
+            heroLevels.Count,
+            generated.AveragePartyLevel,
+            generated.NormalizedDifficulty,
+            generated.TargetBudgetXp,
+            generated.TotalXp,
+            generated.Monsters.Select(CreatureResponseDto.FromEntity).ToList()));
     }
 }
