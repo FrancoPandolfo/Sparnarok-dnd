@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LiveCombatTracker } from './LiveCombatTracker';
+import { LiveCharacterSheetPanel } from './LiveCharacterSheetPanel';
 import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
 import { liveCombatHubService, type SignalRConnectionState } from '../services/liveCombatHubService';
@@ -8,6 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
 import { buildCampaignBackupJson, restoreCampaignBackupJson } from '../utils/campaignBackup';
 import { loadSpellSlotsState } from '../utils/spellSlots';
+import { applyRestToCampaignState, formatCombatRollLogMessage } from '../utils/liveDiceAndRest';
 import type { LiveCombatLogEntry } from './LiveCombatLogPanel';
 import type { PartyResponseDto, EncounterResponseDto } from '../types/partyEncounter';
 import type {
@@ -15,6 +17,8 @@ import type {
   LiveCombatDmProjectionDto,
   LiveCombatPlayerProjectionDto,
   InitializeLiveCombatantRequest,
+  CombatRollBroadcastDto,
+  PartyRestType,
 } from '../types/liveCombat';
 
 export interface LiveSessionModalProps {
@@ -51,11 +55,12 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
     activePartyId || (effectiveParties.length > 0 ? effectiveParties[0].id : 'quick-session')
   );
-  const [activeTab, setActiveTab] = useState<'tracker' | 'notes' | 'stash'>('tracker');
+  const [activeTab, setActiveTab] = useState<'tracker' | 'sheet' | 'notes' | 'stash'>('tracker');
   const [role, setRole] = useState<PartyRole>(initialRole || 'DungeonMaster');
   const [combatState, setCombatState] = useState<
     LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto | null
   >(null);
+  const [recentRolls, setRecentRolls] = useState<CombatRollBroadcastDto[]>([]);
   const [connectionState, setConnectionState] = useState<SignalRConnectionState>('offline-local');
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -192,6 +197,37 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
     // Resetear inmediatamente el estado del tracker al cambiar de Party o cerrar
     setCombatState(null);
+    setRecentRolls([]);
+
+    const appendExternalLog = (
+      targetPartyId: string,
+      type: 'info' | 'heal',
+      message: string
+    ) => {
+      try {
+        const key = `sparnarok_combat_log_${targetPartyId || 'quick-session'}`;
+        const raw = window.sessionStorage.getItem(key);
+        const existing: LiveCombatLogEntry[] = raw ? JSON.parse(raw) : [];
+        const now = new Date();
+        const timestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        const next: LiveCombatLogEntry[] = [
+          {
+            id: `ext-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            timestamp,
+            round: 0,
+            type,
+            message,
+          },
+          ...existing.slice(0, 99),
+        ];
+        window.sessionStorage.setItem(key, JSON.stringify(next));
+        window.dispatchEvent(
+          new CustomEvent('sparnarok_combat_log_updated', { detail: { partyId: targetPartyId } })
+        );
+      } catch {
+        // Ignorar errores de cuota de sessionStorage
+      }
+    };
 
     const initConnection = async () => {
       // Detener limpiamente conexión previa antes de conectar al nuevo PartyId
@@ -204,6 +240,40 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
           if (!isCancelled) {
             setCombatState(state);
           }
+        },
+        onCombatRoll: (roll) => {
+          if (isCancelled) return;
+          setRecentRolls((prev) => [roll, ...prev.filter((r) => r.id !== roll.id)].slice(0, 25));
+          const msg = formatCombatRollLogMessage(roll);
+          appendExternalLog(selectedPartyId, 'info', msg);
+          if (roll.isCriticalSuccess) {
+            showToast({ type: 'success', message: msg });
+          } else if (roll.isCriticalFailure) {
+            showToast({ type: 'warning', message: msg });
+          }
+        },
+        onPartyRestExecuted: (rest) => {
+          if (isCancelled) return;
+          const restType: PartyRestType = rest.restType === 'Long' ? 'Long' : 'Short';
+          const effectiveId = selectedPartyId || 'quick-session';
+          const partyForSlots = effectiveParties.find((p) => p.id === selectedPartyId);
+          const charKeys = (partyForSlots?.members ?? []).map(
+            (pc) => `${effectiveId}_char_${pc.id}`
+          );
+          applyRestToCampaignState(effectiveId, restType, charKeys);
+          setBackupRefreshVersion((v) => v + 1);
+          const summaryMsg =
+            restType === 'Long'
+              ? t('liveSheet.longRestLogMessage', {
+                  count: rest.restoredCombatantNames.length,
+                  defaultValue: `🌙 Descanso Largo completado (+8h reloj, ranuras de conjuro restauradas, ${rest.restoredCombatantNames.length} PJ recuperados).`,
+                })
+              : t('liveSheet.shortRestLogMessage', {
+                  count: rest.restoredCombatantNames.length,
+                  defaultValue: `⛺ Descanso Corto completado (+1h reloj, Pact Magic restaurado).`,
+                });
+          appendExternalLog(effectiveId, 'heal', summaryMsg);
+          showToast({ type: 'success', message: summaryMsg });
         },
         onConnectionStateChange: (nextState) => {
           if (!isCancelled) {
@@ -631,6 +701,17 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
           <button
             type="button"
+            id="tab-live-sheet"
+            role="tab"
+            aria-selected={activeTab === 'sheet'}
+            className={`modal-tab-btn ${activeTab === 'sheet' ? 'active' : ''}`}
+            onClick={() => setActiveTab('sheet')}
+          >
+            {t('liveSheet.tabLabel', '🧙 Mi Ficha / Descanso')}
+          </button>
+
+          <button
+            type="button"
             id="tab-session-notes"
             role="tab"
             aria-selected={activeTab === 'notes'}
@@ -708,6 +789,27 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                 role={role}
                 combatState={combatState}
                 currentUserId={resolvedUserId}
+              />
+            </div>
+          ) : activeTab === 'sheet' ? (
+            <div className="sheet-tab-content">
+              <LiveCharacterSheetPanel
+                key={`sheet-${selectedPartyId}-${backupRefreshVersion}`}
+                partyId={selectedPartyId}
+                role={role}
+                characters={
+                  role === 'DungeonMaster'
+                    ? (currentParty?.members ?? []).filter((m) => m.isPlayerCharacter)
+                    : assignedUserCharacters
+                }
+                combatState={combatState}
+                recentRolls={recentRolls}
+                onExecuteRest={async (restType, shortRestHealingByCombatantId) => {
+                  await liveCombatHubService.executePartyRest(selectedPartyId, {
+                    restType,
+                    shortRestHealingByCombatantId,
+                  });
+                }}
               />
             </div>
           ) : activeTab === 'notes' ? (

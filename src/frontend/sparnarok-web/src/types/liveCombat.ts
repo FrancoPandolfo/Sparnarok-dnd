@@ -137,3 +137,48 @@ export interface AddQuickCombatantRequest {
   initiative?: number | null;
 }
 
+export type RollAdvantageMode = 'Normal' | 'Advantage' | 'Disadvantage';
+export type CharacterRollType = 'Attack' | 'Damage' | 'Save' | 'Check' | 'HitDice';
+
+export interface BroadcastCharacterRollRequest {
+  characterName: string;
+  label: string;
+  formula: string;
+  rollType?: CharacterRollType;
+  advantageMode?: RollAdvantageMode;
+  creatureId?: string | null;
+}
+
+export interface CombatRollBroadcastDto {
+  id: string;
+  partyId: string;
+  userId?: string | null;
+  characterName: string;
+  label: string;
+  rollType: CharacterRollType | string;
+  formula: string;
+  advantageMode: RollAdvantageMode | string;
+  rolls: number[];
+  modifier: number;
+  total: number;
+  isCriticalSuccess: boolean;
+  isCriticalFailure: boolean;
+  timestampUtc: string;
+}
+
+export type PartyRestType = 'Short' | 'Long';
+
+export interface ExecutePartyRestRequest {
+  restType: PartyRestType;
+  shortRestHealingByCombatantId?: Record<string, number>;
+}
+
+export interface PartyRestExecutedDto {
+  partyId: string;
+  restType: PartyRestType | string;
+  clockMinutesAdvanced: number;
+  resetSpellSlots: boolean;
+  restoredCombatantNames: string[];
+  timestampUtc: string;
+}
+
