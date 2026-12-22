@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../context/ToastContext';
+import { downloadHeroJsonFile, exportHeroToJson } from '../utils/characterImport';
 import { ApiHttpError } from '../services/apiClient';
 import type {
   ArmorDto,
@@ -100,6 +101,19 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
                 }}
               >
                 📋 {isDuplicating ? t('common.saving', 'Guardando...') : t('bestiary.duplicateBtn', 'Duplicar')}
+              </button>
+            )}
+            {creature.isPlayerCharacter && (
+              <button
+                type="button"
+                id="export-hero-json-btn"
+                className="btn btn-outline btn-xs"
+                onClick={() => {
+                  const slug = creature.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                  downloadHeroJsonFile(`sparnarok-hero-${slug}.json`, exportHeroToJson(creature));
+                }}
+              >
+                ⬇ {t('heroImport.exportJsonBtn', 'Exportar .json')}
               </button>
             )}
             <button

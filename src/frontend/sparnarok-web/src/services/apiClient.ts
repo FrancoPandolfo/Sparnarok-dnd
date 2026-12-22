@@ -10,6 +10,7 @@ import type {
   ArmorDto,
   EquipItemsRequestDto,
   CreateCustomHeroRequestDto,
+  UpsertCustomHeroResponseDto,
   MontecarloRequestDto,
   MontecarloResultDto,
   DprBaselineDto,
@@ -1856,6 +1857,49 @@ export const apiClient = {
 
     inMemoryCreatures.unshift(newHero);
     return newHero;
+  },
+
+  /**
+   * Crea o actualiza (upsert) un Héroe Custom (PC) del usuario autenticado buscando por nombre.
+   * Accesible para cualquier usuario autenticado en la app web (JWT) y vía PAT (bestiary:write).
+   */
+  async upsertCustomHero(request: CreateCustomHeroRequestDto): Promise<UpsertCustomHeroResponseDto> {
+    try {
+      const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/custom/upsert`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(request),
+      });
+
+      if (response.ok) {
+        const result: UpsertCustomHeroResponseDto = await response.json();
+        const existingIdx = inMemoryCreatures.findIndex((c) => c.id === result.creature.id);
+        if (existingIdx >= 0) {
+          inMemoryCreatures[existingIdx] = result.creature;
+        } else {
+          inMemoryCreatures.unshift(result.creature);
+        }
+        return result;
+      }
+      await throwIfHttpError(response, 'Error al guardar el héroe custom');
+    } catch (err) {
+      if (err instanceof ApiHttpError) throw err;
+    }
+
+    // Fallback offline-local: upsert por nombre (insensible a mayúsculas)
+    const normalized = request.name.trim().toLowerCase();
+    const existing = inMemoryCreatures.find(
+      (c) => c.isPlayerCharacter && c.name.trim().toLowerCase() === normalized
+    );
+    const saved = await this.createCustomHero(request);
+    if (existing) {
+      const updated: CreatureResponseDto = { ...saved, id: existing.id };
+      const idx = inMemoryCreatures.findIndex((c) => c.id === existing.id);
+      if (idx >= 0) inMemoryCreatures[idx] = updated;
+      inMemoryCreatures = inMemoryCreatures.filter((c) => c.id !== saved.id);
+      return { action: 'updated', creature: updated };
+    }
+    return { action: 'created', creature: saved };
   },
 
   /**
