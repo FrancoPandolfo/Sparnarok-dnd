@@ -38,6 +38,15 @@ public class PartyConfiguration : IEntityTypeConfiguration<Party>
         builder.Property(p => p.CurrentCombatState)
             .IsRequired(false);
 
+        builder.Property(p => p.AllowPlayerJournalContributions)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(p => p.AllowedPlayerJournalCategories)
+            .IsRequired()
+            .HasMaxLength(200)
+            .HasDefaultValue(CampaignJournalEntry.DefaultAllowedPlayerCategories);
+
         // Fondos de la Party (Party Fund)
         builder.Property(p => p.CopperPieces)
             .HasPrecision(18, 2)
@@ -115,6 +124,15 @@ public class PartyConfiguration : IEntityTypeConfiguration<Party>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(p => p.PartyMembers)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Relación One-to-Many con CampaignJournalEntry (Diario de Campaña)
+        builder.HasMany(p => p.JournalEntries)
+            .WithOne(j => j.Party)
+            .HasForeignKey(j => j.PartyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(p => p.JournalEntries)
             .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

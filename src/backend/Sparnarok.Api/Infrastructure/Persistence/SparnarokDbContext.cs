@@ -79,6 +79,11 @@ public class SparnarokDbContext : DbContext
     /// </summary>
     public DbSet<UserApiToken> UserApiTokens => Set<UserApiToken>();
 
+    /// <summary>
+    /// Conjunto de datos para las entradas del Diario de Campaña compartido de cada Party.
+    /// </summary>
+    public DbSet<CampaignJournalEntry> CampaignJournalEntries => Set<CampaignJournalEntry>();
+
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="SparnarokDbContext"/>.
