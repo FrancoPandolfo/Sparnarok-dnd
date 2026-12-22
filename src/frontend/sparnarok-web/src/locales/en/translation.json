@@ -736,5 +736,38 @@
       "High": "High",
       "Deadly": "Deadly"
     }
+  },
+  "heroImport": {
+    "editTitle": "Edit Character",
+    "importBtn": "Import (.pdf / .json)",
+    "importing": "Reading file...",
+    "templateBtn": "Template .json",
+    "exportJsonBtn": "Export .json",
+    "supportedHint": "Supports D&D Beyond PDF/JSON or Generic JSON",
+    "sourceSparnarokJson": "Sparnarok Generic JSON",
+    "sourceDndBeyondJson": "D&D Beyond (JSON)",
+    "sourceDndBeyondPdf": "D&D Beyond (PDF)",
+    "loadedPreview": "Data loaded from {{source}}. Review the values before saving.",
+    "verifyBonusesWarning": "Verify your final AC and HP if you use magic items or homebrew bonuses in D&D Beyond.",
+    "willUpdateExisting": "Will update your existing character \"{{name}}\" (Lv. {{oldLevel}} → {{newLevel}}).",
+    "updateSubmit": "Update Character",
+    "speedFeet": "Speed (ft)",
+    "int": "INT",
+    "wis": "WIS",
+    "cha": "CHA",
+    "attackName": "Primary Attack",
+    "attackNamePlaceholder": "e.g. Longsword",
+    "damageFormula": "Damage (e.g. 1d8+4)",
+    "attackAbility": "Attack Ability",
+    "customDprOverride": "Manual DPR (optional)",
+    "errors": {
+      "fileTooLarge": "The file exceeds the maximum allowed size (5 MB for PDF, 1 MB for JSON).",
+      "unsupportedFormat": "Unsupported format. Select a D&D Beyond PDF or a JSON file.",
+      "invalidJson": "The JSON file is not valid.",
+      "missingName": "No character name was found in the file.",
+      "pdfNoFields": "This PDF does not contain readable form fields (AcroForm). Export the sheet directly from D&D Beyond or use the JSON template.",
+      "pdfParseError": "Could not read the PDF file. Make sure it is not corrupted.",
+      "generic": "Could not import the character file."
+    }
   }
 }

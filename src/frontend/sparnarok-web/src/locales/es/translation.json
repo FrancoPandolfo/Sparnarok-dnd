@@ -736,5 +736,38 @@
       "High": "Alta",
       "Deadly": "Mortal"
     }
+  },
+  "heroImport": {
+    "editTitle": "Editar Personaje",
+    "importBtn": "Importar (.pdf / .json)",
+    "importing": "Leyendo archivo...",
+    "templateBtn": "Plantilla .json",
+    "exportJsonBtn": "Exportar .json",
+    "supportedHint": "Soporta PDF/JSON de D&D Beyond o JSON genérico",
+    "sourceSparnarokJson": "JSON Genérico Sparnarok",
+    "sourceDndBeyondJson": "D&D Beyond (JSON)",
+    "sourceDndBeyondPdf": "D&D Beyond (PDF)",
+    "loadedPreview": "Datos cargados desde {{source}}. Revisá los valores antes de guardar.",
+    "verifyBonusesWarning": "Verificá tu CA y HP finales si usás ítems mágicos o bonos homebrew en D&D Beyond.",
+    "willUpdateExisting": "Se actualizará tu personaje existente \"{{name}}\" (Nv. {{oldLevel}} → {{newLevel}}).",
+    "updateSubmit": "Actualizar Personaje",
+    "speedFeet": "Velocidad (ft)",
+    "int": "INT",
+    "wis": "SAB / WIS",
+    "cha": "CAR / CHA",
+    "attackName": "Ataque Principal",
+    "attackNamePlaceholder": "ej. Espada Larga",
+    "damageFormula": "Daño (ej. 1d8+4)",
+    "attackAbility": "Atributo Ataque",
+    "customDprOverride": "DPR manual (opcional)",
+    "errors": {
+      "fileTooLarge": "El archivo supera el tamaño máximo permitido (5 MB para PDF, 1 MB para JSON).",
+      "unsupportedFormat": "Formato no soportado. Seleccioná un PDF de D&D Beyond o un archivo JSON.",
+      "invalidJson": "El archivo JSON no tiene un formato válido.",
+      "missingName": "No se encontró el nombre del personaje en el archivo.",
+      "pdfNoFields": "El PDF no contiene campos de formulario legibles (AcroForm). Exportá la hoja directamente desde D&D Beyond o usá la plantilla JSON.",
+      "pdfParseError": "No se pudo leer el archivo PDF. Verificá que no esté dañado.",
+      "generic": "No se pudo importar el archivo del personaje."
+    }
   }
 }

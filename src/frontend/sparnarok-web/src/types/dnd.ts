@@ -243,6 +243,14 @@ export interface BulkImportCreaturesResponseDto {
 }
 
 /**
+ * Respuesta de creación o actualización (upsert) de un Héroe Custom (PC).
+ */
+export interface UpsertCustomHeroResponseDto {
+  action: 'created' | 'updated';
+  creature: CreatureResponseDto;
+}
+
+/**
  * Payload para incorporar una nueva acción táctica a una criatura.
  */
 export interface CreateActionRequestDto {

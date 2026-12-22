@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CustomHeroModal } from './CustomHeroModal';
 import i18n from '../i18n';
@@ -137,9 +137,13 @@ describe('CustomHeroModal Component', () => {
         name: 'Paladín Roland',
         armorClass: 18,
         maxHitPoints: 52,
+        speedFeet: 30,
         strength: 16,
         dexterity: 14,
         constitution: 14,
+        intelligence: 10,
+        wisdom: 10,
+        charisma: 10,
         level: 5,
         archetype: 'Fighter 2H',
         expectedDpr: 19.4,
@@ -217,6 +221,110 @@ describe('CustomHeroModal Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Duplicate name or validation error')).toBeInTheDocument();
+    });
+  });
+
+  it('imports a Sparnarok JSON file, pre-fills detailed stats, detects existing hero upsert, and calls onUpsertHero', async () => {
+    const existingHero = {
+      id: 'hero-existing-1',
+      name: 'Sir Kaelen',
+      size: 'Medium' as const,
+      type: 'Humanoid' as const,
+      alignment: 'Heroic',
+      challengeRating: 1,
+      speedFeet: 30,
+      proficiencyBonus: 2,
+      effectiveArmorClass: 17,
+      isPlayerCharacter: true,
+      level: 4,
+      archetype: 'Paladin 2H',
+      expectedDpr: 18,
+      abilityScores: {
+        strength: 16,
+        strengthModifier: 3,
+        dexterity: 10,
+        dexterityModifier: 0,
+        constitution: 14,
+        constitutionModifier: 2,
+        intelligence: 10,
+        intelligenceModifier: 0,
+        wisdom: 12,
+        wisdomModifier: 1,
+        charisma: 16,
+        charismaModifier: 3,
+      },
+      hitPoints: { max: 36, current: 36, temporary: 0 },
+      armorClass: { base: 17, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+      actions: [],
+      knownMasteries: [],
+    };
+
+    const mockUpsert = vi.fn().mockResolvedValue({
+      action: 'updated',
+      creature: { ...existingHero, level: 5, hitPoints: { max: 44, current: 44, temporary: 0 } },
+    });
+    const mockSaved = vi.fn();
+
+    render(
+      <CustomHeroModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSaveHero={vi.fn()}
+        onUpsertHero={mockUpsert}
+        existingHeroes={[existingHero]}
+        onHeroSaved={mockSaved}
+      />
+    );
+
+    const fileInput = document.getElementById('import-hero-file-input') as HTMLInputElement;
+    const jsonPayload = JSON.stringify({
+      schema: 'sparnarok-hero-v1',
+      hero: {
+        name: 'Sir Kaelen',
+        level: 5,
+        archetype: 'Paladin 2H',
+        maxHitPoints: 44,
+        armorClass: 18,
+        speedFeet: 35,
+        abilityScores: { strength: 18, dexterity: 10, constitution: 14, intelligence: 11, wisdom: 13, charisma: 16 },
+        primaryAttack: { name: 'Espada Larga', damageFormula: '1d8+4', modifierAbility: 'Strength' },
+      },
+    });
+    const mockFile = {
+      name: 'sir-kaelen.json',
+      type: 'application/json',
+      size: jsonPayload.length,
+      text: vi.fn().mockResolvedValue(jsonPayload),
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-import-status')).toBeInTheDocument();
+      expect(screen.getByTestId('hero-upsert-notice')).toBeInTheDocument();
+    });
+
+    expect((document.getElementById('hero-int-input') as HTMLInputElement).value).toBe('11');
+    expect((document.getElementById('hero-speed-input') as HTMLInputElement).value).toBe('35');
+    expect((document.getElementById('hero-attack-name-input') as HTMLInputElement).value).toBe('Espada Larga');
+
+    await userEvent.click(document.getElementById('save-custom-hero-btn')!);
+
+    await waitFor(() => {
+      expect(mockUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Sir Kaelen',
+          level: 5,
+          maxHitPoints: 44,
+          armorClass: 18,
+          intelligence: 11,
+          wisdom: 13,
+          speedFeet: 35,
+          attackName: 'Espada Larga',
+          damageFormula: '1d8+4',
+        })
+      );
+      expect(mockSaved).toHaveBeenCalledTimes(1);
     });
   });
 });

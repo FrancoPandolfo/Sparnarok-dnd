@@ -1610,6 +1610,8 @@ export const CombatSimulatorView: React.FC<CombatSimulatorViewProps> = ({
         isOpen={isHeroModalOpen}
         onClose={() => setIsHeroModalOpen(false)}
         onSaveHero={apiClient.createCustomHero}
+        onUpsertHero={(req) => apiClient.upsertCustomHero(req)}
+        existingHeroes={creatures.filter((c) => c.isPlayerCharacter)}
         onHeroSaved={handleHeroSaved}
       />
 
