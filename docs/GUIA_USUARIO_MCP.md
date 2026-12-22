@@ -95,3 +95,8 @@ Una vez conectado, podés pedirle cosas en lenguaje natural a tu asistente y va 
 ## Notas útiles
 - **Privacidad:** Tus notas privadas solo las podés ver vos (ni otros jugadores ni el DM tienen acceso desde el MCP).
 - **Límite de uso:** Cada token permite hasta **60 solicitudes por minuto**. Si lo superás, esperá unos segundos y volvé a intentar.
+
+### Herramientas MCP del Diario de Campaña
+- `list_campaign_journal` (`notes:read`): lista Misiones, NPCs, Lugares, Facciones, Handouts y Lore de una Party (respetando visibilidad DM vs Jugador).
+- `upsert_campaign_journal_entry` (`notes:write`): crea o actualiza por título y categoría sin duplicados (ideal para cargar lore o resúmenes de sesión con IA).
+- `set_journal_entry_visibility` (`notes:write`): exclusivo DM — revela u oculta una entrada y notifica en vivo a la Party.

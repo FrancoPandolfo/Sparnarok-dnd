@@ -129,3 +129,13 @@ curl -X POST "https://sparnarok-dnd.onrender.com/api/simulation/montecarlo" \
   - `POST /api/v1/creatures/bulk` hace **upsert** por nombre (no duplica).
   - Altas individuales (`POST /api/v1/creatures`, `POST /api/v1/creatures/custom`, `POST /api/v1/creatures/{id}/actions`) devuelven `409 Conflict` si ya existe el mismo nombre.
 - **Formato de errores (RFC 7807):** todos los errores devuelven `application/problem+json` con `status`, `title`, `detail`, `errorCode` y `correlationId` (y responden en español o inglés según el header `Accept-Language: es` / `en`).
+
+### Diario de Campaña Compartido (DM + Jugadores)
+| Endpoint | Scope PAT | Descripción |
+| :--- | :--- | :--- |
+| `GET /api/v1/parties/{partyId}/journal` | `notes:read` | Lista entradas paginadas (`category`, `status`, `search`, `page`, `pageSize`). Los Jugadores solo ven entradas reveladas o propias. |
+| `POST /api/v1/parties/{partyId}/journal` | `notes:write` | Crea o actualiza (`upsertByTitle: true`) una entrada (`Quest`, `Npc`, `Location`, `Faction`, `Handout`, `Lore`). Jugadores solo si el DM habilitó contribuciones para esa categoría. |
+| `PUT /api/v1/parties/{partyId}/journal/{entryId}` | `notes:write` | Edita una entrada (DM cualquiera; Jugador solo propias). |
+| `PATCH /api/v1/parties/{partyId}/journal/{entryId}/visibility` | `notes:write` | Solo DM: revela u oculta una entrada a los jugadores (al revelar emite `ReceiveJournalReveal` por SignalR). |
+| `DELETE /api/v1/parties/{partyId}/journal/{entryId}` | `notes:write` | Elimina una entrada (DM cualquiera; Jugador solo propias). |
+| `PATCH /api/v1/parties/{partyId}/journal-settings` | `parties:write` | Solo DM: activa/desactiva `allowPlayerJournalContributions` y define categorías permitidas. |

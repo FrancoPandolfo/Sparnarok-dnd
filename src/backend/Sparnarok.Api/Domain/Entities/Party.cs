@@ -14,6 +14,7 @@ public class Party
     private readonly List<StashActivityLog> _activityLogs = [];
     private readonly List<SessionNote> _sessionNotes = [];
     private readonly List<PartyMember> _partyMembers = [];
+    private readonly List<CampaignJournalEntry> _journalEntries = [];
 
     /// <summary>Identificador único de la Party.</summary>
     public Guid Id { get; private set; }
@@ -68,6 +69,15 @@ public class Party
 
     /// <summary>Colección de miembros y jugadores registrados con sus roles y nombres en partida (Fase 3.7).</summary>
     public IReadOnlyCollection<PartyMember> PartyMembers => _partyMembers.AsReadOnly();
+
+    /// <summary>Entradas del Diario de Campaña compartido de la Party (Misiones, NPCs, Lugares, Handouts, Lore).</summary>
+    public IReadOnlyCollection<CampaignJournalEntry> JournalEntries => _journalEntries.AsReadOnly();
+
+    /// <summary>Indica si el Dungeon Master habilita a los Jugadores a crear entradas en el Diario de Campaña.</summary>
+    public bool AllowPlayerJournalContributions { get; private set; }
+
+    /// <summary>Lista separada por comas de categorías del Diario permitidas para aportes de Jugadores.</summary>
+    public string AllowedPlayerJournalCategories { get; private set; } = CampaignJournalEntry.DefaultAllowedPlayerCategories;
 
     /// <summary>Peso total acumulado en libras (lbs) de todos los objetos en el alijo de la Party.</summary>
     public decimal TotalStashWeight => _stashItems.Sum(i => i.Weight * i.Quantity);
@@ -124,6 +134,55 @@ public class Party
     public void RegenerateInviteToken()
     {
         InviteToken = Guid.NewGuid().ToString("N");
+    }
+
+    /// <summary>
+    /// Devuelve la lista normalizada de categorías del Diario de Campaña habilitadas para Jugadores.
+    /// </summary>
+    public IReadOnlyList<string> GetAllowedPlayerJournalCategoriesList()
+    {
+        if (string.IsNullOrWhiteSpace(AllowedPlayerJournalCategories))
+        {
+            return Array.Empty<string>();
+        }
+
+        return AllowedPlayerJournalCategories
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(CampaignJournalEntry.NormalizeCategory)
+            .Where(c => c != null)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Cast<string>()
+            .ToList();
+    }
+
+    /// <summary>
+    /// Determina si un Jugador puede crear entradas de la categoría especificada en esta Party.
+    /// </summary>
+    public bool IsJournalCategoryAllowedForPlayers(string category)
+    {
+        if (!AllowPlayerJournalContributions) return false;
+        var normalized = CampaignJournalEntry.NormalizeCategory(category);
+        if (normalized == null) return false;
+        return GetAllowedPlayerJournalCategoriesList()
+            .Any(c => c.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Actualiza la configuración de permisos del Diario de Campaña (acción exclusiva del Dungeon Master).
+    /// </summary>
+    public void UpdateJournalSettings(bool allowPlayerContributions, IEnumerable<string>? allowedCategories)
+    {
+        AllowPlayerJournalContributions = allowPlayerContributions;
+        if (allowedCategories != null)
+        {
+            var normalized = allowedCategories
+                .Select(CampaignJournalEntry.NormalizeCategory)
+                .Where(c => c != null)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Cast<string>()
+                .ToList();
+            AllowedPlayerJournalCategories = string.Join(',', normalized);
+        }
     }
 
     /// <summary>

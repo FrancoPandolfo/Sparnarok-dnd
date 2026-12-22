@@ -74,7 +74,9 @@ public record PartyResponseDto(
     string InviteToken,
     DateTime CreatedAt,
     List<CreatureResponseDto> Members,
-    List<PartyMemberDto> PartyMembers
+    List<PartyMemberDto> PartyMembers,
+    bool AllowPlayerJournalContributions = false,
+    List<string>? AllowedPlayerJournalCategories = null
 )
 {
     /// <summary>
@@ -90,7 +92,9 @@ public record PartyResponseDto(
             party.InviteToken,
             party.CreatedAt,
             party.Members.Select(CreatureResponseDto.FromEntity).ToList(),
-            party.PartyMembers.Select(PartyMemberDto.FromEntity).ToList()
+            party.PartyMembers.Select(PartyMemberDto.FromEntity).ToList(),
+            party.AllowPlayerJournalContributions,
+            party.GetAllowedPlayerJournalCategoriesList().ToList()
         );
     }
 }

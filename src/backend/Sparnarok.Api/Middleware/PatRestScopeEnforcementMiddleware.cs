@@ -32,6 +32,10 @@ public sealed class PatRestScopeEnforcementMiddleware
         @"^/api/v1/parties/[^/]+/notes(?:/.*)?$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex PartyJournalPathRegex = new(
+        @"^/api/v1/parties/[^/]+/journal(?:/.*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private readonly RequestDelegate _next;
     private readonly IStringLocalizer<SharedResource> _localizer;
 
@@ -125,8 +129,8 @@ public sealed class PatRestScopeEnforcementMiddleware
             return PatRestAccessDecision.Allow;
         }
 
-        // 3. Notas privadas de sesión (evaluar antes que /api/v1/parties)
-        if (PartyNotesPathRegex.IsMatch(normalizedPath))
+        // 3. Notas privadas de sesión y Diario de Campaña (evaluar antes que /api/v1/parties)
+        if (PartyNotesPathRegex.IsMatch(normalizedPath) || PartyJournalPathRegex.IsMatch(normalizedPath))
         {
             return PatRestAccessDecision.RequireScope(isRead ? McpScopes.NotesRead : McpScopes.NotesWrite);
         }

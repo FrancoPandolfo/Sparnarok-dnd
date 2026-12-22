@@ -227,6 +227,68 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("Armors", (string)null);
                 });
 
+            modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CampaignJournalEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ContentMarkdown")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsVisibleToPlayers")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Active");
+
+                    b.Property<string>("Tags")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("PartyId", "AuthorUserId");
+
+                    b.HasIndex("PartyId", "UpdatedAt");
+
+                    b.HasIndex("PartyId", "IsVisibleToPlayers", "Category");
+
+                    b.ToTable("CampaignJournalEntries", (string)null);
+                });
+
             modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CraftingQueueItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -403,6 +465,18 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowPlayerJournalContributions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("AllowedPlayerJournalCategories")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("Npc,Location,Quest,Lore");
 
                     b.Property<decimal>("CopperPieces")
                         .ValueGeneratedOnAdd()
@@ -900,6 +974,25 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("AssociatedMastery");
                 });
 
+            modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CampaignJournalEntry", b =>
+                {
+                    b.HasOne("Sparnarok.Api.Domain.Entities.ApplicationUser", "AuthorUser")
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sparnarok.Api.Domain.Entities.Party", "Party")
+                        .WithMany("JournalEntries")
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AuthorUser");
+
+                    b.Navigation("Party");
+                });
+
             modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CraftingQueueItem", b =>
                 {
                     b.HasOne("Sparnarok.Api.Domain.Entities.Party", null)
@@ -1123,6 +1216,8 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
                     b.Navigation("ActivityLogs");
 
                     b.Navigation("CraftingQueue");
+
+                    b.Navigation("JournalEntries");
 
                     b.Navigation("PartyMembers");
 

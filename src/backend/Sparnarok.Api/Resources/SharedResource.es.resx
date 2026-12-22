@@ -904,4 +904,52 @@
   <data name="InvalidRestRequest" xml:space="preserve">
     <value>Debes especificar un tipo de descanso válido (Short o Long).</value>
   </data>
+  <data name="Validation.JournalCategoryInvalid" xml:space="preserve">
+    <value>La categoría debe ser Quest, Npc, Location, Faction, Handout o Lore.</value>
+  </data>
+  <data name="Validation.JournalTitleRequired" xml:space="preserve">
+    <value>El título de la entrada del diario es obligatorio.</value>
+  </data>
+  <data name="Validation.JournalTitleMaxLength" xml:space="preserve">
+    <value>El título no puede exceder los 150 caracteres.</value>
+  </data>
+  <data name="Validation.JournalContentNotNull" xml:space="preserve">
+    <value>El contenido de la entrada no puede ser nulo.</value>
+  </data>
+  <data name="Validation.JournalContentMaxLength" xml:space="preserve">
+    <value>El contenido no puede exceder los 10.000 caracteres.</value>
+  </data>
+  <data name="Validation.JournalStatusInvalid" xml:space="preserve">
+    <value>El estado debe ser Active, Completed, Failed o Hidden.</value>
+  </data>
+  <data name="Validation.JournalTagsMaxLength" xml:space="preserve">
+    <value>Las etiquetas no pueden exceder los 250 caracteres.</value>
+  </data>
+  <data name="JournalPartyForbiddenDetail" xml:space="preserve">
+    <value>Debes ser miembro de la Party para acceder al Diario de Campaña.</value>
+  </data>
+  <data name="JournalEntryNotFoundTitle" xml:space="preserve">
+    <value>Entrada no encontrada</value>
+  </data>
+  <data name="JournalEntryNotFoundDetail" xml:space="preserve">
+    <value>No se encontró la entrada solicitada en el Diario de Campaña.</value>
+  </data>
+  <data name="JournalPlayerContributionForbiddenDetail" xml:space="preserve">
+    <value>El Dungeon Master no ha habilitado aportes de jugadores para esta categoría en el Diario de Campaña.</value>
+  </data>
+  <data name="JournalEditForbiddenDetail" xml:space="preserve">
+    <value>Solo el Dungeon Master o el autor original pueden modificar esta entrada del Diario de Campaña.</value>
+  </data>
+  <data name="JournalDeleteForbiddenDetail" xml:space="preserve">
+    <value>Solo el Dungeon Master o el autor original pueden eliminar esta entrada del Diario de Campaña.</value>
+  </data>
+  <data name="JournalDmOnlyForbiddenDetail" xml:space="preserve">
+    <value>Solo el Dungeon Master puede realizar esta acción en el Diario de Campaña.</value>
+  </data>
+  <data name="JournalLimitReachedTitle" xml:space="preserve">
+    <value>Límite de entradas alcanzado</value>
+  </data>
+  <data name="JournalLimitReachedDetail" xml:space="preserve">
+    <value>Esta Party alcanzó el límite máximo de {0} entradas en el Diario de Campaña.</value>
+  </data>
 </root>
