@@ -46,23 +46,13 @@ public sealed class CreatureCustomEffectsController : ControllerBase
         if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value == userId) return true;
         if (!requireWrite && !creature.OwnerUserId.HasValue) return true; // lectura de monstruo público
 
-        // Permitir al DM de una Party donde participa el personaje/criatura
-        var userParties = await _partyRepository.GetAllByUserIdAsync(userId, ct);
-        foreach (var party in userParties)
-        {
-            var isDm = party.OwnerUserId == userId ||
-                party.PartyMembers.Any(m => m.UserId == userId && string.Equals(m.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase));
-            if (isDm && party.Members.Any(m => m.Id == creature.Id))
-            {
-                return true;
-            }
-            if (!requireWrite && party.Members.Any(m => m.Id == creature.Id))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        // Permitir al DM (o miembro en lectura) de una Party donde participa el personaje/criatura
+        // mediante consulta SQL liviana sin cargar grafos completos de entidades.
+        return await _partyRepository.IsUserMemberOrDmOfCreaturePartyAsync(
+            userId,
+            creature.Id,
+            requireDm: requireWrite,
+            ct);
     }
 
     /// <summary>
