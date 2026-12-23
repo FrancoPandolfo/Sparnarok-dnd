@@ -1031,4 +1031,133 @@ test.describe('QA Audit — New Features, Persistence & Responsive Layout Suite'
     await expect(liveDialog).toHaveAttribute('data-fullscreen', 'false');
     await page.locator('#close-live-session-modal-btn').click();
   });
+
+  test('Sprint 2 Responsive Audit: Campaign Journal, Custom Effects Sheet, and Stat Block have zero horizontal overflow on Mobile (390x844) and Tablet (768x1024)', async ({
+    page,
+  }) => {
+    const creatures = [...mockCreatures];
+    await setupCommonRoutes(page, creatures);
+
+    await page.route('**/api/v1/parties/*/journal-settings', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          partyId: mockParty.id,
+          allowPlayersToCreate: true,
+          allowPlayersToEditOwn: true,
+        }),
+      });
+    });
+
+    await page.route('**/api/v1/parties/*/journal*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 'j-resp-1',
+            partyId: mockParty.id,
+            authorUserId: DM_USER_ID,
+            authorDisplayName: 'DM Auditor',
+            title: 'Crónica de Phandalin',
+            contentMarkdown: '## Resumen\nEl grupo exploró la caverna del dragón.',
+            category: 'Lore',
+            tags: ['Phandalin', 'Dragón'],
+            isVisibleToPlayers: true,
+            isPinned: true,
+            sessionDate: '2026-01-10',
+            createdAt: '2026-01-10T10:00:00Z',
+            updatedAt: '2026-01-10T10:00:00Z',
+          },
+        ]),
+      });
+    });
+
+    await page.route('**/api/v1/creatures/*/custom-effects*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 'ce-resp-1',
+            creatureId: mockCreatures[0].id,
+            name: 'Dagas Exaltadas',
+            kind: 'Exaltation',
+            description: 'Daño radiante adicional durante el combate.',
+            isActive: false,
+            exhaustionOnEnd: 1,
+            turnTrigger: 'None',
+            triggerEffectType: 'None',
+            triggerFormula: null,
+            createdAt: '2026-01-10T10:00:00Z',
+            updatedAt: '2026-01-10T10:00:00Z',
+          },
+        ]),
+      });
+    });
+
+    await page.route('**/api/v1/parties/*/custom-effects', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+    });
+
+    await page.addInitScript(
+      ({ partyData, dmUserId }) => {
+        window.localStorage.setItem(
+          'sparnarok_auth',
+          JSON.stringify({
+            id: dmUserId,
+            email: 'dm@qa-audit.dnd',
+            displayName: 'DM Auditor',
+            token: 'jwt-qa-dm-token',
+          })
+        );
+        window.localStorage.setItem('sparnarok_parties', JSON.stringify([partyData]));
+      },
+      { partyData: mockParty, dmUserId: DM_USER_ID }
+    );
+
+    const viewports = [
+      { name: 'Mobile', width: 390, height: 844 },
+      { name: 'Tablet', width: 768, height: 1024 },
+    ];
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+
+      // 1. Check Bestiary + CreatureDetailModal
+      const firstInspectBtn = page.locator('.btn-inspect').first();
+      await expect(firstInspectBtn).toBeVisible();
+      await firstInspectBtn.click();
+      await expect(page.locator('.stat-block-modal')).toBeVisible();
+
+      const detailOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(detailOverflow, `${vp.name} CreatureDetailModal overflow`).toBeLessThanOrEqual(2);
+      await page.locator('.stat-block-modal .modal-close-btn').click();
+
+      // 2. Open Live Session -> Journal tab
+      await page.getByRole('button', { name: /Modo Partida \(En Vivo\)|Live Session/i }).click();
+      await expect(page.locator('.live-session-modal-dialog')).toBeVisible();
+
+      await page.getByRole('tab', { name: /Diario|Journal/i }).click();
+      await expect(page.locator('#campaign-journal-panel')).toBeVisible();
+      const journalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(journalOverflow, `${vp.name} CampaignJournalPanel overflow`).toBeLessThanOrEqual(2);
+
+      // 3. Switch to Mi Ficha (LiveCharacterSheetPanel + CustomEffects)
+      await page.getByRole('tab', { name: /Mi Ficha|My Sheet|Ficha/i }).click();
+      await expect(page.locator('[data-testid="live-character-sheet-panel"]')).toBeVisible();
+      const sheetOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sheetOverflow, `${vp.name} LiveCharacterSheetPanel overflow`).toBeLessThanOrEqual(2);
+
+      await page.locator('#close-live-session-modal-btn').click();
+    }
+  });
 });

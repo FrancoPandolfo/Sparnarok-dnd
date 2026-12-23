@@ -6,6 +6,7 @@ import { AuthModal } from './AuthModal';
 import { UserProfileModal } from './UserProfileModal';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { AppErrorBoundary } from './AppErrorBoundary';
+import { safeLocalStorageGet, safeLocalStorageSet } from '../utils/safeStorage';
 
 export interface NavbarProps {
   activeTab: 'bestiary' | 'characters' | 'simulation';
@@ -67,20 +68,12 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
   const [theme, setTheme] = useState<'dark' | 'parchment'>(() => {
-    try {
-      return window.localStorage.getItem('sparnarok_theme') === 'parchment' ? 'parchment' : 'dark';
-    } catch {
-      return 'dark';
-    }
+    return safeLocalStorageGet('sparnarok_theme') === 'parchment' ? 'parchment' : 'dark';
   });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    try {
-      window.localStorage.setItem('sparnarok_theme', theme);
-    } catch {
-      // Ignorar errores de almacenamiento
-    }
+    safeLocalStorageSet('sparnarok_theme', theme);
   }, [theme]);
 
   const handleToggleTheme = () => {

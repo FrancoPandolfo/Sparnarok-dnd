@@ -11,6 +11,14 @@ import type {
   TurnTriggerTiming,
 } from '../types/customEffects';
 
+export const CUSTOM_EFFECTS_UPDATED_EVENT = 'sparnarok_custom_effects_updated';
+
+const emitCustomEffectsUpdated = (creatureId: string) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(CUSTOM_EFFECTS_UPDATED_EVENT, { detail: { creatureId } }));
+  }
+};
+
 export interface CreatureCustomEffectsPanelProps {
   /** ID de la criatura/héroe propietario de los efectos. */
   creatureId: string;
@@ -135,6 +143,7 @@ export const CreatureCustomEffectsPanel: React.FC<CreatureCustomEffectsPanelProp
       setDescription('');
       setTriggerFormula('');
       await loadEffects();
+      emitCustomEffectsUpdated(creatureId);
     } catch (err) {
       const resolved = getLocalizedErrorMessage(
         err,
@@ -158,6 +167,7 @@ export const CreatureCustomEffectsPanel: React.FC<CreatureCustomEffectsPanelProp
       const updated = await apiClient.activateCreatureCustomEffect(creatureId, effect.id);
       const nextList = effects.map((item) => (item.id === updated.id ? updated : item));
       setEffects(nextList);
+      emitCustomEffectsUpdated(creatureId);
 
       const hasAnyActiveExaltation = nextList.some(
         (item) => item.kind === 'Exaltation' && item.isActive
@@ -213,6 +223,7 @@ export const CreatureCustomEffectsPanel: React.FC<CreatureCustomEffectsPanelProp
       const res = await apiClient.endCreatureCustomEffect(creatureId, effect.id);
       const nextList = effects.map((item) => (item.id === res.effect.id ? res.effect : item));
       setEffects(nextList);
+      emitCustomEffectsUpdated(creatureId);
 
       const hasAnyActiveExaltation = nextList.some(
         (item) => item.kind === 'Exaltation' && item.isActive
@@ -266,6 +277,7 @@ export const CreatureCustomEffectsPanel: React.FC<CreatureCustomEffectsPanelProp
     try {
       await apiClient.deleteCreatureCustomEffect(creatureId, effect.id);
       setEffects((prev) => prev.filter((item) => item.id !== effect.id));
+      emitCustomEffectsUpdated(creatureId);
       showToast({
         type: 'success',
         message: t('customEffects.deletedToast', 'Efecto custom eliminado.'),

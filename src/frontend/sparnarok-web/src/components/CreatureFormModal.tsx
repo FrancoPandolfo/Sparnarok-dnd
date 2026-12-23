@@ -142,7 +142,12 @@ export const CreatureFormModal: React.FC<CreatureFormModalProps> = ({
       <div className="modal-content form-modal fade-in" onClick={(e) => e.stopPropagation()}>
         <header className="modal-header">
           <h2 className="modal-title">⚔️ {t('bestiary.form.createTitle')}</h2>
-          <button type="button" className="modal-close-btn" onClick={handleClose} aria-label="Close">
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={handleClose}
+            aria-label={t('common.close', 'Cerrar')}
+          >
             ✕
           </button>
         </header>

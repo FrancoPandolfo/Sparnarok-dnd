@@ -105,7 +105,12 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
         {showMetaRow && (
           <p className="action-meta">
             {action.isAttack && action.attackBonus !== null && (
-              <span className="action-metric">+{action.attackBonus} para impactar</span>
+              <span className="action-metric">
+                {t('bestiary.details.toHit', {
+                  bonus: action.attackBonus,
+                  defaultValue: `+${action.attackBonus} para impactar`,
+                })}
+              </span>
             )}
             {action.reachOrRangeFeet > 0 && (
               <span className="action-metric">
@@ -217,9 +222,11 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
           <div className="stat-line">
             <span className="stat-label">{t('bestiary.stats.ac')}:</span>
             <span className="stat-value">
-              {creature.effectiveArmorClass} (Base: {creature.armorClass.base}
-              {creature.armorClass.shieldBonus > 0 && `, Escudo: +${creature.armorClass.shieldBonus}`}
-              {creature.armorClass.allowsDexterityModifier && ', Destreza'})
+              {creature.effectiveArmorClass} ({t('bestiary.details.acBase', 'Base')}: {creature.armorClass.base}
+              {creature.armorClass.shieldBonus > 0 &&
+                `, ${t('bestiary.details.acShield', 'Escudo')}: +${creature.armorClass.shieldBonus}`}
+              {creature.armorClass.allowsDexterityModifier &&
+                `, ${t('bestiary.details.acDexterity', 'Destreza')}`})
             </span>
           </div>
 
@@ -239,7 +246,7 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
           <div className="stat-line">
             <span className="stat-label">{t('bestiary.stats.cr')}:</span>
             <span className="stat-value">
-              {creature.challengeRating} (Bono de Competencia: +{creature.proficiencyBonus})
+              {creature.challengeRating} ({t('bestiary.details.proficiencyBonusLabel', 'Bono de Competencia')}: +{creature.proficiencyBonus})
             </span>
           </div>
         </div>

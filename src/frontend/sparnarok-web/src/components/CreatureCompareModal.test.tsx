@@ -43,7 +43,7 @@ describe('CreatureCompareModal', () => {
     expect(modal).toHaveTextContent('59');
     expect(modal).toHaveTextContent('15');
 
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar|Close|✕/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
