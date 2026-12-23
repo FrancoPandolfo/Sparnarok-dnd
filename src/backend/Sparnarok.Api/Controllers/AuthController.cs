@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
@@ -84,6 +85,7 @@ public class AuthController : ControllerBase
     /// Si la cuenta ya existía vía Google sin contraseña, vincula la contraseña a la cuenta existente.
     /// </summary>
     [HttpPost("register")]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -150,6 +152,7 @@ public class AuthController : ControllerBase
     /// Inicia sesión convencionalmente mediante Email y Contraseña.
     /// </summary>
     [HttpPost("login")]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -226,6 +229,7 @@ public class AuthController : ControllerBase
     /// Si ya existía un usuario registrado convencionalmente con el mismo correo, vincula automáticamente su cuenta de Google.
     /// </summary>
     [HttpPost("google")]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -313,6 +317,7 @@ public class AuthController : ControllerBase
     /// </summary>
     [Authorize]
     [HttpPost("set-password")]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -391,6 +396,7 @@ public class AuthController : ControllerBase
     /// </summary>
     [Authorize]
     [HttpPost("link-google")]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]

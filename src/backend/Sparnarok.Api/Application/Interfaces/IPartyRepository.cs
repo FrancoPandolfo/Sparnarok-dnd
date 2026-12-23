@@ -78,6 +78,16 @@ public interface IPartyRepository
     Task AddPartyMemberAsync(PartyMember member, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Verifica en SQL (sin cargar grafos de entidades) si el usuario es miembro o Dungeon Master
+    /// de alguna Party a la que pertenezca la criatura/personaje indicado.
+    /// </summary>
+    Task<bool> IsUserMemberOrDmOfCreaturePartyAsync(
+        Guid userId,
+        Guid creatureId,
+        bool requireDm,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Persiste los cambios pendientes en el almacenamiento.
     /// </summary>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

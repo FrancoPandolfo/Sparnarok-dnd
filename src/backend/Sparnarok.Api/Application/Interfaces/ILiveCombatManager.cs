@@ -137,4 +137,10 @@ public interface ILiveCombatManager
     /// Limpia el estado de combate en memoria para la Party especificada.
     /// </summary>
     void ClearState(Guid partyId);
+
+    /// <summary>
+    /// Purga de memoria los estados de combate finalizados cuyo TTL ya expiró.
+    /// </summary>
+    /// <returns>Cantidad de sesiones finalizadas eliminadas de memoria.</returns>
+    int EvictExpiredEndedSessions();
 }

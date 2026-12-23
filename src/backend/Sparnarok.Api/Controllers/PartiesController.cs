@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Sparnarok.Api.Application.DTOs;
@@ -186,6 +187,7 @@ public class PartiesController : ControllerBase
     [HttpGet("/api/parties/join/{token}")]
     [HttpGet("join/{token}")]
     [AllowAnonymous]
+    [EnableRateLimiting("AuthPerIp")]
     [ProducesResponseType(typeof(PartyInviteDetailsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PartyInviteDetailsDto>> GetInviteDetails(string token, CancellationToken ct)

@@ -26,6 +26,7 @@ public class SessionNoteRepository : ISessionNoteRepository
     public async Task<IReadOnlyList<SessionNote>> GetAllByPartyIdAsync(Guid partyId, CancellationToken ct = default)
     {
         return await _context.SessionNotes
+            .AsNoTracking()
             .Where(n => n.PartyId == partyId)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync(ct);
@@ -34,6 +35,7 @@ public class SessionNoteRepository : ISessionNoteRepository
     public async Task<IReadOnlyList<SessionNote>> GetAllByPartyAndOwnerAsync(Guid partyId, Guid ownerUserId, CancellationToken ct = default)
     {
         return await _context.SessionNotes
+            .AsNoTracking()
             .Where(n => n.PartyId == partyId && n.OwnerUserId == ownerUserId)
             .OrderByDescending(n => n.CreatedAt)
             .ToListAsync(ct);

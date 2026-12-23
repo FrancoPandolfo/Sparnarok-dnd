@@ -187,6 +187,7 @@ builder.Services.AddSignalR()
     });
 builder.Services.AddScoped<IStashNotificationService, Sparnarok.Api.Infrastructure.Hubs.StashNotificationService>();
 builder.Services.AddSingleton<ILiveCombatManager, Sparnarok.Api.Infrastructure.Services.LiveCombatManager>();
+builder.Services.AddHostedService<Sparnarok.Api.Infrastructure.Services.LiveCombatEvictionHostedService>();
 
 // 5.3 Servidor MCP (Model Context Protocol - Streamable HTTP en /mcp, ADR-0022)
 builder.Services.AddHttpContextAccessor();
@@ -233,6 +234,24 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = importPermitLimit,
                 Window = TimeSpan.FromSeconds(importWindowSeconds),
+                QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    var authPermitLimit = Math.Max(1, builder.Configuration.GetValue<int>("Authentication:RateLimitPermitLimit", 20));
+    var authWindowSeconds = Math.Max(1, builder.Configuration.GetValue<int>("Authentication:RateLimitWindowSeconds", 60));
+
+    options.AddPolicy("AuthPerIp", httpContext =>
+    {
+        var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown-ip";
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            $"auth:{ipKey}",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromSeconds(authWindowSeconds),
                 QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
                 AutoReplenishment = true
@@ -401,6 +420,10 @@ var localizationOptions = new RequestLocalizationOptions()
 
 app.UseRequestLocalization(localizationOptions);
 app.UseCors("AllowFrontendOrigins");
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
+{
+    app.UseHsts();
+}
 app.UseExceptionHandler();
 
 // 4. Migración de Base de Datos y Sembrado Inicial (Desarrollo y Producción / Render)

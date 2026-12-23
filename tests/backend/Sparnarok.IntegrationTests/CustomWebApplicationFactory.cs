@@ -90,7 +90,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
         {
             configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:AdminEmails:0"] = DefaultAdminEmail
+                ["Authentication:AdminEmails:0"] = DefaultAdminEmail,
+                ["Authentication:RateLimitPermitLimit"] = "1000"
             });
         });
 

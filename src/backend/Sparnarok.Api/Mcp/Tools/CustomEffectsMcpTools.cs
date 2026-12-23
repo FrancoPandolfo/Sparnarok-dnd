@@ -66,13 +66,13 @@ public sealed class CustomEffectsMcpTools
         if (creature.OwnerUserId.HasValue && creature.OwnerUserId.Value == caller.UserId) return creature;
         if (!requireWrite && !creature.OwnerUserId.HasValue) return creature;
 
-        var parties = await _partyRepository.GetAllByUserIdAsync(caller.UserId, ct);
-        foreach (var party in parties)
+        if (await _partyRepository.IsUserMemberOrDmOfCreaturePartyAsync(
+                caller.UserId,
+                creature.Id,
+                requireDm: requireWrite,
+                ct))
         {
-            var isDm = party.OwnerUserId == caller.UserId ||
-                party.PartyMembers.Any(m => m.UserId == caller.UserId && string.Equals(m.Role, "DungeonMaster", StringComparison.OrdinalIgnoreCase));
-            if (isDm && party.Members.Any(m => m.Id == creature.Id)) return creature;
-            if (!requireWrite && party.Members.Any(m => m.Id == creature.Id)) return creature;
+            return creature;
         }
 
         throw new McpToolErrorException(

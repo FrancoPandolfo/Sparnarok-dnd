@@ -24,6 +24,7 @@ public class PartyRepository : IPartyRepository
     public async Task<IReadOnlyList<Party>> GetAllByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         return await _context.Parties
+            .AsSplitQuery()
             .Include(p => p.Members)
                 .ThenInclude(m => m.Actions)
                     .ThenInclude(a => a.AssociatedMastery)
@@ -45,6 +46,7 @@ public class PartyRepository : IPartyRepository
     public async Task<Party?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.Parties
+            .AsSplitQuery()
             .Include(p => p.Members)
                 .ThenInclude(m => m.Actions)
                     .ThenInclude(a => a.AssociatedMastery)
@@ -65,6 +67,7 @@ public class PartyRepository : IPartyRepository
         if (string.IsNullOrWhiteSpace(inviteToken)) return null;
 
         return await _context.Parties
+            .AsSplitQuery()
             .Include(p => p.Members)
                 .ThenInclude(m => m.Actions)
             .Include(p => p.PartyMembers)
@@ -113,6 +116,7 @@ public class PartyRepository : IPartyRepository
     public async Task<Party?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _context.Parties
+            .AsSplitQuery()
             .Include(p => p.Members)
                 .ThenInclude(m => m.Actions)
                     .ThenInclude(a => a.AssociatedMastery)
@@ -140,6 +144,7 @@ public class PartyRepository : IPartyRepository
     public async Task<IReadOnlyList<CraftingQueueItem>> GetCraftingQueueAsync(Guid partyId, CancellationToken cancellationToken = default)
     {
         return await _context.CraftingQueueItems
+            .AsNoTracking()
             .Where(c => c.PartyId == partyId)
             .OrderByDescending(c => c.CreatedAtUtc)
             .ToListAsync(cancellationToken);
@@ -156,6 +161,7 @@ public class PartyRepository : IPartyRepository
     public async Task<IReadOnlyList<StashActivityLog>> GetActivityLogsAsync(Guid partyId, int limit = 50, CancellationToken cancellationToken = default)
     {
         return await _context.StashActivityLogs
+            .AsNoTracking()
             .Where(a => a.PartyId == partyId)
             .OrderByDescending(a => a.TimestampUtc)
             .Take(limit)
@@ -167,6 +173,30 @@ public class PartyRepository : IPartyRepository
     {
         ArgumentNullException.ThrowIfNull(member);
         await _context.PartyMembers.AddAsync(member, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> IsUserMemberOrDmOfCreaturePartyAsync(
+        Guid userId,
+        Guid creatureId,
+        bool requireDm,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _context.Parties
+            .AsNoTracking()
+            .Where(p => p.Members.Any(m => m.Id == creatureId));
+
+        if (requireDm)
+        {
+            return await query.AnyAsync(
+                p => p.OwnerUserId == userId
+                    || p.PartyMembers.Any(pm => pm.UserId == userId && pm.Role.ToLower() == "dungeonmaster"),
+                cancellationToken);
+        }
+
+        return await query.AnyAsync(
+            p => p.OwnerUserId == userId || p.PartyMembers.Any(pm => pm.UserId == userId),
+            cancellationToken);
     }
 
     /// <inheritdoc />

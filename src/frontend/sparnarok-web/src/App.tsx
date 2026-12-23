@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import type {
@@ -12,15 +12,30 @@ import type { PartyResponseDto } from './types/partyEncounter';
 import { apiClient, BASE_URL } from './services/apiClient';
 import { Navbar } from './components/Navbar';
 import { BestiaryView } from './components/BestiaryView';
-import { MyCharactersView } from './components/MyCharactersView';
-import { CombatSimulatorView } from './components/CombatSimulatorView';
-import { WeaponIngestionModal } from './components/WeaponIngestionModal';
-import { LiveSessionModal } from './components/LiveSessionModal';
-import { PartyOnboardingModal } from './components/PartyOnboardingModal';
-import { PartyManagerModal } from './components/PartyManagerModal';
-import { PartyStashModal } from './components/PartyStashModal';
 import { ServerStatusBadge } from './components/ServerStatusBadge';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+
+const MyCharactersView = lazy(() =>
+  import('./components/MyCharactersView').then((m) => ({ default: m.MyCharactersView }))
+);
+const CombatSimulatorView = lazy(() =>
+  import('./components/CombatSimulatorView').then((m) => ({ default: m.CombatSimulatorView }))
+);
+const WeaponIngestionModal = lazy(() =>
+  import('./components/WeaponIngestionModal').then((m) => ({ default: m.WeaponIngestionModal }))
+);
+const LiveSessionModal = lazy(() =>
+  import('./components/LiveSessionModal').then((m) => ({ default: m.LiveSessionModal }))
+);
+const PartyOnboardingModal = lazy(() =>
+  import('./components/PartyOnboardingModal').then((m) => ({ default: m.PartyOnboardingModal }))
+);
+const PartyManagerModal = lazy(() =>
+  import('./components/PartyManagerModal').then((m) => ({ default: m.PartyManagerModal }))
+);
+const PartyStashModal = lazy(() =>
+  import('./components/PartyStashModal').then((m) => ({ default: m.PartyStashModal }))
+);
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -311,30 +326,34 @@ export function AppContent() {
           </AppErrorBoundary>
         ) : activeTab === 'characters' ? (
           <AppErrorBoundary sectionName={t('app.nav.characters', 'Mis Personajes')}>
-            <MyCharactersView
-              creatures={creatures}
-              parties={parties}
-              currentUserId={user?.id}
-              onHeroSaved={(hero) =>
-                setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])
-              }
-              onDeleteHero={handleDeleteCreature}
-              onPartyUpdated={(updatedParty) =>
-                setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)))
-              }
-            />
+            <Suspense fallback={<div className="loading-spinner" role="status">{t('common.loading', 'Cargando...')}</div>}>
+              <MyCharactersView
+                creatures={creatures}
+                parties={parties}
+                currentUserId={user?.id}
+                onHeroSaved={(hero) =>
+                  setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])
+                }
+                onDeleteHero={handleDeleteCreature}
+                onPartyUpdated={(updatedParty) =>
+                  setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)))
+                }
+              />
+            </Suspense>
           </AppErrorBoundary>
         ) : (
           <div className="simulation-tab-container fade-in">
             {/* Vista del Simulador Táctico de Montecarlo */}
             <AppErrorBoundary sectionName={t('app.nav.simulation')}>
-              <CombatSimulatorView
-                creatures={creatures}
-                weapons={weapons}
-                onRunSimulation={apiClient.runMontecarlo}
-                onSimulationCompleted={handleSimulationCompleted}
-                onHeroCreated={(hero) => setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])}
-              />
+              <Suspense fallback={<div className="loading-spinner" role="status">{t('common.loading', 'Cargando...')}</div>}>
+                <CombatSimulatorView
+                  creatures={creatures}
+                  weapons={weapons}
+                  onRunSimulation={apiClient.runMontecarlo}
+                  onSimulationCompleted={handleSimulationCompleted}
+                  onHeroCreated={(hero) => setCreatures((prev) => [hero, ...prev.filter((c) => c.id !== hero.id)])}
+                />
+              </Suspense>
             </AppErrorBoundary>
 
             {/* Grid de capacidades del motor de simulación */}
@@ -380,106 +399,126 @@ export function AppContent() {
       </main>
 
       {/* Modal de Ingesta Masiva de Armas (CSV) */}
-      <AppErrorBoundary
-        sectionName={t('app.sections.weaponIngestion', 'Importar Armas (CSV)')}
-        onReset={() => setIsIngestionModalOpen(false)}
-      >
-        <WeaponIngestionModal
-          isOpen={isIngestionModalOpen}
-          onClose={() => setIsIngestionModalOpen(false)}
-          onUpload={async (file) => {
-            const res = await apiClient.uploadWeaponsCsv(file);
-            try {
-              const refreshedWeapons = await apiClient.getWeapons();
-              setWeapons(refreshedWeapons);
-            } catch {
-              // No bloquear el resultado de la ingesta si falla el refresco
-            }
-            return res;
-          }}
-        />
-      </AppErrorBoundary>
+      {isIngestionModalOpen && (
+        <AppErrorBoundary
+          sectionName={t('app.sections.weaponIngestion', 'Importar Armas (CSV)')}
+          onReset={() => setIsIngestionModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <WeaponIngestionModal
+              isOpen={isIngestionModalOpen}
+              onClose={() => setIsIngestionModalOpen(false)}
+              onUpload={async (file) => {
+                const res = await apiClient.uploadWeaponsCsv(file);
+                try {
+                  const refreshedWeapons = await apiClient.getWeapons();
+                  setWeapons(refreshedWeapons);
+                } catch {
+                  // No bloquear el resultado de la ingesta si falla el refresco
+                }
+                return res;
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
 
       {/* Modal de Modo Partida Colaborativo (Tracker de Iniciativa & Mis Notas Privadas) */}
-      <AppErrorBoundary
-        sectionName={t('app.sections.liveSession', 'Modo Partida en Vivo')}
-        onReset={() => setIsLiveSessionOpen(false)}
-      >
-        <LiveSessionModal
-          isOpen={isLiveSessionOpen}
-          parties={parties}
-          activePartyId={liveSessionPartyId}
-          currentUserId={user?.id}
-          onPartyChange={(newId) => setLiveSessionPartyId(newId)}
-          onClose={() => setIsLiveSessionOpen(false)}
-        />
-      </AppErrorBoundary>
+      {isLiveSessionOpen && (
+        <AppErrorBoundary
+          sectionName={t('app.sections.liveSession', 'Modo Partida en Vivo')}
+          onReset={() => setIsLiveSessionOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LiveSessionModal
+              isOpen={isLiveSessionOpen}
+              parties={parties}
+              activePartyId={liveSessionPartyId}
+              currentUserId={user?.id}
+              onPartyChange={(newId) => setLiveSessionPartyId(newId)}
+              onClose={() => setIsLiveSessionOpen(false)}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
 
       {/* Modal de Gestión de Partys (CRUD, Enlaces de Invitación y Lanzador) */}
-      <AppErrorBoundary
-        sectionName={t('app.sections.partyManager', 'Gestor de Partys')}
-        onReset={() => setIsPartiesModalOpen(false)}
-      >
-        <PartyManagerModal
-          isOpen={isPartiesModalOpen}
-          parties={parties}
-          creatures={creatures}
-          currentUserId={user?.id}
-          currentUserDisplayName={user?.globalNickname || user?.displayName}
-          onClose={() => setIsPartiesModalOpen(false)}
-          onPartyCreated={(newParty) => {
-            setParties((prev) => [newParty, ...prev.filter((p) => p.id !== newParty.id)]);
-          }}
-          onPartyUpdated={(updatedParty) => {
-            setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)));
-          }}
-          onPartyDeleted={(deletedId) => {
-            setParties((prev) => prev.filter((p) => p.id !== deletedId));
-          }}
-          onOpenLiveSession={(partyId) => {
-            setLiveSessionPartyId(partyId);
-            setIsLiveSessionOpen(true);
-          }}
-        />
-      </AppErrorBoundary>
+      {isPartiesModalOpen && (
+        <AppErrorBoundary
+          sectionName={t('app.sections.partyManager', 'Gestor de Partys')}
+          onReset={() => setIsPartiesModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <PartyManagerModal
+              isOpen={isPartiesModalOpen}
+              parties={parties}
+              creatures={creatures}
+              currentUserId={user?.id}
+              currentUserDisplayName={user?.globalNickname || user?.displayName}
+              onClose={() => setIsPartiesModalOpen(false)}
+              onPartyCreated={(newParty) => {
+                setParties((prev) => [newParty, ...prev.filter((p) => p.id !== newParty.id)]);
+              }}
+              onPartyUpdated={(updatedParty) => {
+                setParties((prev) => prev.map((p) => (p.id === updatedParty.id ? updatedParty : p)));
+              }}
+              onPartyDeleted={(deletedId) => {
+                setParties((prev) => prev.filter((p) => p.id !== deletedId));
+              }}
+              onOpenLiveSession={(partyId) => {
+                setLiveSessionPartyId(partyId);
+                setIsLiveSessionOpen(true);
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
 
       {/* Modal de Onboarding con Enlace de Invitación de Party */}
-      <AppErrorBoundary
-        sectionName={t('app.sections.partyOnboarding', 'Invitación de Party')}
-        onReset={() => setIsOnboardingModalOpen(false)}
-      >
-        <PartyOnboardingModal
-          isOpen={isOnboardingModalOpen}
-          inviteToken={inviteToken}
-          onClose={() => {
-            setIsOnboardingModalOpen(false);
-            const url = new URL(window.location.href);
-            url.searchParams.delete('inviteToken');
-            url.searchParams.delete('joinToken');
-            window.history.replaceState({}, '', url.toString());
-          }}
-          onJoinedSuccess={(joinedParty) => {
-            setParties((prev) => [joinedParty, ...prev.filter((p) => p.id !== joinedParty.id)]);
-            setLiveSessionPartyId(joinedParty.id);
-            setIsLiveSessionOpen(true);
-          }}
-        />
-      </AppErrorBoundary>
+      {isOnboardingModalOpen && (
+        <AppErrorBoundary
+          sectionName={t('app.sections.partyOnboarding', 'Invitación de Party')}
+          onReset={() => setIsOnboardingModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <PartyOnboardingModal
+              isOpen={isOnboardingModalOpen}
+              inviteToken={inviteToken}
+              onClose={() => {
+                setIsOnboardingModalOpen(false);
+                const url = new URL(window.location.href);
+                url.searchParams.delete('inviteToken');
+                url.searchParams.delete('joinToken');
+                window.history.replaceState({}, '', url.toString());
+              }}
+              onJoinedSuccess={(joinedParty) => {
+                setParties((prev) => [joinedParty, ...prev.filter((p) => p.id !== joinedParty.id)]);
+                setLiveSessionPartyId(joinedParty.id);
+                setIsLiveSessionOpen(true);
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
 
       {/* Modal de Botín de Grupo (Stash, Fondos y Cola de Fabricación) */}
-      <AppErrorBoundary
-        sectionName={t('app.sections.partyStash', 'Botín del Grupo')}
-        onReset={() => setIsStashModalOpen(false)}
-      >
-        <PartyStashModal
-          isOpen={isStashModalOpen}
-          parties={parties}
-          partyId={liveSessionPartyId || (parties.length > 0 ? parties[0].id : '')}
-          partyName={parties.find((p) => p.id === liveSessionPartyId)?.name || (parties.length > 0 ? parties[0].name : 'Party')}
-          onPartySelect={(selectedId) => setLiveSessionPartyId(selectedId)}
-          onClose={() => setIsStashModalOpen(false)}
-        />
-      </AppErrorBoundary>
+      {isStashModalOpen && (
+        <AppErrorBoundary
+          sectionName={t('app.sections.partyStash', 'Botín del Grupo')}
+          onReset={() => setIsStashModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <PartyStashModal
+              isOpen={isStashModalOpen}
+              parties={parties}
+              partyId={liveSessionPartyId || (parties.length > 0 ? parties[0].id : '')}
+              partyName={parties.find((p) => p.id === liveSessionPartyId)?.name || (parties.length > 0 ? parties[0].name : 'Party')}
+              onPartySelect={(selectedId) => setLiveSessionPartyId(selectedId)}
+              onClose={() => setIsStashModalOpen(false)}
+            />
+          </Suspense>
+        </AppErrorBoundary>
+      )}
 
       <footer
         style={{
