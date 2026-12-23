@@ -19,6 +19,7 @@ import type {
   PartyRestExecutedDto,
   RollAdvantageMode,
 } from '../types/liveCombat';
+import type { JournalRevealNotificationDto } from '../types/campaignJournal';
 
 export type SignalRConnectionState =
   | 'connected'
@@ -42,6 +43,7 @@ export interface LiveCombatHubCallbacks {
   onEncounterStarted?: (encounter: EncounterStartedNotificationDto) => void;
   onCombatRoll?: (roll: CombatRollBroadcastDto) => void;
   onPartyRestExecuted?: (rest: PartyRestExecutedDto) => void;
+  onJournalReveal?: (reveal: JournalRevealNotificationDto) => void;
   onConnectionStateChange?: (state: SignalRConnectionState) => void;
   onError?: (err: unknown) => void;
 }
@@ -94,6 +96,8 @@ class LiveCombatHubService {
               this.callbacks?.onCombatRoll?.(event.data.roll);
             } else if (event.data?.type === 'PartyRestExecuted' && event.data?.partyId === this.currentPartyId) {
               this.callbacks?.onPartyRestExecuted?.(event.data.rest);
+            } else if (event.data?.type === 'JournalReveal' && event.data?.partyId === this.currentPartyId) {
+              this.callbacks?.onJournalReveal?.(event.data.reveal);
             } else if (event.data?.partyId === this.currentPartyId) {
               this.emitFallbackProjection();
             }
@@ -233,6 +237,10 @@ class LiveCombatHubService {
 
     connection.on('PartyRestExecuted', (rest: PartyRestExecutedDto) => {
       this.callbacks?.onPartyRestExecuted?.(rest);
+    });
+
+    connection.on('ReceiveJournalReveal', (reveal: JournalRevealNotificationDto) => {
+      this.callbacks?.onJournalReveal?.(reveal);
     });
 
     connection.onreconnecting(() => {
