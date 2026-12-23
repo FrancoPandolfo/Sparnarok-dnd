@@ -22,6 +22,11 @@ namespace Sparnarok.Api.Application.DTOs;
 /// <param name="ShieldBonus">Bono por escudo (por defecto 0).</param>
 /// <param name="AllowsDexterityModifier">Si suma la Destreza a la CA (por defecto true).</param>
 /// <param name="MaxDexterityModifier">Límite de Destreza en armadura (opcional).</param>
+/// <param name="Actions">Acciones, rasgos especiales, acciones legendarias o de guarida a persistir junto con la criatura (opcional, máx. 40).</param>
+/// <param name="DamageResistances">Tipos de daño a los que la criatura es resistente (opcional).</param>
+/// <param name="DamageVulnerabilities">Tipos de daño a los que la criatura es vulnerable (opcional).</param>
+/// <param name="DamageImmunities">Tipos de daño a los que la criatura es inmune (opcional).</param>
+/// <param name="AttacksPerTurn">Cantidad de ataques por turno / Multiattack (1 a 10, por defecto 1).</param>
 public record CreateCreatureRequestDto(
     string Name,
     CreatureSize Size,
@@ -39,7 +44,12 @@ public record CreateCreatureRequestDto(
     int ArmorClassBase = 10,
     int ShieldBonus = 0,
     bool AllowsDexterityModifier = true,
-    int? MaxDexterityModifier = null);
+    int? MaxDexterityModifier = null,
+    IReadOnlyList<CreateActionRequestDto>? Actions = null,
+    IReadOnlyList<DamageType>? DamageResistances = null,
+    IReadOnlyList<DamageType>? DamageVulnerabilities = null,
+    IReadOnlyList<DamageType>? DamageImmunities = null,
+    int AttacksPerTurn = 1);
 
 /// <summary>
 /// Modelo de solicitud para actualizar los datos base de una criatura existente.

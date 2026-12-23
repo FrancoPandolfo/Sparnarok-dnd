@@ -76,6 +76,19 @@ public sealed record McpUpsertArmorItemDto(
     string? Cost = null);
 
 /// <summary>
+/// Acción o rasgo de una criatura para carga masiva vía MCP (<c>bulk_upsert_creatures</c>).
+/// </summary>
+public sealed record McpBulkActionItemDto(
+    string Name,
+    string Type = "Action",
+    string Description = "",
+    bool IsAttack = false,
+    int ReachOrRangeFeet = 0,
+    string DamageFormula = "",
+    string? DamageType = null,
+    string? AttackModifierAbility = null);
+
+/// <summary>
 /// Elemento de entrada para carga masiva de criaturas al catálogo global desde <c>bulk_upsert_creatures</c>.
 /// </summary>
 public sealed record McpBulkCreatureItemDto(
@@ -95,4 +108,9 @@ public sealed record McpBulkCreatureItemDto(
     int ArmorClassBase = 10,
     int ShieldBonus = 0,
     bool AllowsDexterityModifier = true,
-    int? MaxDexterityModifier = null);
+    int? MaxDexterityModifier = null,
+    IReadOnlyList<McpBulkActionItemDto>? Actions = null,
+    IReadOnlyList<string>? DamageResistances = null,
+    IReadOnlyList<string>? DamageVulnerabilities = null,
+    IReadOnlyList<string>? DamageImmunities = null,
+    int AttacksPerTurn = 1);

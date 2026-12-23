@@ -27,11 +27,17 @@ public class CreateActionRequestValidator : AbstractValidator<CreateActionReques
             .LessThanOrEqualTo(10_000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ReachMax", "El alcance no puede exceder 10,000 pies."));
 
         RuleFor(x => x.Description)
-            .MaximumLength(2000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ActionDescriptionMaxLength", "La descripción de la acción no puede exceder los 2,000 caracteres."));
+            .MaximumLength(8000).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.ActionDescriptionMaxLength", "La descripción de la acción no puede exceder los 8,000 caracteres."));
 
         RuleFor(x => x.DamageFormula)
             .MaximumLength(50).WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.DamageFormulaMaxLength", "La fórmula de daño no puede exceder 50 caracteres."))
-            .Must(formula => DiceRoller.IsValidFormula(formula))
+            .Must((action, formula) =>
+            {
+                if (string.IsNullOrWhiteSpace(formula)) return true;
+                var trimmed = formula.Trim();
+                if (!action.IsAttack && trimmed == "0") return true;
+                return DiceRoller.IsValidFormula(trimmed);
+            })
             .When(x => !string.IsNullOrWhiteSpace(x.DamageFormula))
             .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.DamageFormulaInvalid", "La fórmula de daño debe tener un formato válido de dados D&D (ej. '1d8+3', '2d6')."));
 

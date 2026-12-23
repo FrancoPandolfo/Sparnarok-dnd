@@ -274,7 +274,7 @@ public class GlobalExceptionHandlerAndValidationTests
     {
         var actionValidator = new CreateActionRequestValidator();
         actionValidator.Validate(new CreateActionRequestDto("Sword", ActionType.Action, DamageFormula: "not-a-dice")).IsValid.Should().BeFalse();
-        actionValidator.Validate(new CreateActionRequestDto("Sword", ActionType.Action, Description: new string('a', 2001))).IsValid.Should().BeFalse();
+        actionValidator.Validate(new CreateActionRequestDto("Sword", ActionType.Action, Description: new string('a', 8001))).IsValid.Should().BeFalse();
         actionValidator.Validate(new CreateActionRequestDto("Sword", ActionType.Action, DamageFormula: "2d6+3")).IsValid.Should().BeTrue();
 
         var heroValidator = new CreateCustomHeroRequestValidator();

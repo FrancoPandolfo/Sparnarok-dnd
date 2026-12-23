@@ -18,5 +18,11 @@ public enum ActionType
     FreeAction = 4,
 
     /// <summary>Acción legendaria ejecutada al final del turno de otra criatura.</summary>
-    LegendaryAction = 5
+    LegendaryAction = 5,
+
+    /// <summary>Rasgo pasivo, habilidad especial o bloque de referencia del stat block.</summary>
+    Special = 6,
+
+    /// <summary>Acción de guarida ejecutada en el conteo de iniciativa 20.</summary>
+    LairAction = 7
 }

@@ -59,6 +59,25 @@ public class CreatureConfiguration : IEntityTypeConfiguration<Creature>
 
         builder.HasIndex(c => c.OwnerUserId);
 
+        builder.Property(c => c.AttacksPerTurn)
+            .HasDefaultValue(1)
+            .IsRequired();
+
+        builder.Property(c => c.DamageResistancesCsv)
+            .HasMaxLength(300)
+            .HasDefaultValue(string.Empty)
+            .IsRequired();
+
+        builder.Property(c => c.DamageVulnerabilitiesCsv)
+            .HasMaxLength(300)
+            .HasDefaultValue(string.Empty)
+            .IsRequired();
+
+        builder.Property(c => c.DamageImmunitiesCsv)
+            .HasMaxLength(300)
+            .HasDefaultValue(string.Empty)
+            .IsRequired();
+
         // 1. Mapeo de Objeto de Valor: AbilityScores (OwnsOne)
         builder.OwnsOne(c => c.AbilityScores, ab =>
         {

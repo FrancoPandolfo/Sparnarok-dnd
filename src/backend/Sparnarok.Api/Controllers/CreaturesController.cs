@@ -207,6 +207,8 @@ public class CreaturesController : ControllerBase
             armorClass,
             ownerUserId: userId.Value);
 
+        ApplyDefensesAndActions(creature, request, replaceActions: false);
+
         await _creatureRepository.AddAsync(creature, ct);
         await _creatureRepository.SaveChangesAsync(ct);
 
@@ -323,6 +325,7 @@ public class CreaturesController : ControllerBase
                     abilities,
                     hp,
                     ac);
+                ApplyDefensesAndActions(existing, item, replaceActions: item.Actions is { Count: > 0 });
                 updatedCount++;
                 affectedById[existing.Id] = existing;
             }
@@ -339,6 +342,8 @@ public class CreaturesController : ControllerBase
                     hp,
                     ac,
                     ownerUserId: userId.Value);
+
+                ApplyDefensesAndActions(creature, item, replaceActions: false);
 
                 await _creatureRepository.AddAsync(creature, ct);
                 lookup[trimmedName] = creature;
@@ -361,6 +366,53 @@ public class CreaturesController : ControllerBase
             Updated: updatedCount);
 
         return Ok(response);
+    }
+
+    private static void ApplyDefensesAndActions(
+        Creature creature,
+        CreateCreatureRequestDto request,
+        bool replaceActions)
+    {
+        if (request.DamageResistances != null || request.DamageVulnerabilities != null || request.DamageImmunities != null)
+        {
+            creature.ConfigureDamageDefenses(
+                request.DamageResistances,
+                request.DamageVulnerabilities,
+                request.DamageImmunities);
+        }
+
+        if (request.AttacksPerTurn is >= 1 and <= 10)
+        {
+            creature.SetAttacksPerTurn(request.AttacksPerTurn);
+        }
+
+        if (request.Actions is { Count: > 0 })
+        {
+            if (replaceActions)
+            {
+                creature.ClearActions();
+            }
+
+            foreach (var actionReq in request.Actions)
+            {
+                var formula = string.IsNullOrWhiteSpace(actionReq.DamageFormula)
+                    ? string.Empty
+                    : (!actionReq.IsAttack && actionReq.DamageFormula.Trim() == "0" ? string.Empty : actionReq.DamageFormula.Trim());
+
+                var action = new Action(
+                    creatureId: creature.Id,
+                    name: actionReq.Name.Trim(),
+                    type: actionReq.Type,
+                    description: actionReq.Description ?? string.Empty,
+                    isAttack: actionReq.IsAttack,
+                    reachOrRangeFeet: Math.Max(0, actionReq.ReachOrRangeFeet),
+                    damageFormula: formula,
+                    damageType: string.IsNullOrEmpty(formula) ? null : actionReq.DamageType,
+                    attackModifierAbility: actionReq.IsAttack ? actionReq.AttackModifierAbility : null);
+
+                creature.AddAction(action);
+            }
+        }
     }
 
     /// <summary>
