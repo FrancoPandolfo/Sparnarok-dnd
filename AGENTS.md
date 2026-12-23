@@ -16,3 +16,24 @@ Al diseñar cualquier plan o implementar un feature/fix, **siempre** incluir exp
    - Usar `fetchWithTimeout`, `safeLocalStorage*`, `getLocalizedErrorMessage`, `ToastProvider`/`ConfirmProvider`, estados de error inline con botón **Reintentar** y `AppErrorBoundary` en vistas/modales.
 4. **Tests e I18N:**
    - Todo feature/fix debe probar también sus caminos de error (unitarios, integración y/o E2E Playwright) y mantener paridad `es`/`en` en backend y frontend (`i18nParity.test.ts`).
+
+## Seguridad, Performance y Estándares de Auditoría
+Directivas obligatorias incorporadas tras las auditorías de seguridad, rendimiento, UX y cobertura:
+
+1. **Seguridad REST, MCP y Rate Limiting (Fail-Closed):**
+   - Todo endpoint REST nuevo debe mapearse explícitamente en `PatRestScopeEnforcementMiddleware` y cubrirse en `PatRestScopeEnforcementMiddlewareTests`.
+   - Endpoints públicos sensibles (auth, invitaciones, ingesta masiva) deben declarar `[EnableRateLimiting(...)]` (ej. `AuthPerIp` o `BulkImportPerUser`).
+   - Toda herramienta MCP nueva debe tener test de integración JSON-RPC contra `/mcp` verificando tanto el camino feliz como el rechazo por scope insuficiente (`codex:read` vs `*:write`).
+2. **Performance EF Core y Memoria en Backend:**
+   - Consultas de solo lectura siempre con `.AsNoTracking()`.
+   - Consultas con múltiples `.Include()` de colecciones siempre con `.AsSplitQuery()` para evitar explosión cartesiana.
+   - Prohibido cargar grafos completos (ej. `GetAllByUserIdAsync`) para validar permisos o membresías: usar consultas SQL proyectadas con `.AsNoTracking().AnyAsync(...)`.
+   - Todo estado en memoria de larga duración debe contar con TTL y limpieza periódica vía `BackgroundService`.
+3. **Performance Frontend (Code Splitting):**
+   - Toda vista secundaria o modal pesado nuevo debe cargarse con `React.lazy()` + `<Suspense>` y render condicional (`{isOpen && ...}`), manteniendo el chunk inicial `index.js` por debajo de `350 kB`.
+4. **Accesibilidad, Testing y Responsividad:**
+   - Todo botón de icono o cierre de modal (`.modal-close-btn`) debe llevar `aria-label` localizado (`t('common.close', 'Cerrar')`).
+   - Envolver `AppErrorBoundary` a nivel de vista/modal raíz (`App.tsx`, `LiveSessionModal.tsx`), evitando importarlo dentro de subcomponentes testeados de forma aislada en Vitest con `defaultValue`.
+   - Toda vista o modal nuevo debe incluirse en la auditoría responsive Playwright (`390×844` y `768×1024`) garantizando `scrollWidth <= clientWidth`.
+5. **Higiene de Dependencias:**
+   - Al agregar/actualizar paquetes o cerrar un hito, validar `0` vulnerabilidades con `dotnet list Sparnarok.slnx package --vulnerable --include-transitive` y `npm audit`.
