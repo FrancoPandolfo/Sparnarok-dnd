@@ -958,4 +958,28 @@
   <data name="Validation.CreatureActionsMaxCount" xml:space="preserve">
     <value>Una criatura no puede superar las 40 acciones importadas.</value>
   </data>
+  <data name="Mcp.CombatEnemiesRequired" xml:space="preserve">
+    <value>Debes especificar al menos un enemigo para armar el combate.</value>
+  </data>
+  <data name="Mcp.CombatEnemyTypesLimit" xml:space="preserve">
+    <value>Un combate no puede superar {0} tipos de enemigos distintos.</value>
+  </data>
+  <data name="Mcp.CombatEnemyNameRequired" xml:space="preserve">
+    <value>Cada enemigo debe incluir un nombre o GUID válido.</value>
+  </data>
+  <data name="Mcp.CombatEnemyQuantityRange" xml:space="preserve">
+    <value>La cantidad por enemigo debe estar entre 1 y {0}.</value>
+  </data>
+  <data name="Mcp.CombatTotalEnemiesLimit" xml:space="preserve">
+    <value>El combate no puede superar un total de {0} enemigos instanciados.</value>
+  </data>
+  <data name="Mcp.CombatUnresolvedCreatures" xml:space="preserve">
+    <value>No se pudieron resolver uno o más enemigos en el Bestiario. Revisa las sugerencias.</value>
+  </data>
+  <data name="Mcp.CloneSourceNotFound" xml:space="preserve">
+    <value>No se encontró la criatura origen '{0}' para clonar acciones.</value>
+  </data>
+  <data name="Mcp.CloneNoMatchingActions" xml:space="preserve">
+    <value>La criatura origen no contiene acciones que coincidan con el filtro solicitado.</value>
+  </data>
 </root>

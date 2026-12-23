@@ -100,3 +100,11 @@ Una vez conectado, podés pedirle cosas en lenguaje natural a tu asistente y va 
 - `list_campaign_journal` (`notes:read`): lista Misiones, NPCs, Lugares, Facciones, Handouts y Lore de una Party (respetando visibilidad DM vs Jugador).
 - `upsert_campaign_journal_entry` (`notes:write`): crea o actualiza por título y categoría sin duplicados (ideal para cargar lore o resúmenes de sesión con IA).
 - `set_journal_entry_visibility` (`notes:write`): exclusivo DM — revela u oculta una entrada y notifica en vivo a la Party.
+
+### Armado Rápido de Combates en Vivo, Clonación de Acciones y Armas Custom
+- **`build_and_launch_combat`** (`parties:write`, exclusivo DM): arma un encuentro desde nombres naturales en español o inglés (ej. *"Creá un combate con mi Party 'La Fortaleza' y sumale un Dragon adulto blanco, dos aarakocras y un dragon joven negro"*), resuelve automáticamente los monstruos del Bestiario (tolerando tildes, orden de palabras y erratas leves), guarda el encuentro y lanza el combate en vivo por SignalR con los héroes de la Party cargados.
+  - Si algún nombre no coincide, devuelve sugerencias de los monstruos más cercanos sin crear un combate incompleto.
+- **`clone_creature_actions`** (`bestiary:write`): copia todas o determinadas acciones, rasgos especiales, acciones legendarias o de guarida desde un monstruo del Bestiario (por nombre ES/EN o GUID) hacia una criatura custom propia.
+  - Ejemplo: *"Creá un 'Dragón Sombrío Custom' y copiale 'Bite', 'Claw' y 'Wing Attack (Costs 2 Actions)' desde 'Adult Black Dragon'."*
+- **`upsert_weapons`** (`catalog:admin`): carga o actualiza armas en lote desde tus armas custom de D&D Beyond.
+  - Ejemplo de prompt: *"Cargá estas armas custom en Sparnarok usando `upsert_weapons`: Dagas Exaltadas (`1d6`, `Piercing`, propiedades `Finesse, Light, Thrown (20/60), Exaltation`, peso `1`, costo `500 gp`)."*
