@@ -958,4 +958,28 @@
   <data name="Validation.CreatureActionsMaxCount" xml:space="preserve">
     <value>A creature cannot exceed 40 imported actions.</value>
   </data>
+  <data name="Mcp.CombatEnemiesRequired" xml:space="preserve">
+    <value>You must specify at least one enemy to build the combat encounter.</value>
+  </data>
+  <data name="Mcp.CombatEnemyTypesLimit" xml:space="preserve">
+    <value>A combat encounter cannot exceed {0} distinct enemy types.</value>
+  </data>
+  <data name="Mcp.CombatEnemyNameRequired" xml:space="preserve">
+    <value>Each enemy entry must include a valid name or GUID.</value>
+  </data>
+  <data name="Mcp.CombatEnemyQuantityRange" xml:space="preserve">
+    <value>Enemy quantity must be between 1 and {0}.</value>
+  </data>
+  <data name="Mcp.CombatTotalEnemiesLimit" xml:space="preserve">
+    <value>A combat encounter cannot exceed a total of {0} enemy instances.</value>
+  </data>
+  <data name="Mcp.CombatUnresolvedCreatures" xml:space="preserve">
+    <value>One or more enemies could not be resolved in the Bestiary. Check the suggestions.</value>
+  </data>
+  <data name="Mcp.CloneSourceNotFound" xml:space="preserve">
+    <value>Source creature '{0}' was not found for action cloning.</value>
+  </data>
+  <data name="Mcp.CloneNoMatchingActions" xml:space="preserve">
+    <value>The source creature does not contain any actions matching the requested filter.</value>
+  </data>
 </root>

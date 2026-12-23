@@ -114,3 +114,11 @@ public sealed record McpBulkCreatureItemDto(
     IReadOnlyList<string>? DamageVulnerabilities = null,
     IReadOnlyList<string>? DamageImmunities = null,
     int AttacksPerTurn = 1);
+
+/// <summary>
+/// Especificación de enemigo por nombre natural (ES/EN) o GUID y cantidad para <c>build_and_launch_combat</c>.
+/// </summary>
+public sealed record McpCombatEnemySpecDto(
+    string Name,
+    int Quantity = 1,
+    bool VisibleToPlayers = false);

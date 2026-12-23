@@ -411,7 +411,7 @@ public sealed class BestiaryMcpTools
     public Task<CallToolResult> AddCreatureActionAsync(
         [Description("Target creature GUID.")] Guid creatureId,
         [Description("Action name (e.g. 'Longsword', 'Fire Breath').")] string name,
-        [Description("Action economy type (Action, BonusAction, Reaction, LegendaryAction).")] string type = "Action",
+        [Description("Action economy type (Action, BonusAction, Reaction, FreeAction, LegendaryAction, Special, LairAction).")] string type = "Action",
         [Description("Tactical description of the action.")] string description = "",
         [Description("Whether the action makes an attack roll against AC.")] bool isAttack = true,
         [Description("Reach or range in feet.")] int reachOrRangeFeet = 5,
@@ -502,6 +502,141 @@ public sealed class BestiaryMcpTools
             await _creatureRepository.SaveChangesAsync(token);
 
             return ActionResponseDto.FromEntity(action);
+        }, ct);
+    }
+
+    [McpServerTool(Name = "clone_creature_actions")]
+    [Description("Clones all or selected actions, traits, legendary/lair actions from a source Bestiary creature (by GUID or natural ES/EN name) into a target creature owned by the caller. Anti-IDOR enforced; max 40 actions per creature. Requires scope 'bestiary:write'.")]
+    public Task<CallToolResult> CloneCreatureActionsAsync(
+        [Description("Source creature GUID or natural name (ES/EN, e.g. 'Adult Black Dragon', 'Dragon adulto negro').")] string sourceCreatureIdOrName,
+        [Description("Target creature GUID (must be owned by caller, or Admin with 'catalog:admin' for global creatures).")] Guid targetCreatureId,
+        [Description("Optional list of specific action names to clone (case-insensitive). If omitted or empty, clones all source actions.")] IReadOnlyList<string>? actionNames = null,
+        [Description("If true, replaces existing actions on the target creature before cloning; if false (default), appends non-duplicate actions.")] bool replaceExisting = false,
+        CancellationToken ct = default)
+    {
+        return _mcp.ExecuteAsync("clone_creature_actions", McpScopes.BestiaryWrite, async (caller, token) =>
+        {
+            if (string.IsNullOrWhiteSpace(sourceCreatureIdOrName))
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.CloneSourceNotFound", "No se encontró la criatura origen '{0}' para clonar acciones.", string.Empty),
+                    caller.CorrelationId);
+            }
+
+            // 1. Validar existencia y permisos sobre criatura destino (anti-IDOR estricto)
+            var target = await _creatureRepository.GetByIdUnfilteredAsync(targetCreatureId, token);
+            if (target is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("CreatureNotFoundDetail", "No se encontró la criatura con id '{0}'.", targetCreatureId),
+                    caller.CorrelationId);
+            }
+            EnsureCanMutateCreature(target, caller);
+
+            // 2. Resolver criatura origen SOLO entre criaturas visibles para el usuario (públicas o propias -> anti-IDOR)
+            var visibleCreatures = await _creatureRepository.GetAllAsync(caller.UserId, token);
+
+            var resolution = CreatureNameResolver.Resolve(sourceCreatureIdOrName, visibleCreatures);
+            if (resolution.Match is null)
+            {
+                var hints = resolution.Suggestions.Count > 0
+                    ? new Dictionary<string, string[]> { ["suggestions"] = resolution.Suggestions.ToArray() }
+                    : null;
+                throw new McpToolErrorException(
+                    resolution.IsAmbiguous ? "AMBIGUOUS_CREATURE" : "NOT_FOUND",
+                    _mcp.Localize("Mcp.CloneSourceNotFound", "No se encontró la criatura origen '{0}' para clonar acciones.", sourceCreatureIdOrName.Trim()),
+                    caller.CorrelationId,
+                    hints);
+            }
+
+            var source = await _creatureRepository.GetByIdUnfilteredAsync(resolution.Match.Id, token);
+            if (source is null || (source.OwnerUserId.HasValue && source.OwnerUserId.Value != caller.UserId && !caller.IsAdmin))
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("Mcp.CloneSourceNotFound", "No se encontró la criatura origen '{0}' para clonar acciones.", sourceCreatureIdOrName.Trim()),
+                    caller.CorrelationId);
+            }
+
+            // 3. Filtrar acciones solicitadas
+            IEnumerable<Sparnarok.Api.Domain.Entities.Action> toClone = source.Actions;
+            if (actionNames is { Count: > 0 })
+            {
+                var wanted = new HashSet<string>(
+                    actionNames.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()),
+                    StringComparer.OrdinalIgnoreCase);
+                toClone = toClone.Where(a => wanted.Contains(a.Name.Trim()));
+            }
+
+            var sourceList = toClone.ToList();
+            if (sourceList.Count == 0)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.CloneNoMatchingActions", "La criatura origen no contiene acciones que coincidan con el filtro solicitado."),
+                    caller.CorrelationId);
+            }
+
+            if (replaceExisting)
+            {
+                target.ClearActions();
+            }
+
+            var existingNames = new HashSet<string>(
+                target.Actions.Select(a => a.Name.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            var clonedNames = new List<string>();
+            var skippedDuplicates = new List<string>();
+
+            foreach (var srcAction in sourceList)
+            {
+                if (existingNames.Contains(srcAction.Name.Trim()))
+                {
+                    skippedDuplicates.Add(srcAction.Name);
+                    continue;
+                }
+
+                if (target.Actions.Count >= 40)
+                {
+                    throw new McpToolErrorException(
+                        "VALIDATION_ERROR",
+                        _mcp.Localize("Validation.CreatureActionsMaxCount", "Una criatura no puede superar las 40 acciones importadas."),
+                        caller.CorrelationId);
+                }
+
+                var cloned = new Sparnarok.Api.Domain.Entities.Action(
+                    creatureId: target.Id,
+                    name: srcAction.Name,
+                    type: srcAction.Type,
+                    description: srcAction.Description,
+                    isAttack: srcAction.IsAttack,
+                    reachOrRangeFeet: srcAction.ReachOrRangeFeet,
+                    damageFormula: srcAction.DamageFormula,
+                    damageType: srcAction.DamageType,
+                    attackModifierAbility: srcAction.AttackModifierAbility,
+                    associatedMastery: srcAction.AssociatedMastery);
+
+                target.AddAction(cloned);
+                existingNames.Add(cloned.Name.Trim());
+                clonedNames.Add(cloned.Name);
+            }
+
+            await _creatureRepository.SaveChangesAsync(token);
+
+            return new
+            {
+                sourceCreatureId = source.Id,
+                sourceCreatureName = source.Name,
+                targetCreatureId = target.Id,
+                targetCreatureName = target.Name,
+                clonedCount = clonedNames.Count,
+                clonedActions = clonedNames,
+                skippedDuplicates,
+                totalTargetActions = target.Actions.Count
+            };
         }, ct);
     }
 

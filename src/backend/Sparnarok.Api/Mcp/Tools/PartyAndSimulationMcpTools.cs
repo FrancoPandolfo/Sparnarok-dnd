@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using FluentValidation;
+using Microsoft.AspNetCore.SignalR;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Sparnarok.Api.Application.DTOs;
@@ -8,6 +9,8 @@ using Sparnarok.Api.Application.Interfaces;
 using Sparnarok.Api.Domain.Constants;
 using Sparnarok.Api.Domain.Entities;
 using Sparnarok.Api.Domain.Enums;
+using Sparnarok.Api.Domain.Models;
+using Sparnarok.Api.Infrastructure.Hubs;
 
 namespace Sparnarok.Api.Mcp.Tools;
 
@@ -19,6 +22,8 @@ namespace Sparnarok.Api.Mcp.Tools;
 public sealed class PartyAndSimulationMcpTools
 {
     private const int MaxMcpMontecarloIterations = 5_000;
+    private const int MaxEnemyTypesPerCombat = 20;
+    private const int MaxTotalEnemyInstancesPerCombat = 50;
 
     private readonly IMcpToolExecutionHelper _mcp;
     private readonly IPartyRepository _partyRepository;
@@ -30,6 +35,8 @@ public sealed class PartyAndSimulationMcpTools
     private readonly IValidator<CreateStashItemRequest> _createStashItemValidator;
     private readonly IValidator<UpdatePartyFundsRequest> _updateFundsValidator;
     private readonly IValidator<MontecarloRequestDto> _montecarloValidator;
+    private readonly ILiveCombatManager? _combatManager;
+    private readonly IHubContext<LiveCombatHub>? _liveCombatHub;
 
     public PartyAndSimulationMcpTools(
         IMcpToolExecutionHelper mcp,
@@ -41,7 +48,9 @@ public sealed class PartyAndSimulationMcpTools
         IValidator<CreateEncounterRequestDto> createEncounterValidator,
         IValidator<CreateStashItemRequest> createStashItemValidator,
         IValidator<UpdatePartyFundsRequest> updateFundsValidator,
-        IValidator<MontecarloRequestDto> montecarloValidator)
+        IValidator<MontecarloRequestDto> montecarloValidator,
+        ILiveCombatManager? combatManager = null,
+        IHubContext<LiveCombatHub>? liveCombatHub = null)
     {
         _mcp = mcp;
         _partyRepository = partyRepository;
@@ -53,6 +62,8 @@ public sealed class PartyAndSimulationMcpTools
         _createStashItemValidator = createStashItemValidator;
         _updateFundsValidator = updateFundsValidator;
         _montecarloValidator = montecarloValidator;
+        _combatManager = combatManager;
+        _liveCombatHub = liveCombatHub;
     }
 
     private static bool IsPartyMember(Party party, Guid userId) =>
@@ -163,6 +174,265 @@ public sealed class PartyAndSimulationMcpTools
             await _encounterRepository.SaveChangesAsync(token);
 
             return EncounterResponseDto.FromEntity(encounter);
+        }, ct);
+    }
+
+    [McpServerTool(Name = "build_and_launch_combat")]
+    [Description("Builds an encounter from natural monster names (Spanish or English, e.g. 'Dragon adulto blanco', 'Aarakocra') with quantities, saves it for the Party, and optionally launches Live Combat with Party heroes and enemies ready in the Initiative Tracker. DM only; requires scope 'parties:write'.")]
+    public Task<CallToolResult> BuildAndLaunchCombatAsync(
+        [Description("Target Party GUID or exact/partial Party name.")] string partyIdOrName,
+        [Description("List of enemies with natural name (ES/EN) or GUID, quantity (1-50 total), and optional player visibility.")] IReadOnlyList<McpCombatEnemySpecDto> enemies,
+        [Description("Optional custom encounter name. Auto-generated if omitted.")] string? encounterName = null,
+        [Description("If true (default), initializes Live Combat with Party PCs and enemies and broadcasts via SignalR.")] bool launchLiveCombat = true,
+        [Description("If true, automatically rolls monster initiative immediately upon launch.")] bool autoRollMonsterInitiative = false,
+        [Description("Optional tactical or difficulty notes for the saved encounter.")] string? difficultyNotes = null,
+        CancellationToken ct = default)
+    {
+        return _mcp.ExecuteAsync("build_and_launch_combat", McpScopes.PartiesWrite, async (caller, token) =>
+        {
+            if (string.IsNullOrWhiteSpace(partyIdOrName))
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("InvalidPartyIdentifier", "El identificador de Party provisto no es válido."),
+                    caller.CorrelationId);
+            }
+
+            if (enemies is null || enemies.Count == 0)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.CombatEnemiesRequired", "Debes especificar al menos un enemigo para armar el combate."),
+                    caller.CorrelationId);
+            }
+
+            if (enemies.Count > MaxEnemyTypesPerCombat)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.CombatEnemyTypesLimit", "Un combate no puede superar {0} tipos de enemigos distintos.", MaxEnemyTypesPerCombat),
+                    caller.CorrelationId);
+            }
+
+            int totalInstances = 0;
+            foreach (var spec in enemies)
+            {
+                if (spec is null || string.IsNullOrWhiteSpace(spec.Name))
+                {
+                    throw new McpToolErrorException(
+                        "VALIDATION_ERROR",
+                        _mcp.Localize("Mcp.CombatEnemyNameRequired", "Cada enemigo debe incluir un nombre o GUID válido."),
+                        caller.CorrelationId);
+                }
+                if (spec.Quantity < 1 || spec.Quantity > MaxTotalEnemyInstancesPerCombat)
+                {
+                    throw new McpToolErrorException(
+                        "VALIDATION_ERROR",
+                        _mcp.Localize("Mcp.CombatEnemyQuantityRange", "La cantidad por enemigo debe estar entre 1 y {0}.", MaxTotalEnemyInstancesPerCombat),
+                        caller.CorrelationId);
+                }
+                totalInstances += spec.Quantity;
+            }
+
+            if (totalInstances > MaxTotalEnemyInstancesPerCombat)
+            {
+                throw new McpToolErrorException(
+                    "VALIDATION_ERROR",
+                    _mcp.Localize("Mcp.CombatTotalEnemiesLimit", "El combate no puede superar un total de {0} enemigos instanciados.", MaxTotalEnemyInstancesPerCombat),
+                    caller.CorrelationId);
+            }
+
+            // 1. Resolver Party por GUID o nombre dentro de las Partys accesibles del usuario
+            Party? party = null;
+            if (Guid.TryParse(partyIdOrName.Trim(), out var parsedPartyId))
+            {
+                party = await _partyRepository.GetByIdAsync(parsedPartyId, token);
+            }
+            else
+            {
+                var userParties = await _partyRepository.GetAllByUserIdAsync(caller.UserId, token);
+                var normalizedPartyQuery = CreatureNameResolver.NormalizeText(partyIdOrName);
+                party = userParties.FirstOrDefault(p =>
+                            CreatureNameResolver.NormalizeText(p.Name).Equals(normalizedPartyQuery, StringComparison.Ordinal))
+                        ?? userParties.FirstOrDefault(p =>
+                            CreatureNameResolver.NormalizeText(p.Name).Contains(normalizedPartyQuery, StringComparison.Ordinal));
+                if (party != null)
+                {
+                    party = await _partyRepository.GetByIdAsync(party.Id, token);
+                }
+            }
+
+            if (party is null)
+            {
+                throw new McpToolErrorException(
+                    "NOT_FOUND",
+                    _mcp.Localize("PartyNotFoundDetail", "No se encontró la Party '{0}'.", partyIdOrName.Trim()),
+                    caller.CorrelationId);
+            }
+
+            if (!IsPartyDm(party, caller.UserId))
+            {
+                throw new McpToolErrorException(
+                    "FORBIDDEN",
+                    _mcp.Localize("CombatDmRequired", "Solo el Dungeon Master puede armar y lanzar combates en esta Party."),
+                    caller.CorrelationId);
+            }
+
+            // 2. Precargar bestiario visible para el usuario en una sola consulta (cero N+1)
+            var visibleCreatures = await _creatureRepository.GetAllAsync(caller.UserId, token);
+
+            var resolvedSpecs = new List<(McpCombatEnemySpecDto Spec, Creature Creature)>();
+            var unresolvedErrors = new Dictionary<string, string[]>();
+
+            foreach (var spec in enemies)
+            {
+                var resolution = CreatureNameResolver.Resolve(spec.Name, visibleCreatures);
+                if (resolution.Match is null)
+                {
+                    var hint = resolution.Suggestions.Count > 0
+                        ? $" Sugerencias: {string.Join(", ", resolution.Suggestions)}."
+                        : string.Empty;
+                    var reason = resolution.IsAmbiguous
+                        ? $"Nombre ambiguo '{spec.Name}'.{hint}"
+                        : $"No se encontró la criatura '{spec.Name}' en el Bestiario.{hint}";
+                    unresolvedErrors[spec.Name] = new[] { reason };
+                }
+                else
+                {
+                    resolvedSpecs.Add((spec, resolution.Match));
+                }
+            }
+
+            if (unresolvedErrors.Count > 0)
+            {
+                throw new McpToolErrorException(
+                    "UNRESOLVED_CREATURES",
+                    _mcp.Localize("Mcp.CombatUnresolvedCreatures", "No se pudieron resolver uno o más enemigos en el Bestiario. Revisa las sugerencias."),
+                    caller.CorrelationId,
+                    unresolvedErrors);
+            }
+
+            // 3. Crear y persistir el Encounter asociado a la Party
+            var effectiveEncounterName = !string.IsNullOrWhiteSpace(encounterName)
+                ? encounterName.Trim()
+                : $"{party.Name}: {string.Join(", ", resolvedSpecs.Select(r => r.Spec.Quantity > 1 ? $"{r.Spec.Quantity}x {r.Creature.Name}" : r.Creature.Name))}";
+            if (effectiveEncounterName.Length > 150)
+            {
+                effectiveEncounterName = effectiveEncounterName[..150];
+            }
+
+            var encounter = new Encounter(Guid.NewGuid(), effectiveEncounterName, caller.UserId, difficultyNotes, party.Id);
+            foreach (var creature in resolvedSpecs.Select(r => r.Creature).DistinctBy(c => c.Id))
+            {
+                var trackedCreature = await _creatureRepository.GetByIdUnfilteredAsync(creature.Id, token);
+                if (trackedCreature != null)
+                {
+                    encounter.AddCreature(trackedCreature);
+                }
+            }
+
+            await _encounterRepository.AddAsync(encounter, token);
+            await _encounterRepository.SaveChangesAsync(token);
+
+            // 4. Opcionalmente inicializar y difundir el Combate en Vivo en LiveCombatManager + LiveCombatHub
+            var rosterSummary = new List<object>();
+            bool actuallyLaunchedLive = false;
+
+            if (launchLiveCombat && _combatManager != null)
+            {
+                var liveCombatants = new List<LiveCombatant>();
+                int sortIndex = 0;
+
+                // Añadir PCs de la Party (visibles a todos)
+                foreach (var pc in party.Members.Where(m => m.IsPlayerCharacter))
+                {
+                    var combatant = new LiveCombatant(
+                        id: pc.Id,
+                        name: pc.Name,
+                        maxHp: pc.HitPoints.Max,
+                        armorClass: pc.EffectiveArmorClass,
+                        isPlayerCharacter: true,
+                        isVisibleToPlayers: true,
+                        assignedPlayerUserId: pc.OwnerUserId)
+                    {
+                        SortOrder = sortIndex++
+                    };
+                    liveCombatants.Add(combatant);
+                    rosterSummary.Add(new { id = combatant.Id, name = combatant.Name, isPlayerCharacter = true, maxHp = combatant.MaxHp, ac = combatant.ArmorClass, visible = true });
+                }
+
+                // Añadir enemigos instanciados por cantidad (#1, #2... si quantity > 1)
+                foreach (var (spec, creature) in resolvedSpecs)
+                {
+                    for (int idx = 1; idx <= spec.Quantity; idx++)
+                    {
+                        var displayName = spec.Quantity > 1 ? $"{creature.Name} #{idx}" : creature.Name;
+                        var combatant = new LiveCombatant(
+                            id: Guid.NewGuid(),
+                            name: displayName,
+                            maxHp: creature.HitPoints.Max,
+                            armorClass: creature.EffectiveArmorClass,
+                            isPlayerCharacter: false,
+                            isVisibleToPlayers: spec.VisibleToPlayers,
+                            assignedPlayerUserId: null)
+                        {
+                            SortOrder = sortIndex++
+                        };
+                        liveCombatants.Add(combatant);
+                        rosterSummary.Add(new { id = combatant.Id, name = combatant.Name, isPlayerCharacter = false, maxHp = combatant.MaxHp, ac = combatant.ArmorClass, visible = combatant.IsVisibleToPlayers });
+                    }
+                }
+
+                _combatManager.InitializeCombat(party.Id, party.Name, liveCombatants);
+                if (autoRollMonsterInitiative)
+                {
+                    _combatManager.AutoRollMonsters(party.Id);
+                }
+
+                // Persistir snapshot en la Party para resiliencia ante F5/reinicios
+                party.SetCurrentCombatState(_combatManager.SerializeState(party.Id));
+                await _partyRepository.UpdateAsync(party, token);
+                await _partyRepository.SaveChangesAsync(token);
+
+                // Difundir proyecciones asimétricas (DM completo vs Jugador censurado)
+                if (_liveCombatHub != null)
+                {
+                    var dmProjection = _combatManager.CreateDmProjection(party.Id);
+                    var playerProjection = _combatManager.CreatePlayerProjection(party.Id);
+
+                    await _liveCombatHub.Clients
+                        .Group(LiveCombatHub.GetDmGroupName(party.Id))
+                        .SendAsync("CombatStateUpdated", dmProjection, token);
+                    await _liveCombatHub.Clients
+                        .Group(LiveCombatHub.GetPlayerGroupName(party.Id))
+                        .SendAsync("CombatStateUpdated", playerProjection, token);
+
+                    var encounterStartedPayload = new
+                    {
+                        PartyId = party.Id.ToString(),
+                        PartyName = party.Name,
+                        StartedAt = DateTime.UtcNow
+                    };
+                    await _liveCombatHub.Clients
+                        .Group(LiveCombatHub.GetPartyGroupName(party.Id))
+                        .SendAsync("EncounterStarted", encounterStartedPayload, token);
+                }
+
+                actuallyLaunchedLive = true;
+            }
+
+            return new
+            {
+                encounterId = encounter.Id,
+                encounterName = encounter.Name,
+                partyId = party.Id,
+                partyName = party.Name,
+                launchedLive = actuallyLaunchedLive,
+                autoRolledMonsterInitiative = actuallyLaunchedLive && autoRollMonsterInitiative,
+                enemyInstancesCount = totalInstances,
+                combatantsCount = rosterSummary.Count,
+                roster = rosterSummary
+            };
         }, ct);
     }
 
