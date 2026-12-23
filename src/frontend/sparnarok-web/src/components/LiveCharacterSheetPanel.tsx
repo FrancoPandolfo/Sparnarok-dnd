@@ -5,6 +5,10 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { SpellSlotsPanel } from './SpellSlotsPanel';
 import {
+  evaluateCombatantActionWarnings,
+  parseCombatantStatus,
+} from '../utils/liveCombatConditions';
+import {
   formatCombatRollLogMessage,
   formatSignedModifier,
   getAbilityModifier,
@@ -107,6 +111,35 @@ export const LiveCharacterSheetPanel: React.FC<LiveCharacterSheetPanelProps> = (
   const hitDiceUsed = activeHero ? hitDiceUsedByChar[activeHero.id] ?? 0 : 0;
   const hitDiceRemaining = Math.max(0, heroLevel - hitDiceUsed);
 
+  const combatantStatus = useMemo(
+    () => parseCombatantStatus(activeCombatant?.conditions),
+    [activeCombatant?.conditions]
+  );
+
+  const actionWarnings = useMemo(
+    () => evaluateCombatantActionWarnings(combatantStatus),
+    [combatantStatus]
+  );
+
+  const applyExhaustionPenaltyToFormula = (
+    formula: string,
+    rollType: 'Attack' | 'Damage' | 'Save' | 'Check' | 'HitDice'
+  ): string => {
+    if (
+      actionWarnings.exhaustionD20Penalty === 0 ||
+      rollType === 'Damage' ||
+      rollType === 'HitDice'
+    ) {
+      return formula;
+    }
+    // Reemplazar o adjuntar el penalizador -2*N de Exhaustion D&D 2024 a fórmulas 1d20[+/-X]
+    const match = formula.trim().match(/^1d20([+-]\d+)?$/i);
+    if (!match) return formula;
+    const baseBonus = match[1] ? Number.parseInt(match[1], 10) : 0;
+    const adjusted = baseBonus + actionWarnings.exhaustionD20Penalty;
+    return `1d20${adjusted === 0 ? '' : formatSignedModifier(adjusted)}`;
+  };
+
   const handleRoll = async (
     label: string,
     formula: string,
@@ -114,12 +147,40 @@ export const LiveCharacterSheetPanel: React.FC<LiveCharacterSheetPanelProps> = (
     modeOverride?: RollAdvantageMode
   ) => {
     if (!activeHero) return;
+
+    if (
+      actionWarnings.hasBlockingWarning &&
+      (rollType === 'Attack' || rollType === 'Check')
+    ) {
+      const condList = actionWarnings.blockingConditions.join(', ').toUpperCase();
+      const proceed = await confirm({
+        title: t('liveSheet.blockingRollTitle', {
+          conditions: condList,
+          defaultValue: `⚠️ ¡ESTÁ ${condList}!`,
+        }),
+        message: t('liveSheet.blockingRollConfirm', {
+          name: activeHero.name,
+          conditions: condList,
+          defaultValue: `${activeHero.name} está afectado por ${condList} y normalmente no puede realizar acciones ni ataques. ¿Querés tirar igual?`,
+        }),
+        variant: 'danger',
+      });
+      if (!proceed) return;
+    }
+
+    const effectiveFormula = applyExhaustionPenaltyToFormula(formula, rollType);
+    const effectiveLabel =
+      actionWarnings.exhaustionD20Penalty !== 0 &&
+      (rollType === 'Attack' || rollType === 'Check' || rollType === 'Save')
+        ? `${label} (Exh ${actionWarnings.exhaustionD20Penalty})`
+        : label;
+
     setIsRolling(true);
     try {
       await liveCombatHubService.broadcastCharacterRoll(partyId, {
         characterName: activeHero.name,
-        label,
-        formula,
+        label: effectiveLabel,
+        formula: effectiveFormula,
         rollType,
         advantageMode: modeOverride ?? (rollType === 'Damage' || rollType === 'HitDice' ? 'Normal' : advantageMode),
         creatureId: activeHero.id,
@@ -343,7 +404,86 @@ export const LiveCharacterSheetPanel: React.FC<LiveCharacterSheetPanelProps> = (
           </p>
         </div>
       ) : (
-        <div className="live-sheet-grid">
+        <>
+          {/* Alertas de Condiciones Activas y Exhaustion D&D 2024 */}
+          {(actionWarnings.hasBlockingWarning ||
+            actionWarnings.hasDisadvantageWarning ||
+            actionWarnings.exhaustionLevel > 0 ||
+            actionWarnings.isExalted) && (
+            <div className="live-sheet-warnings-stack">
+              {actionWarnings.hasBlockingWarning && (
+                <div
+                  className="live-sheet-warning-banner blocking"
+                  role="alert"
+                  data-testid="sheet-blocking-warning"
+                >
+                  <span>
+                    ⚠️{' '}
+                    {t('liveSheet.blockingBannerText', {
+                      conditions: actionWarnings.blockingConditions.join(', ').toUpperCase(),
+                      defaultValue: `¡ESTÁ ${actionWarnings.blockingConditions.join(', ').toUpperCase()}! No puede realizar acciones ni reacciones.`,
+                    })}
+                  </span>
+                </div>
+              )}
+
+              {actionWarnings.hasDisadvantageWarning && (
+                <div
+                  className="live-sheet-warning-banner disadvantage"
+                  role="status"
+                  data-testid="sheet-disadvantage-warning"
+                >
+                  <span>
+                    ⚠️{' '}
+                    {t('liveSheet.disadvantageBannerText', {
+                      conditions: actionWarnings.disadvantageConditions.join(', '),
+                      defaultValue: `Desventaja en tiradas de ataque (${actionWarnings.disadvantageConditions.join(', ')}).`,
+                    })}
+                  </span>
+                  {advantageMode !== 'Disadvantage' && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      data-testid="apply-disadvantage-shortcut-btn"
+                      onClick={() => setAdvantageMode('Disadvantage')}
+                    >
+                      ▼ {t('liveSheet.enableDisadvantageBtn', 'Activar Desventaja')}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {actionWarnings.exhaustionLevel > 0 && (
+                <div
+                  className="live-sheet-warning-banner exhaustion"
+                  role="status"
+                  data-testid="sheet-exhaustion-banner"
+                >
+                  <span>
+                    😮‍💨{' '}
+                    {t('liveSheet.exhaustionBannerText', {
+                      level: actionWarnings.exhaustionLevel,
+                      d20Penalty: actionWarnings.exhaustionD20Penalty,
+                      speedPenalty: actionWarnings.exhaustionSpeedPenaltyFeet,
+                      defaultValue: `Agotamiento Nivel ${actionWarnings.exhaustionLevel}: ${actionWarnings.exhaustionD20Penalty} a pruebas d20 · ${actionWarnings.exhaustionSpeedPenaltyFeet} ft velocidad`,
+                    })}
+                  </span>
+                </div>
+              )}
+
+              {actionWarnings.isExalted && (
+                <div
+                  className="live-sheet-warning-banner exalted"
+                  role="status"
+                  data-testid="sheet-exalted-badge"
+                >
+                  <span>✨ {t('liveSheet.exaltedBannerText', 'EXALTADO — Poder de campaña activo')}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="live-sheet-grid">
           {/* Columna izquierda: Vitals, HP, Atributos y Salvaciones */}
           <div className="live-sheet-main-col">
             <div className="live-sheet-hero-header">
@@ -547,6 +687,7 @@ export const LiveCharacterSheetPanel: React.FC<LiveCharacterSheetPanelProps> = (
             </div>
           </div>
         </div>
+        </>
       )}
     </div>
   );

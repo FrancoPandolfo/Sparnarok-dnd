@@ -808,14 +808,16 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                   </button>
                 </div>
               )}
-              <LiveCombatTracker
-                key={`${selectedPartyId}-${backupRefreshVersion}`}
-                partyId={selectedPartyId}
-                party={currentParty}
-                role={role}
-                combatState={combatState}
-                currentUserId={resolvedUserId}
-              />
+              <AppErrorBoundary sectionName="LiveCombatTracker">
+                <LiveCombatTracker
+                  key={`${selectedPartyId}-${backupRefreshVersion}`}
+                  partyId={selectedPartyId}
+                  party={currentParty}
+                  role={role}
+                  combatState={combatState}
+                  currentUserId={resolvedUserId}
+                />
+              </AppErrorBoundary>
             </div>
           ) : activeTab === 'sheet' ? (
             <div className="sheet-tab-content">

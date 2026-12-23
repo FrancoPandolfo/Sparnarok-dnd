@@ -38,15 +38,51 @@ export interface CombatantStatusState {
   isConcentrating: boolean;
   deathSaves: DeathSavesState;
   tempHp: number;
+  exhaustionLevel?: number; // 0..6 (D&D 2024: -2 * level to d20 tests, -5 * level ft speed)
+  isExalted?: boolean;
 }
 
 const CONCENTRATION_TOKEN = 'Concentrating';
 const DEATH_SAVE_PREFIX = 'DS:';
 const TEMP_HP_PREFIX = 'THP:';
+const EXHAUSTION_PREFIX = 'EXH:';
+const EXALTED_TOKEN = 'EXALTED';
+
+/** Condiciones que impiden realizar acciones y reacciones (D&D 2024). */
+export const BLOCKING_CONDITIONS: readonly string[] = [
+  'Stunned',
+  'Paralyzed',
+  'Incapacitated',
+  'Unconscious',
+  'Petrified',
+] as const;
+
+/** Condiciones que imponen Desventaja en tiradas de ataque (D&D 2024). */
+export const DISADVANTAGE_ATTACK_CONDITIONS: readonly string[] = [
+  'Poisoned',
+  'Frightened',
+  'Blinded',
+  'Prone',
+  'Restrained',
+] as const;
+
+/**
+ * Evaluación estructurada de advertencias tácticas activas para un combatiente.
+ */
+export interface CombatantActionWarnings {
+  blockingConditions: string[];
+  disadvantageConditions: string[];
+  exhaustionLevel: number;
+  exhaustionD20Penalty: number;
+  exhaustionSpeedPenaltyFeet: number;
+  isExalted: boolean;
+  hasBlockingWarning: boolean;
+  hasDisadvantageWarning: boolean;
+}
 
 /**
  * Parsea el string `conditions` del DTO en un estado estructurado.
- * Soporta tokens CSV como "Poisoned,Prone,Concentrating,DS:2/1,THP:10".
+ * Soporta tokens CSV como "Poisoned,Prone,Concentrating,DS:2/1,THP:10,EXH:2,EXALTED".
  */
 export function parseCombatantStatus(raw?: string | null): CombatantStatusState {
   const result: CombatantStatusState = {
@@ -54,6 +90,8 @@ export function parseCombatantStatus(raw?: string | null): CombatantStatusState 
     isConcentrating: false,
     deathSaves: { successes: 0, failures: 0 },
     tempHp: 0,
+    exhaustionLevel: 0,
+    isExalted: false,
   };
 
   if (!raw || !raw.trim()) {
@@ -68,6 +106,16 @@ export function parseCombatantStatus(raw?: string | null): CombatantStatusState 
   for (const token of tokens) {
     if (token === CONCENTRATION_TOKEN) {
       result.isConcentrating = true;
+    } else if (token === EXALTED_TOKEN) {
+      result.isExalted = true;
+    } else if (token.startsWith(EXHAUSTION_PREFIX)) {
+      const parsed = Number.parseInt(token.slice(EXHAUSTION_PREFIX.length), 10) || 0;
+      result.exhaustionLevel = Math.min(6, Math.max(0, parsed));
+    } else if (token === 'Exhaustion') {
+      result.exhaustionLevel = Math.max(result.exhaustionLevel ?? 0, 1);
+      if (!result.conditions.includes('Exhaustion')) {
+        result.conditions.push('Exhaustion');
+      }
     } else if (token.startsWith(DEATH_SAVE_PREFIX)) {
       const parts = token.slice(DEATH_SAVE_PREFIX.length).split('/');
       const successes = Math.min(3, Math.max(0, Number.parseInt(parts[0] ?? '0', 10) || 0));
@@ -94,6 +142,15 @@ export function serializeCombatantStatus(state: CombatantStatusState): string | 
     tokens.push(CONCENTRATION_TOKEN);
   }
 
+  const exh = Math.min(6, Math.max(0, Math.floor(state.exhaustionLevel ?? 0)));
+  if (exh > 0) {
+    tokens.push(`${EXHAUSTION_PREFIX}${exh}`);
+  }
+
+  if (state.isExalted) {
+    tokens.push(EXALTED_TOKEN);
+  }
+
   const successes = Math.min(3, Math.max(0, state.deathSaves.successes));
   const failures = Math.min(3, Math.max(0, state.deathSaves.failures));
   if (successes > 0 || failures > 0) {
@@ -106,6 +163,30 @@ export function serializeCombatantStatus(state: CombatantStatusState): string | 
   }
 
   return tokens.length > 0 ? tokens.join(',') : null;
+}
+
+/**
+ * Evalúa las advertencias tácticas D&D 2024 activas (incapacitantes, desventaja en ataques y Exhaustion).
+ */
+export function evaluateCombatantActionWarnings(
+  state: CombatantStatusState
+): CombatantActionWarnings {
+  const blockingConditions = state.conditions.filter((c) => BLOCKING_CONDITIONS.includes(c));
+  const disadvantageConditions = state.conditions.filter((c) =>
+    DISADVANTAGE_ATTACK_CONDITIONS.includes(c)
+  );
+  const exhaustionLevel = Math.min(6, Math.max(0, Math.floor(state.exhaustionLevel ?? 0)));
+
+  return {
+    blockingConditions,
+    disadvantageConditions,
+    exhaustionLevel,
+    exhaustionD20Penalty: exhaustionLevel > 0 ? -2 * exhaustionLevel : 0,
+    exhaustionSpeedPenaltyFeet: exhaustionLevel > 0 ? -5 * exhaustionLevel : 0,
+    isExalted: Boolean(state.isExalted),
+    hasBlockingWarning: blockingConditions.length > 0,
+    hasDisadvantageWarning: disadvantageConditions.length > 0,
+  };
 }
 
 /**

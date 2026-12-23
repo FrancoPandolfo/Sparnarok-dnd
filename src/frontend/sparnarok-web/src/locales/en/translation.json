@@ -848,7 +848,14 @@
     "notInCombatHint": "Start or join combat in the Tracker tab to sync HP live.",
     "rollError": "Could not send the roll to the combat log.",
     "hpUpdateError": "Could not update character HP.",
-    "restError": "Could not complete the rest."
+    "restError": "Could not complete the rest.",
+    "blockingRollTitle": "⚠️ {{conditions}}!",
+    "blockingRollConfirm": "{{name}} is affected by {{conditions}} and normally cannot take actions or attacks. Roll anyway?",
+    "blockingBannerText": "{{conditions}}! Cannot take actions or reactions.",
+    "disadvantageBannerText": "Disadvantage on attack rolls ({{conditions}}).",
+    "enableDisadvantageBtn": "Enable Disadvantage",
+    "exhaustionBannerText": "Exhaustion Level {{level}}: {{d20Penalty}} to d20 tests · {{speedPenalty}} ft speed",
+    "exaltedBannerText": "EXALTED — Campaign power active"
   },
   "campaignJournal": {
     "tabLabel": "📖 Campaign Journal",
@@ -921,5 +928,17 @@
       "Failed": "Failed",
       "Hidden": "Hidden"
     }
+  },
+  "naturalTurn": {
+    "title": "Quick Turn Log",
+    "placeholder": "e.g. \"Adult White Dragon took 24 damage and is stunned\"",
+    "interpretBtn": "Interpret",
+    "targetLabel": "Target",
+    "applyBtn": "Apply to Combat",
+    "appliedToast": "Turn applied: {{summary}}",
+    "applyError": "Could not apply turn to combat.",
+    "unrecognizedHint": "No damage, healing, or conditions detected. Try e.g. \"Thalion took 14 damage and is stunned\".",
+    "exaltedOn": "Exalted",
+    "exaltedOff": "End Exaltation"
   }
 }
