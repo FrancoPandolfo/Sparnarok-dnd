@@ -128,6 +128,11 @@ public class Creature
     /// </summary>
     public Guid? OwnerUserId { get; private set; }
 
+    /// <summary>
+    /// JSON opcional con datos extendidos de hoja de personaje D&amp;D 5e (2024) (clase, subclase, especie, trasfondo, competencias, equipo, conjuros y notas).
+    /// </summary>
+    public string? CharacterSheetJson { get; private set; }
+
     /// <summary>Constructor protegido para EF Core.</summary>
     protected Creature() { }
 
@@ -279,6 +284,25 @@ public class Creature
         AbilityScores = abilityScores ?? throw new ArgumentNullException(nameof(abilityScores));
         HitPoints = new HitPoints(maxHitPoints, Math.Min(HitPoints.Current, maxHitPoints));
         ArmorClass = new ArmorClass(armorClassBase, shieldBonus: 0, allowsDexterityModifier: false);
+    }
+
+    /// <summary>
+    /// Actualiza el bloque JSON opcional con los datos extendidos de la hoja de personaje 2024.
+    /// </summary>
+    public void SetCharacterSheetJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            CharacterSheetJson = null;
+            return;
+        }
+
+        if (json.Length > 16384)
+        {
+            throw new ArgumentException("El bloque de hoja de personaje excede el tamaño máximo permitido (16 KB).", nameof(json));
+        }
+
+        CharacterSheetJson = json;
     }
 
 

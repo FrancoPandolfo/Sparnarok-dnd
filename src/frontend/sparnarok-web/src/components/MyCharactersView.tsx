@@ -4,7 +4,8 @@ import { apiClient, ApiHttpError } from '../services/apiClient';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { CustomHeroModal } from './CustomHeroModal';
-import { downloadHeroJsonFile, exportHeroToJson } from '../utils/characterImport';
+import { buildHeroTemplateJson, downloadHeroJsonFile, exportHeroToJson } from '../utils/characterImport';
+import { creatureToHeroRequest, downloadHeroPdfFile } from '../utils/heroPdfExport';
 import type { CreatureResponseDto } from '../types/dnd';
 import type { PartyResponseDto } from '../types/partyEncounter';
 
@@ -36,6 +37,8 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
 
   const [isHeroModalOpen, setIsHeroModalOpen] = useState(false);
   const [editingHero, setEditingHero] = useState<CreatureResponseDto | null>(null);
+  const [prefillLinkPartyId, setPrefillLinkPartyId] = useState<string | null>(null);
+  const [prefillHeroName, setPrefillHeroName] = useState<string | null>(null);
   const [assignSelection, setAssignSelection] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -74,6 +77,22 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
     const unassigned = myHeroes.filter((h) => !assignedHeroIds.has(h.id));
     return { partyGroups: groups, unassignedHeroes: unassigned };
   }, [myHeroes, myHeroById, parties]);
+
+  // Partys donde el usuario se unió solo por nombre (inGameName) y todavía no vinculó ninguna ficha propia
+  const pendingPartySlots = useMemo(() => {
+    if (!currentUserId) return [];
+    const slots: Array<{ party: PartyResponseDto; inGameName: string }> = [];
+    for (const party of parties) {
+      const membership = party.partyMembers?.find((pm) => pm.userId === currentUserId);
+      const inGameName = membership?.inGameName?.trim() || '';
+      if (!inGameName) continue;
+      const hasAnyOwnedHero = (party.members ?? []).some((m) => myHeroById.has(m.id));
+      if (!hasAnyOwnedHero) {
+        slots.push({ party, inGameName });
+      }
+    }
+    return slots;
+  }, [parties, currentUserId, myHeroById]);
 
   const handleAssignToParty = async (hero: CreatureResponseDto, partyId: string) => {
     if (!partyId) return;
@@ -186,11 +205,15 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
           <div>
             <h4 className="creature-name">{hero.name}</h4>
             <p className="my-character-subtitle">
-              {t('myCharacters.levelArchetype', {
-                level: hero.level ?? 1,
-                archetype: hero.archetype || t('myCharacters.customArchetype', 'Aventurero'),
-                defaultValue: `Nivel ${hero.level ?? 1} · ${hero.archetype || 'Aventurero'}`,
-              })}
+              {hero.characterSheet?.characterClass
+                ? `Nv. ${hero.level ?? 1} · ${hero.characterSheet.characterClass}${
+                    hero.characterSheet.subclass ? ` (${hero.characterSheet.subclass})` : ''
+                  }${hero.characterSheet.species ? ` · ${hero.characterSheet.species}` : ''}`
+                : t('myCharacters.levelArchetype', {
+                    level: hero.level ?? 1,
+                    archetype: hero.archetype || t('myCharacters.customArchetype', 'Aventurero'),
+                    defaultValue: `Nivel ${hero.level ?? 1} · ${hero.archetype || 'Aventurero'}`,
+                  })}
             </p>
           </div>
           {partyContext && (
@@ -267,12 +290,34 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
           <button
             type="button"
             className="btn btn-outline btn-xs"
+            data-testid={`export-hero-json-${hero.id}`}
             onClick={() => {
               const slug = hero.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
               downloadHeroJsonFile(`sparnarok-hero-${slug}.json`, exportHeroToJson(hero));
             }}
           >
             ⬇ {t('heroImport.exportJsonBtn', 'Exportar .json')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-xs"
+            data-testid={`export-hero-pdf-${hero.id}`}
+            onClick={() => {
+              const slug = hero.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              void downloadHeroPdfFile(`sparnarok-hero-${slug}.pdf`, creatureToHeroRequest(hero)).catch(
+                (err: unknown) => {
+                  showToast({
+                    type: 'error',
+                    message:
+                      err instanceof Error
+                        ? err.message
+                        : t('heroImport.exportPdfError', 'No se pudo generar el PDF de la hoja de personaje.'),
+                  });
+                }
+              );
+            }}
+          >
+            📕 {t('heroImport.exportPdfBtn', 'Exportar .pdf')}
           </button>
           <button
             type="button"
@@ -299,18 +344,70 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
             )}
           </p>
         </div>
-        <button
-          type="button"
-          id="my-characters-create-btn"
-          className="btn btn-primary primary-gold"
-          onClick={() => {
-            setEditingHero(null);
-            setIsHeroModalOpen(true);
-          }}
-        >
-          + {t('myCharacters.createOrImportBtn', 'Nuevo / Importar Personaje')}
-        </button>
+        <div className="my-characters-header-actions">
+          <button
+            type="button"
+            id="my-characters-template-btn"
+            className="btn btn-outline btn-sm"
+            onClick={() =>
+              downloadHeroJsonFile('sparnarok-hero-template.json', buildHeroTemplateJson())
+            }
+          >
+            📄 {t('heroImport.templateBtn', 'Plantilla .json')}
+          </button>
+          <button
+            type="button"
+            id="my-characters-create-btn"
+            className="btn btn-primary primary-gold"
+            onClick={() => {
+              setEditingHero(null);
+              setPrefillLinkPartyId(null);
+              setPrefillHeroName(null);
+              setIsHeroModalOpen(true);
+            }}
+          >
+            + {t('myCharacters.createOrImportBtn', 'Nuevo / Importar Personaje')}
+          </button>
+        </div>
       </div>
+
+      {pendingPartySlots.length > 0 && (
+        <div className="pending-party-slots-banner" data-testid="pending-party-slots-banner">
+          <div className="pending-party-slots-title">
+            🔗 {t('heroImport.pendingSlotBannerTitle', 'Personajes en Party sin ficha vinculada')}
+          </div>
+          <div className="pending-party-slots-list">
+            {pendingPartySlots.map(({ party, inGameName }) => (
+              <div key={party.id} className="pending-party-slot-row">
+                <span>
+                  {t('heroImport.pendingSlotText', {
+                    party: party.name,
+                    name: inGameName,
+                    defaultValue: `En "${party.name}" estás registrado solo por nombre como "${inGameName}".`,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-gold btn-xs"
+                  data-testid={`create-sheet-for-slot-${party.id}`}
+                  onClick={() => {
+                    setEditingHero(null);
+                    setPrefillLinkPartyId(party.id);
+                    setPrefillHeroName(inGameName);
+                    setIsHeroModalOpen(true);
+                  }}
+                >
+                  ✨{' '}
+                  {t('heroImport.createSheetForSlotBtn', {
+                    name: inGameName,
+                    defaultValue: `Crear ficha para "${inGameName}"`,
+                  })}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {myHeroes.length === 0 ? (
         <div className="empty-state-box" data-testid="my-characters-empty">
@@ -378,9 +475,18 @@ export const MyCharactersView: React.FC<MyCharactersViewProps> = ({
         onClose={() => {
           setIsHeroModalOpen(false);
           setEditingHero(null);
+          setPrefillLinkPartyId(null);
+          setPrefillHeroName(null);
         }}
         initialHero={editingHero}
         existingHeroes={myHeroes}
+        parties={parties}
+        currentUserId={currentUserId}
+        initialLinkPartyId={prefillLinkPartyId}
+        initialHeroName={prefillHeroName}
+        onLinkHeroToParty={async (partyId, hero) => {
+          await handleAssignToParty(hero, partyId);
+        }}
         onSaveHero={apiClient.createCustomHero}
         onUpsertHero={(req) => apiClient.upsertCustomHero(req)}
         onHeroSaved={onHeroSaved}

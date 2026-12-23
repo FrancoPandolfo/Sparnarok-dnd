@@ -1,6 +1,12 @@
 # Sparnarok: The Architect's Codex — Agent Workspace Rules
 
-Este repositorio sigue las reglas completas definidas en `.agent-rules.md` y `.cursorrules`. Adicionalmente, para todos los planes, features y fixes futuros aplica obligatoriamente la siguiente directiva:
+Este repositorio sigue las reglas completas definidas en `.agent-rules.md` y `.cursorrules`. Adicionalmente, para todos los planes, features y fixes futuros aplican obligatoriamente las siguientes directivas:
+
+## Flujo de Trabajo Obligatorio: Planificar Antes de Implementar
+Ante cualquier pedido de feature, mejora o cambio no trivial:
+1. **No comenzar a editar código directamente.**
+2. **Presentar primero un plan detallado** (alcance, arquitectura backend/frontend, UX, seguridad, performance y estrategia de tests) para confirmar que se entendió bien el requerimiento y permitir que el usuario lo revise, modifique o agregue alcance.
+3. **Esperar aprobación explícita del usuario** antes de crear/modificar archivos de código.
 
 ## Manejo de Errores y Resiliencia en Todo Plan y Feature (ADR-0021)
 Al diseñar cualquier plan o implementar un feature/fix, **siempre** incluir explícitamente:

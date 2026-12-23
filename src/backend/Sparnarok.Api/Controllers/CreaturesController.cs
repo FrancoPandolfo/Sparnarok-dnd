@@ -495,6 +495,8 @@ public class CreaturesController : ControllerBase
             archetype: request.Archetype,
             ownerUserId: userId.Value);
 
+        creature.SetCharacterSheetJson(CharacterSheetProfileDto.Serialize(request.CharacterSheet));
+
         // Acción de ataque principal del héroe
         var attackName = string.IsNullOrWhiteSpace(request.AttackName)
             ? (!string.IsNullOrWhiteSpace(request.Archetype) ? $"Ataque de {request.Archetype}" : "Ataque Principal")
@@ -584,6 +586,11 @@ public class CreaturesController : ControllerBase
                 expectedDpr,
                 request.Archetype);
 
+            if (request.CharacterSheet is not null)
+            {
+                existingHero.SetCharacterSheetJson(CharacterSheetProfileDto.Serialize(request.CharacterSheet));
+            }
+
             if (existingHero.Actions.Count == 0)
             {
                 var attackName = string.IsNullOrWhiteSpace(request.AttackName)
@@ -634,6 +641,8 @@ public class CreaturesController : ControllerBase
             expectedDpr: expectedDpr,
             archetype: request.Archetype,
             ownerUserId: userId.Value);
+
+        creature.SetCharacterSheetJson(CharacterSheetProfileDto.Serialize(request.CharacterSheet));
 
         var newAttackName = string.IsNullOrWhiteSpace(request.AttackName)
             ? (!string.IsNullOrWhiteSpace(request.Archetype) ? $"Ataque de {request.Archetype}" : "Ataque Principal")

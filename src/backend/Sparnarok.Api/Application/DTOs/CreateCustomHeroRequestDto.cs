@@ -55,6 +55,9 @@ public class CreateCustomHeroRequestDto
 
     /// <summary>Característica gobernante para la tirada de ataque del héroe.</summary>
     public AbilityScoreType AttackModifierAbility { get; set; } = AbilityScoreType.Strength;
+
+    /// <summary>Datos opcionales extendidos de hoja de personaje D&amp;D 5e (2024).</summary>
+    public CharacterSheetProfileDto? CharacterSheet { get; set; }
 }
 
 /// <summary>

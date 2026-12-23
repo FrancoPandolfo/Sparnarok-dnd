@@ -2,17 +2,31 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   AbilityScoreType,
+  CharacterSheetProfileDto,
   CreateCustomHeroRequestDto,
   CreatureResponseDto,
   UpsertCustomHeroResponseDto,
 } from '../types/dnd';
+import type { PartyResponseDto } from '../types/partyEncounter';
 import { calculateExpectedDpr } from '../services/apiClient';
 import {
   buildHeroTemplateJson,
   downloadHeroJsonFile,
+  exportHeroRequestToJson,
   parseCharacterImportFile,
   type CharacterImportSource,
 } from '../utils/characterImport';
+import { downloadHeroPdfFile } from '../utils/heroPdfExport';
+import {
+  computeProficiencyBonusForLevel,
+  DND_2024_ALIGNMENTS,
+  DND_2024_BACKGROUNDS,
+  DND_2024_CLASSES,
+  DND_2024_SKILLS,
+  DND_2024_SPECIES,
+  DND_2024_WEAPON_MASTERIES,
+  findDnd2024Class,
+} from '../data/dnd2024CharacterCatalog';
 
 export interface CustomHeroModalProps {
   isOpen: boolean;
@@ -22,6 +36,12 @@ export interface CustomHeroModalProps {
   existingHeroes?: CreatureResponseDto[];
   initialHero?: CreatureResponseDto | null;
   onUpsertHero?: (request: CreateCustomHeroRequestDto) => Promise<UpsertCustomHeroResponseDto>;
+  /** Partys del usuario para vincular el personaje recién creado a un slot solo-nombre o como extra. */
+  parties?: PartyResponseDto[];
+  currentUserId?: string | null;
+  initialLinkPartyId?: string | null;
+  initialHeroName?: string | null;
+  onLinkHeroToParty?: (partyId: string, hero: CreatureResponseDto) => Promise<void>;
 }
 
 export const ARCHETYPES = [
@@ -53,9 +73,13 @@ const defaultAbilityForArchetype = (archetype: string): AbilityScoreType => {
   return 'Strength';
 };
 
+const toSlug = (raw: string): string =>
+  (raw.trim() || 'personaje').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'personaje';
+
 /**
- * Modal interactivo para crear, editar manualmente en detalle o importar (.pdf D&D Beyond / .json)
- * perfiles de personajes (Héroes / PCs) con estadísticas completas y soporte upsert.
+ * Modal interactivo (con modo pantalla completa) para crear, editar en detalle
+ * o importar/exportar (.pdf / .json / plantilla .json) personajes D&D 5e (2024)
+ * con las 12 clases oficiales, 48 subclases oficiales y campos extendidos opcionales.
  */
 export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
   isOpen,
@@ -65,9 +89,16 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
   existingHeroes = [],
   initialHero = null,
   onUpsertHero,
+  parties = [],
+  currentUserId = null,
+  initialLinkPartyId = null,
+  initialHeroName = null,
+  onLinkHeroToParty,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEs = (i18n?.language || 'es').toLowerCase().startsWith('es');
 
+  // Core combat & stats
   const [name, setName] = useState('');
   const [armorClass, setArmorClass] = useState(16);
   const [maxHitPoints, setMaxHitPoints] = useState(35);
@@ -85,8 +116,32 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
   const [damageFormula, setDamageFormula] = useState<string>('');
   const [attackModifierAbility, setAttackModifierAbility] = useState<AbilityScoreType>('Strength');
 
+  // Extended optional D&D 5e 2024 character sheet fields
+  const [characterClass, setCharacterClass] = useState<string>('');
+  const [subclass, setSubclass] = useState<string>('');
+  const [species, setSpecies] = useState<string>('');
+  const [background, setBackground] = useState<string>('');
+  const [alignment, setAlignment] = useState<string>('');
+  const [hitDice, setHitDice] = useState<string>('');
+  const [initiativeBonusInput, setInitiativeBonusInput] = useState<string>('');
+  const [passivePerceptionInput, setPassivePerceptionInput] = useState<string>('');
+  const [savingThrowProficiencies, setSavingThrowProficiencies] = useState<string[]>([]);
+  const [skillProficiencies, setSkillProficiencies] = useState<string[]>([]);
+  const [weaponMasteries, setWeaponMasteries] = useState<string[]>([]);
+  const [languages, setLanguages] = useState<string>('');
+  const [senses, setSenses] = useState<string>('');
+  const [equipmentNotes, setEquipmentNotes] = useState<string>('');
+  const [featuresAndTraits, setFeaturesAndTraits] = useState<string>('');
+  const [spellsNotes, setSpellsNotes] = useState<string>('');
+  const [backstoryNotes, setBackstoryNotes] = useState<string>('');
+
+  // UI state
+  const [selectedLinkPartyId, setSelectedLinkPartyId] = useState<string>('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showExtendedSheet, setShowExtendedSheet] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{
     source: CharacterImportSource;
@@ -94,6 +149,45 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const applyCharacterSheet = (sheet?: CharacterSheetProfileDto | null) => {
+    setCharacterClass(sheet?.characterClass || '');
+    setSubclass(sheet?.subclass || '');
+    setSpecies(sheet?.species || '');
+    setBackground(sheet?.background || '');
+    setAlignment(sheet?.alignment || '');
+    setHitDice(sheet?.hitDice || '');
+    setInitiativeBonusInput(
+      typeof sheet?.initiativeBonus === 'number' ? String(sheet.initiativeBonus) : ''
+    );
+    setPassivePerceptionInput(
+      typeof sheet?.passivePerception === 'number' ? String(sheet.passivePerception) : ''
+    );
+    setSavingThrowProficiencies(sheet?.savingThrowProficiencies ? [...sheet.savingThrowProficiencies] : []);
+    setSkillProficiencies(sheet?.skillProficiencies ? [...sheet.skillProficiencies] : []);
+    setWeaponMasteries(sheet?.weaponMasteries ? [...sheet.weaponMasteries] : []);
+    setLanguages(sheet?.languages || '');
+    setSenses(sheet?.senses || '');
+    setEquipmentNotes(sheet?.equipmentNotes || '');
+    setFeaturesAndTraits(sheet?.featuresAndTraits || '');
+    setSpellsNotes(sheet?.spellsNotes || '');
+    setBackstoryNotes(sheet?.backstoryNotes || '');
+
+    const hasDetails = Boolean(
+      sheet?.savingThrowProficiencies?.length ||
+        sheet?.skillProficiencies?.length ||
+        sheet?.weaponMasteries?.length ||
+        sheet?.languages ||
+        sheet?.senses ||
+        sheet?.equipmentNotes ||
+        sheet?.featuresAndTraits ||
+        sheet?.spellsNotes ||
+        sheet?.backstoryNotes
+    );
+    if (hasDetails) {
+      setShowExtendedSheet(true);
+    }
+  };
 
   const resetDefaults = () => {
     setName('');
@@ -112,6 +206,10 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
     setAttackName('');
     setDamageFormula('');
     setAttackModifierAbility('Strength');
+    applyCharacterSheet(null);
+    setShowExtendedSheet(false);
+    setIsFullscreen(false);
+    setSelectedLinkPartyId('');
     setErrorMessage(null);
     setImportNotice(null);
   };
@@ -141,13 +239,46 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
       setAttackModifierAbility(
         firstAttack?.attackModifierAbility || defaultAbilityForArchetype(resolvedArchetype)
       );
+      applyCharacterSheet(initialHero.characterSheet);
+      setSelectedLinkPartyId('');
       setErrorMessage(null);
       setImportNotice(null);
     } else {
       resetDefaults();
+      if (initialHeroName) {
+        setName(initialHeroName);
+      }
+      if (initialLinkPartyId) {
+        setSelectedLinkPartyId(initialLinkPartyId);
+      }
     }
-  }, [isOpen, initialHero]);
+  }, [isOpen, initialHero, initialHeroName, initialLinkPartyId]);
 
+  const partyLinkOptions = useMemo(() => {
+    if (!parties || parties.length === 0) return [];
+    return parties.map((party) => {
+      const myMembership = currentUserId
+        ? party.partyMembers?.find((pm) => pm.userId === currentUserId)
+        : undefined;
+      const inGameName = myMembership?.inGameName?.trim() || '';
+      const hasLinkedHeroInParty = Boolean(
+        currentUserId &&
+          (party.members ?? []).some(
+            (m) => m.isPlayerCharacter && m.ownerUserId === currentUserId
+          )
+      );
+      const isNameOnlySlot = Boolean(inGameName && !hasLinkedHeroInParty);
+      return {
+        partyId: party.id,
+        partyName: party.name,
+        inGameName,
+        isNameOnlySlot,
+      };
+    });
+  }, [parties, currentUserId]);
+
+  const selectedClassDef = useMemo(() => findDnd2024Class(characterClass), [characterClass]);
+  const proficiencyBonus = useMemo(() => computeProficiencyBonusForLevel(level), [level]);
   const baselineDpr = useMemo(() => calculateExpectedDpr(archetype, level), [archetype, level]);
 
   const effectiveDpr = useMemo(() => {
@@ -172,15 +303,141 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
 
   if (!isOpen) return null;
 
+  const buildCharacterSheetPayload = (): CharacterSheetProfileDto | undefined => {
+    const parseOptInt = (raw: string): number | undefined => {
+      const trimmed = raw.trim();
+      if (!trimmed) return undefined;
+      const n = Number(trimmed);
+      return Number.isFinite(n) ? Math.round(n) : undefined;
+    };
+
+    const sheet: CharacterSheetProfileDto = {
+      characterClass: characterClass.trim() || undefined,
+      subclass: subclass.trim() || undefined,
+      species: species.trim() || undefined,
+      background: background.trim() || undefined,
+      alignment: alignment.trim() || undefined,
+      hitDice: hitDice.trim() || undefined,
+      initiativeBonus: parseOptInt(initiativeBonusInput),
+      passivePerception: parseOptInt(passivePerceptionInput),
+      savingThrowProficiencies: savingThrowProficiencies.length > 0 ? savingThrowProficiencies : undefined,
+      skillProficiencies: skillProficiencies.length > 0 ? skillProficiencies : undefined,
+      weaponMasteries: weaponMasteries.length > 0 ? weaponMasteries : undefined,
+      languages: languages.trim() || undefined,
+      senses: senses.trim() || undefined,
+      equipmentNotes: equipmentNotes.trim() || undefined,
+      featuresAndTraits: featuresAndTraits.trim() || undefined,
+      spellsNotes: spellsNotes.trim() || undefined,
+      backstoryNotes: backstoryNotes.trim() || undefined,
+    };
+
+    const hasAny = Object.values(sheet).some((v) =>
+      Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== ''
+    );
+    return hasAny ? sheet : undefined;
+  };
+
+  const buildCurrentHeroPayload = (): CreateCustomHeroRequestDto => {
+    const sheet = buildCharacterSheetPayload();
+    return {
+      name: name.trim() || 'Aventurero',
+      armorClass: Number(armorClass),
+      maxHitPoints: Number(maxHitPoints),
+      speedFeet: Number(speedFeet) || 30,
+      strength: Number(strength),
+      dexterity: Number(dexterity),
+      constitution: Number(constitution),
+      intelligence: Number(intelligence),
+      wisdom: Number(wisdom),
+      charisma: Number(charisma),
+      level: Number(level),
+      archetype,
+      expectedDpr: effectiveDpr,
+      attackName: attackName.trim() || `${archetype} Baseline`,
+      damageFormula: damageFormula.trim() || `${effectiveDpr} DPR`,
+      attackModifierAbility,
+      ...(sheet ? { characterSheet: sheet } : {}),
+    };
+  };
+
   const handleClose = () => {
     resetDefaults();
     onClose();
+  };
+
+  const handleToggleFullscreen = () => {
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      if (next) setShowExtendedSheet(true);
+      return next;
+    });
+  };
+
+  const handleClassChange = (nextClassId: string) => {
+    setCharacterClass(nextClassId);
+    setSubclass('');
+    const def = findDnd2024Class(nextClassId);
+    if (def) {
+      setArchetype(def.defaultDprArchetype);
+      setHitDice(`${level}${def.hitDie}`);
+      if (savingThrowProficiencies.length === 0) {
+        setSavingThrowProficiencies([...def.savingThrows]);
+      }
+      if (!attackName.trim()) {
+        setAttackModifierAbility(def.primaryAbility);
+      }
+    }
+  };
+
+  const handleSpeciesChange = (nextSpeciesId: string) => {
+    setSpecies(nextSpeciesId);
+    const sp = DND_2024_SPECIES.find((s) => s.id === nextSpeciesId);
+    if (sp) {
+      setSpeedFeet(sp.baseSpeed);
+    }
+  };
+
+  const handleLevelChange = (nextLevel: number) => {
+    setLevel(nextLevel);
+    if (selectedClassDef) {
+      setHitDice(`${nextLevel}${selectedClassDef.hitDie}`);
+    }
   };
 
   const handleArchetypeChange = (nextArchetype: string) => {
     setArchetype(nextArchetype);
     if (!attackName.trim()) {
       setAttackModifierAbility(defaultAbilityForArchetype(nextArchetype));
+    }
+  };
+
+  const toggleChip = (
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) => {
+    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
+  };
+
+  const handleExportCurrentJson = () => {
+    const payload = buildCurrentHeroPayload();
+    downloadHeroJsonFile(`sparnarok-hero-${toSlug(payload.name)}.json`, exportHeroRequestToJson(payload));
+  };
+
+  const handleExportCurrentPdf = async () => {
+    setIsExportingPdf(true);
+    setErrorMessage(null);
+    try {
+      const payload = buildCurrentHeroPayload();
+      await downloadHeroPdfFile(`sparnarok-hero-${toSlug(payload.name)}.pdf`, payload);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : t('heroImport.exportPdfError', 'No se pudo generar el PDF de la hoja de personaje.')
+      );
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
@@ -247,6 +504,7 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
       setAttackModifierAbility(
         h.attackModifierAbility || defaultAbilityForArchetype(h.archetype || 'Fighter 2H')
       );
+      applyCharacterSheet(h.characterSheet);
       setImportNotice({
         source: result.source ?? 'sparnarok-json',
         warnings: result.warnings,
@@ -270,24 +528,7 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const payload: CreateCustomHeroRequestDto = {
-        name: name.trim(),
-        armorClass: Number(armorClass),
-        maxHitPoints: Number(maxHitPoints),
-        speedFeet: Number(speedFeet) || 30,
-        strength: Number(strength),
-        dexterity: Number(dexterity),
-        constitution: Number(constitution),
-        intelligence: Number(intelligence),
-        wisdom: Number(wisdom),
-        charisma: Number(charisma),
-        level: Number(level),
-        archetype,
-        expectedDpr: effectiveDpr,
-        attackName: attackName.trim() || `${archetype} Baseline`,
-        damageFormula: damageFormula.trim() || `${effectiveDpr} DPR`,
-        attackModifierAbility,
-      };
+      const payload = buildCurrentHeroPayload();
 
       let savedHero: CreatureResponseDto;
       if (onUpsertHero) {
@@ -298,6 +539,24 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
       }
 
       onHeroSaved(savedHero);
+
+      if (selectedLinkPartyId && onLinkHeroToParty) {
+        try {
+          await onLinkHeroToParty(selectedLinkPartyId, savedHero);
+        } catch (linkErr: unknown) {
+          console.warn('[CustomHeroModal] Failed to auto-link hero to party:', linkErr);
+          setErrorMessage(
+            linkErr instanceof Error
+              ? linkErr.message
+              : t(
+                  'heroImport.linkPartyFailed',
+                  'El personaje se guardó, pero no se pudo vincular automáticamente a la Party.'
+                )
+          );
+          return;
+        }
+      }
+
       handleClose();
     } catch (err: unknown) {
       setErrorMessage(
@@ -321,8 +580,9 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
   return (
     <div className="modal-backdrop" onClick={handleClose} role="dialog" aria-modal="true">
       <div
-        className="modal-content custom-hero-modal fade-in"
+        className={`modal-content custom-hero-modal fade-in ${isFullscreen ? 'is-fullscreen' : ''}`}
         id="custom-hero-modal"
+        data-fullscreen={isFullscreen ? 'true' : 'false'}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="modal-header">
@@ -334,18 +594,41 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
             </h3>
             <p className="modal-subtitle">{t('simulation.customHeroModal.subtitle')}</p>
           </div>
-          <button
-            type="button"
-            id="close-custom-hero-modal-btn"
-            className="modal-close-btn"
-            onClick={handleClose}
-            aria-label={t('simulation.customHeroModal.cancel')}
-          >
-            ✕
-          </button>
+          <div className="custom-hero-header-actions">
+            <button
+              type="button"
+              id="toggle-custom-hero-fullscreen-btn"
+              className="btn btn-outline btn-xs"
+              onClick={handleToggleFullscreen}
+              aria-label={
+                isFullscreen
+                  ? t('heroImport.fullscreenExit', 'Salir de pantalla completa')
+                  : t('heroImport.fullscreenEnter', 'Pantalla completa')
+              }
+              title={
+                isFullscreen
+                  ? t('heroImport.fullscreenExit', 'Salir de pantalla completa')
+                  : t('heroImport.fullscreenEnter', 'Pantalla completa')
+              }
+            >
+              {isFullscreen ? '⤢' : '⛶'}{' '}
+              {isFullscreen
+                ? t('heroImport.fullscreenExit', 'Salir de pantalla completa')
+                : t('heroImport.fullscreenEnter', 'Pantalla completa')}
+            </button>
+            <button
+              type="button"
+              id="close-custom-hero-modal-btn"
+              className="modal-close-btn"
+              onClick={handleClose}
+              aria-label={t('common.close', 'Cerrar')}
+            >
+              ✕
+            </button>
+          </div>
         </header>
 
-        {/* Barra de importación opcional (D&D Beyond PDF/JSON o JSON genérico Sparnarok) */}
+        {/* Barra de importación, plantilla de muestra y exportación (JSON / PDF) */}
         <div className="hero-import-toolbar">
           <input
             ref={fileInputRef}
@@ -375,6 +658,27 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
             onClick={() => downloadHeroJsonFile('sparnarok-hero-template.json', buildHeroTemplateJson())}
           >
             📄 {t('heroImport.templateBtn', 'Plantilla .json')}
+          </button>
+          <button
+            type="button"
+            id="export-hero-json-btn"
+            className="btn btn-outline btn-xs"
+            disabled={isSubmitting}
+            onClick={handleExportCurrentJson}
+          >
+            ⬇️ {t('heroImport.exportJsonBtn', 'Exportar .json')}
+          </button>
+          <button
+            type="button"
+            id="export-hero-pdf-btn"
+            className="btn btn-outline btn-xs"
+            disabled={isSubmitting || isExportingPdf}
+            onClick={() => void handleExportCurrentPdf()}
+          >
+            📕{' '}
+            {isExportingPdf
+              ? t('heroImport.exportingPdf', 'Generando PDF...')
+              : t('heroImport.exportPdfBtn', 'Exportar .pdf')}
           </button>
           <span className="hero-import-hint">
             {t('heroImport.supportedHint', 'Soporta PDF/JSON de D&D Beyond o JSON genérico')}
@@ -419,20 +723,196 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="hero-form">
-          <div className="form-group">
-            <label htmlFor="hero-name-input" className="form-label">
-              {t('simulation.customHeroModal.name')}
-            </label>
-            <input
-              id="hero-name-input"
-              className="form-input"
-              type="text"
-              required
-              placeholder={t('simulation.customHeroModal.namePlaceholder')}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={isSubmitting}
-            />
+          <div className="form-row-2">
+            <div className="form-group">
+              <label htmlFor="hero-name-input" className="form-label">
+                {t('simulation.customHeroModal.name')}
+              </label>
+              <input
+                id="hero-name-input"
+                className="form-input"
+                type="text"
+                required
+                placeholder={t('simulation.customHeroModal.namePlaceholder')}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={isSubmitting}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="hero-level-select" className="form-label">
+                {t('simulation.customHeroModal.level')} ({t('heroImport.proficiencyBadge', 'Bono Competencia')}: +{proficiencyBonus})
+              </label>
+              <select
+                id="hero-level-select"
+                className="form-select"
+                value={level}
+                onChange={(e) => handleLevelChange(Number(e.target.value))}
+                disabled={isSubmitting}
+              >
+                {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {!initialHero && partyLinkOptions.length > 0 && onLinkHeroToParty && (
+            <div className="form-group">
+              <label htmlFor="hero-link-party-select" className="form-label">
+                {t('heroImport.linkPartyLabel', 'Vincular a Party / Personaje en Party (opcional)')}
+              </label>
+              <select
+                id="hero-link-party-select"
+                className="form-select"
+                value={selectedLinkPartyId}
+                onChange={(e) => {
+                  const nextPartyId = e.target.value;
+                  setSelectedLinkPartyId(nextPartyId);
+                  const opt = partyLinkOptions.find((o) => o.partyId === nextPartyId);
+                  if (opt?.isNameOnlySlot && opt.inGameName && !name.trim()) {
+                    setName(opt.inGameName);
+                  }
+                }}
+                disabled={isSubmitting}
+              >
+                <option value="">
+                  {t('heroImport.linkPartyNone', '— Sin vincular (guardar libre en Mis Personajes) —')}
+                </option>
+                {partyLinkOptions.map((opt) => (
+                  <option key={opt.partyId} value={opt.partyId}>
+                    {opt.isNameOnlySlot
+                      ? t('heroImport.linkPartyNameOnlySlot', {
+                          party: opt.partyName,
+                          name: opt.inGameName,
+                          defaultValue: `🔗 ${opt.partyName} — Vincular a "${opt.inGameName}" (solo nombre)`,
+                        })
+                      : t('heroImport.linkPartyExtraHero', {
+                          party: opt.partyName,
+                          defaultValue: `🛡️ ${opt.partyName} — Agregar como personaje extra`,
+                        })}
+                  </option>
+                ))}
+              </select>
+              <span className="hero-import-hint" style={{ marginLeft: 0 }}>
+                {t(
+                  'heroImport.linkPartyHint',
+                  'Si te uniste a una Party solo con un nombre, podés vincularle esta ficha ahora o sumar personajes extra cuando quieras.'
+                )}
+              </span>
+            </div>
+          )}
+
+          {/* Identidad oficial D&D 5e (2024): 12 Clases Base + 48 Subclases + Especie + Trasfondo + Alineamiento */}
+          <div className="form-row-2">
+            <div className="form-group">
+              <label htmlFor="hero-class-select" className="form-label">
+                {t('heroImport.classLabel', 'Clase (D&D 5e 2024)')}
+              </label>
+              <select
+                id="hero-class-select"
+                className="form-select"
+                value={characterClass}
+                onChange={(e) => handleClassChange(e.target.value)}
+                disabled={isSubmitting}
+              >
+                <option value="">{t('heroImport.optionalNone', '— Opcional —')}</option>
+                {DND_2024_CLASSES.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {isEs ? `${cls.labelEs} (${cls.labelEn})` : cls.labelEn} · {cls.hitDie}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="hero-subclass-select" className="form-label">
+                {t('heroImport.subclassLabel', 'Subclase / Arquetipo 2024')}
+              </label>
+              <select
+                id="hero-subclass-select"
+                className="form-select"
+                value={subclass}
+                onChange={(e) => setSubclass(e.target.value)}
+                disabled={isSubmitting || !selectedClassDef}
+              >
+                <option value="">
+                  {selectedClassDef
+                    ? t('heroImport.optionalNone', '— Opcional —')
+                    : t('heroImport.selectClassFirst', '— Elegí una clase primero —')}
+                </option>
+                {selectedClassDef?.subclasses.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {isEs ? `${sub.labelEs} (${sub.labelEn})` : sub.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-row-3">
+            <div className="form-group">
+              <label htmlFor="hero-species-select" className="form-label">
+                {t('heroImport.speciesLabel', 'Especie (2024)')}
+              </label>
+              <select
+                id="hero-species-select"
+                className="form-select"
+                value={species}
+                onChange={(e) => handleSpeciesChange(e.target.value)}
+                disabled={isSubmitting}
+              >
+                <option value="">{t('heroImport.optionalNone', '— Opcional —')}</option>
+                {DND_2024_SPECIES.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {isEs ? `${sp.labelEs} (${sp.labelEn})` : sp.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="hero-background-select" className="form-label">
+                {t('heroImport.backgroundLabel', 'Trasfondo (2024)')}
+              </label>
+              <select
+                id="hero-background-select"
+                className="form-select"
+                value={background}
+                onChange={(e) => setBackground(e.target.value)}
+                disabled={isSubmitting}
+              >
+                <option value="">{t('heroImport.optionalNone', '— Opcional —')}</option>
+                {DND_2024_BACKGROUNDS.map((bg) => (
+                  <option key={bg.id} value={bg.id}>
+                    {isEs ? `${bg.labelEs} (${bg.labelEn})` : bg.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="hero-alignment-select" className="form-label">
+                {t('heroImport.alignmentLabel', 'Alineamiento')}
+              </label>
+              <select
+                id="hero-alignment-select"
+                className="form-select"
+                value={alignment}
+                onChange={(e) => setAlignment(e.target.value)}
+                disabled={isSubmitting}
+              >
+                <option value="">{t('heroImport.optionalNone', '— Opcional —')}</option>
+                {DND_2024_ALIGNMENTS.map((al) => (
+                  <option key={al.id} value={al.id}>
+                    {isEs ? al.labelEs : al.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="form-row-3">
@@ -588,7 +1068,7 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
             </div>
           </div>
 
-          {/* Abstracción de DPR por Arquetipo y Nivel */}
+          {/* Abstracción de DPR por Arquetipo + Ataque Principal */}
           <div className="form-row-2">
             <div className="form-group">
               <label htmlFor="hero-archetype-select" className="form-label">
@@ -610,26 +1090,21 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
             </div>
 
             <div className="form-group">
-              <label htmlFor="hero-level-select" className="form-label">
-                {t('simulation.customHeroModal.level')}
+              <label htmlFor="hero-hit-dice-input" className="form-label">
+                {t('heroImport.hitDiceLabel', 'Dados de Golpe')}
               </label>
-              <select
-                id="hero-level-select"
-                className="form-select"
-                value={level}
-                onChange={(e) => setLevel(Number(e.target.value))}
+              <input
+                id="hero-hit-dice-input"
+                className="form-input"
+                type="text"
+                placeholder={`${level}${selectedClassDef?.hitDie ?? 'd10'}`}
+                value={hitDice}
+                onChange={(e) => setHitDice(e.target.value)}
                 disabled={isSubmitting}
-              >
-                {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    {lvl}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           </div>
 
-          {/* Ataque Principal manual */}
           <div className="form-row-3">
             <div className="form-group">
               <label htmlFor="hero-attack-name-input" className="form-label">
@@ -680,6 +1155,222 @@ export const CustomHeroModal: React.FC<CustomHeroModalProps> = ({
               </select>
             </div>
           </div>
+
+          {/* Toggle de Detalles Opcionales de Ficha 2024 */}
+          <div className="hero-sheet-expand-row">
+            <button
+              type="button"
+              id="toggle-extended-sheet-btn"
+              className="btn btn-outline btn-sm"
+              onClick={() => setShowExtendedSheet((prev) => !prev)}
+            >
+              {showExtendedSheet
+                ? `▲ ${t('heroImport.extendedSheetToggleHide', 'Ocultar detalles opcionales de Ficha 2024')}`
+                : `▼ ${t('heroImport.extendedSheetToggleShow', 'Mostrar detalles opcionales de Ficha 2024 (Competencias, Equipo, Conjuros, Historia)')}`}
+            </button>
+          </div>
+
+          {showExtendedSheet && (
+            <div className="hero-sheet-extended-panel fade-in" data-testid="hero-extended-sheet-panel">
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="hero-init-bonus-input" className="form-label">
+                    {t('heroImport.initiativeLabel', 'Bono Iniciativa (opc.)')}
+                  </label>
+                  <input
+                    id="hero-init-bonus-input"
+                    className="form-input"
+                    type="number"
+                    min="-10"
+                    max="30"
+                    placeholder={formatMod(dexterity)}
+                    value={initiativeBonusInput}
+                    onChange={(e) => setInitiativeBonusInput(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hero-passive-perc-input" className="form-label">
+                    {t('heroImport.passivePerceptionLabel', 'Percepción Pasiva (opc.)')}
+                  </label>
+                  <input
+                    id="hero-passive-perc-input"
+                    className="form-input"
+                    type="number"
+                    min="1"
+                    max="40"
+                    placeholder={String(10 + Math.floor((wisdom - 10) / 2))}
+                    value={passivePerceptionInput}
+                    onChange={(e) => setPassivePerceptionInput(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group">
+                <span className="form-label">
+                  {t('heroImport.savingThrowsLabel', 'Competencias en Salvaciones (opcional)')}
+                </span>
+                <div className="hero-sheet-chips-grid">
+                  {ABILITY_OPTIONS.map((ab) => {
+                    const active = savingThrowProficiencies.includes(ab);
+                    return (
+                      <button
+                        key={ab}
+                        type="button"
+                        className={`btn btn-xs ${active ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => toggleChip(savingThrowProficiencies, setSavingThrowProficiencies, ab)}
+                      >
+                        {active ? '✓ ' : ''}
+                        {ab}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <span className="form-label">
+                  {t('heroImport.skillsLabel', 'Competencias en Habilidades (opcional)')}
+                </span>
+                <div className="hero-sheet-chips-grid">
+                  {DND_2024_SKILLS.map((skill) => {
+                    const active = skillProficiencies.includes(skill.id);
+                    return (
+                      <button
+                        key={skill.id}
+                        type="button"
+                        className={`btn btn-xs ${active ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => toggleChip(skillProficiencies, setSkillProficiencies, skill.id)}
+                      >
+                        {active ? '✓ ' : ''}
+                        {isEs ? skill.labelEs : skill.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <span className="form-label">
+                  {t('heroImport.weaponMasteriesLabel', 'Maestrías de Armas 2024 (opcional)')}
+                </span>
+                <div className="hero-sheet-chips-grid">
+                  {DND_2024_WEAPON_MASTERIES.map((mastery) => {
+                    const active = weaponMasteries.includes(mastery);
+                    return (
+                      <button
+                        key={mastery}
+                        type="button"
+                        className={`btn btn-xs ${active ? 'btn-gold' : 'btn-outline'}`}
+                        onClick={() => toggleChip(weaponMasteries, setWeaponMasteries, mastery)}
+                      >
+                        {active ? '✦ ' : ''}
+                        {mastery}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="hero-languages-input" className="form-label">
+                    {t('heroImport.languagesLabel', 'Idiomas (opcional)')}
+                  </label>
+                  <input
+                    id="hero-languages-input"
+                    className="form-input"
+                    type="text"
+                    placeholder={t('heroImport.languagesPlaceholder', 'ej. Común, Élfico, Enano')}
+                    value={languages}
+                    onChange={(e) => setLanguages(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hero-senses-input" className="form-label">
+                    {t('heroImport.sensesLabel', 'Sentidos (opcional)')}
+                  </label>
+                  <input
+                    id="hero-senses-input"
+                    className="form-input"
+                    type="text"
+                    placeholder={t('heroImport.sensesPlaceholder', 'ej. Visión en la Oscuridad 60 ft')}
+                    value={senses}
+                    onChange={(e) => setSenses(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="hero-equipment-textarea" className="form-label">
+                    {t('heroImport.equipmentLabel', 'Equipo e Inventario (opcional)')}
+                  </label>
+                  <textarea
+                    id="hero-equipment-textarea"
+                    className="form-input hero-sheet-textarea"
+                    rows={3}
+                    placeholder={t('heroImport.equipmentPlaceholder', 'Armadura, armas, pociones, objetos mágicos...')}
+                    value={equipmentNotes}
+                    onChange={(e) => setEquipmentNotes(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hero-features-textarea" className="form-label">
+                    {t('heroImport.featuresLabel', 'Rasgos, Dotes y Habilidades de Clase (opcional)')}
+                  </label>
+                  <textarea
+                    id="hero-features-textarea"
+                    className="form-input hero-sheet-textarea"
+                    rows={3}
+                    placeholder={t('heroImport.featuresPlaceholder', 'Ataque Extra, Segunda Aliento, Canalizar Divinidad...')}
+                    value={featuresAndTraits}
+                    onChange={(e) => setFeaturesAndTraits(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="hero-spells-textarea" className="form-label">
+                    {t('heroImport.spellsLabel', 'Conjuros y Espacios de Conjuro (opcional)')}
+                  </label>
+                  <textarea
+                    id="hero-spells-textarea"
+                    className="form-input hero-sheet-textarea"
+                    rows={3}
+                    placeholder={t('heroImport.spellsPlaceholder', 'Trucos y conjuros preparados...')}
+                    value={spellsNotes}
+                    onChange={(e) => setSpellsNotes(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hero-backstory-textarea" className="form-label">
+                    {t('heroImport.backstoryLabel', 'Historia, Personalidad y Notas (opcional)')}
+                  </label>
+                  <textarea
+                    id="hero-backstory-textarea"
+                    className="form-input hero-sheet-textarea"
+                    rows={3}
+                    placeholder={t('heroImport.backstoryPlaceholder', 'Trasfondo, vínculos, objetivos del personaje...')}
+                    value={backstoryNotes}
+                    onChange={(e) => setBackstoryNotes(e.target.value)}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Panel con DPR Estimado + Override opcional */}
           <div className="dpr-indicator-panel" id="hero-expected-dpr-display">

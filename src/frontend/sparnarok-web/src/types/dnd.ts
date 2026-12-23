@@ -144,6 +144,29 @@ export interface ActionResponseDto {
 }
 
 /**
+ * Datos opcionales extendidos de la hoja de personaje D&D 5e (2024).
+ */
+export interface CharacterSheetProfileDto {
+  characterClass?: string | null;
+  subclass?: string | null;
+  species?: string | null;
+  background?: string | null;
+  alignment?: string | null;
+  hitDice?: string | null;
+  initiativeBonus?: number | null;
+  passivePerception?: number | null;
+  savingThrowProficiencies?: string[] | null;
+  skillProficiencies?: string[] | null;
+  weaponMasteries?: string[] | null;
+  languages?: string | null;
+  senses?: string | null;
+  equipmentNotes?: string | null;
+  featuresAndTraits?: string | null;
+  spellsNotes?: string | null;
+  backstoryNotes?: string | null;
+}
+
+/**
  * DTO de respuesta integral de una criatura con su grafo táctico completo.
  */
 export interface CreatureResponseDto {
@@ -174,6 +197,7 @@ export interface CreatureResponseDto {
   damageVulnerabilities?: string[];
   damageImmunities?: string[];
   attacksPerTurn?: number;
+  characterSheet?: CharacterSheetProfileDto | null;
 }
 
 /**
@@ -196,6 +220,7 @@ export interface CreateCustomHeroRequestDto {
   attackName?: string;
   damageFormula?: string;
   attackModifierAbility?: AbilityScoreType;
+  characterSheet?: CharacterSheetProfileDto | null;
 }
 
 /**

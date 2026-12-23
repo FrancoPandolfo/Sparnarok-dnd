@@ -1,5 +1,6 @@
 import type {
   AbilityScoreType,
+  CharacterSheetProfileDto,
   CreateCustomHeroRequestDto,
   CreatureResponseDto,
 } from '../types/dnd';
@@ -50,6 +51,7 @@ export interface SparnarokHeroExportV1 {
       damageFormula: string;
       modifierAbility: AbilityScoreType;
     };
+    characterSheet?: CharacterSheetProfileDto;
   };
 }
 
@@ -126,41 +128,68 @@ const normalizeArchetype = (raw: unknown): string => {
 };
 
 /**
- * Serializa un héroe existente de Sparnarok en el estándar genérico JSON v1.
+ * Serializa un payload de formulario/creación de héroe en el estándar genérico JSON v1.
  */
-export function exportHeroToJson(creature: CreatureResponseDto): string {
-  const firstAttack = creature.actions?.find((a) => a.isAttack) ?? creature.actions?.[0];
+export function exportHeroRequestToJson(hero: CreateCustomHeroRequestDto): string {
   const payload: SparnarokHeroExportV1 = {
     schema: SPARNAROK_HERO_SCHEMA_V1,
     exportedAt: new Date().toISOString(),
     hero: {
-      name: creature.name,
-      level: creature.level ?? 1,
-      archetype: creature.archetype ?? 'Fighter 2H',
-      maxHitPoints: creature.hitPoints.max,
-      armorClass: creature.effectiveArmorClass,
-      speedFeet: creature.speedFeet ?? 30,
+      name: hero.name,
+      level: hero.level ?? 1,
+      archetype: hero.archetype ?? 'Fighter 2H',
+      maxHitPoints: hero.maxHitPoints,
+      armorClass: hero.armorClass,
+      speedFeet: hero.speedFeet ?? 30,
       abilityScores: {
-        strength: creature.abilityScores.strength,
-        dexterity: creature.abilityScores.dexterity,
-        constitution: creature.abilityScores.constitution,
-        intelligence: creature.abilityScores.intelligence,
-        wisdom: creature.abilityScores.wisdom,
-        charisma: creature.abilityScores.charisma,
+        strength: hero.strength ?? 10,
+        dexterity: hero.dexterity ?? 10,
+        constitution: hero.constitution ?? 10,
+        intelligence: hero.intelligence ?? 10,
+        wisdom: hero.wisdom ?? 10,
+        charisma: hero.charisma ?? 10,
       },
-      expectedDpr: creature.expectedDpr ?? null,
+      expectedDpr: typeof hero.expectedDpr === 'number' ? hero.expectedDpr : null,
       primaryAttack: {
-        name: firstAttack?.name || 'Ataque Principal',
-        damageFormula: firstAttack?.damageFormula || '1d8',
-        modifierAbility: firstAttack?.attackModifierAbility || inferAttackAbility(creature.archetype ?? undefined),
+        name: hero.attackName || 'Ataque Principal',
+        damageFormula: hero.damageFormula || '1d8',
+        modifierAbility: hero.attackModifierAbility || inferAttackAbility(hero.archetype),
       },
+      ...(hero.characterSheet ? { characterSheet: hero.characterSheet } : {}),
     },
   };
   return JSON.stringify(payload, null, 2);
 }
 
 /**
- * Genera una plantilla JSON v1 lista para descargar y completar manualmente.
+ * Serializa un héroe existente de Sparnarok en el estándar genérico JSON v1.
+ */
+export function exportHeroToJson(creature: CreatureResponseDto): string {
+  const firstAttack = creature.actions?.find((a) => a.isAttack) ?? creature.actions?.[0];
+  return exportHeroRequestToJson({
+    name: creature.name,
+    level: creature.level ?? 1,
+    archetype: creature.archetype ?? 'Fighter 2H',
+    maxHitPoints: creature.hitPoints.max,
+    armorClass: creature.effectiveArmorClass,
+    speedFeet: creature.speedFeet ?? 30,
+    strength: creature.abilityScores.strength,
+    dexterity: creature.abilityScores.dexterity,
+    constitution: creature.abilityScores.constitution,
+    intelligence: creature.abilityScores.intelligence,
+    wisdom: creature.abilityScores.wisdom,
+    charisma: creature.abilityScores.charisma,
+    expectedDpr: typeof creature.expectedDpr === 'number' ? creature.expectedDpr : undefined,
+    attackName: firstAttack?.name || 'Ataque Principal',
+    damageFormula: firstAttack?.damageFormula || '1d8',
+    attackModifierAbility:
+      firstAttack?.attackModifierAbility || inferAttackAbility(creature.archetype ?? undefined),
+    characterSheet: creature.characterSheet ?? undefined,
+  });
+}
+
+/**
+ * Genera una plantilla JSON v1 completa (D&D 5e 2024) lista para descargar y ver el formato esperado.
  */
 export function buildHeroTemplateJson(): string {
   const template: SparnarokHeroExportV1 = {
@@ -186,6 +215,25 @@ export function buildHeroTemplateJson(): string {
         name: 'Espada Larga',
         damageFormula: '1d8+4',
         modifierAbility: 'Strength',
+      },
+      characterSheet: {
+        characterClass: 'Paladin',
+        subclass: 'Oath of Devotion',
+        species: 'Human',
+        background: 'Soldier',
+        alignment: 'Lawful Good',
+        hitDice: '5d10',
+        initiativeBonus: 0,
+        passivePerception: 14,
+        savingThrowProficiencies: ['Wisdom', 'Charisma'],
+        skillProficiencies: ['Athletics', 'Insight', 'Intimidation', 'Perception'],
+        weaponMasteries: ['Sap', 'Topple'],
+        languages: 'Common, Celestial, Dwarvish',
+        senses: 'Normal vision (Passive Perception 14)',
+        equipmentNotes: 'Chain Mail, Shield, Longsword +1, Holy Symbol, Explorer Pack, 2x Potion of Healing',
+        featuresAndTraits: 'Lay on Hands (25 HP), Divine Smite, Extra Attack, Sacred Weapon (Channel Divinity)',
+        spellsNotes: 'Prepared: Bless, Cure Wounds, Shield of Faith, Aid, Lesser Restoration, Find Steed',
+        backstoryNotes: 'Sworn protector of the Silver Bastion, seeking the lost relic of Dawn.',
       },
     },
   };
@@ -292,6 +340,40 @@ export function parseCharacterJson(rawText: string): CharacterImportResult {
     inferAttackAbility(archetype)
   );
 
+  const rawSheet =
+    heroObj.characterSheet && typeof heroObj.characterSheet === 'object' && !Array.isArray(heroObj.characterSheet)
+      ? (heroObj.characterSheet as Record<string, unknown>)
+      : null;
+
+  const toOptStr = (v: unknown): string | undefined =>
+    typeof v === 'string' && v.trim() ? v.trim() : undefined;
+  const toOptStrList = (v: unknown): string[] | undefined =>
+    Array.isArray(v)
+      ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+      : undefined;
+
+  const characterSheet: CharacterSheetProfileDto | undefined = rawSheet
+    ? {
+        characterClass: toOptStr(rawSheet.characterClass),
+        subclass: toOptStr(rawSheet.subclass),
+        species: toOptStr(rawSheet.species),
+        background: toOptStr(rawSheet.background),
+        alignment: toOptStr(rawSheet.alignment),
+        hitDice: toOptStr(rawSheet.hitDice),
+        initiativeBonus: parseFirstInt(rawSheet.initiativeBonus) ?? undefined,
+        passivePerception: parseFirstInt(rawSheet.passivePerception) ?? undefined,
+        savingThrowProficiencies: toOptStrList(rawSheet.savingThrowProficiencies),
+        skillProficiencies: toOptStrList(rawSheet.skillProficiencies),
+        weaponMasteries: toOptStrList(rawSheet.weaponMasteries),
+        languages: toOptStr(rawSheet.languages),
+        senses: toOptStr(rawSheet.senses),
+        equipmentNotes: toOptStr(rawSheet.equipmentNotes),
+        featuresAndTraits: toOptStr(rawSheet.featuresAndTraits),
+        spellsNotes: toOptStr(rawSheet.spellsNotes),
+        backstoryNotes: toOptStr(rawSheet.backstoryNotes),
+      }
+    : undefined;
+
   return {
     source: 'sparnarok-json',
     warnings: [],
@@ -312,6 +394,7 @@ export function parseCharacterJson(rawText: string): CharacterImportResult {
       attackName,
       damageFormula,
       attackModifierAbility,
+      ...(characterSheet ? { characterSheet } : {}),
     },
   };
 }
