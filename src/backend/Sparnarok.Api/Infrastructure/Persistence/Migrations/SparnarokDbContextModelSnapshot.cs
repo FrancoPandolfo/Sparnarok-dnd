@@ -70,7 +70,6 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Sparnarok.Api.Domain.Entities.Action", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("AssociatedMasteryId")
@@ -451,6 +450,74 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("Creatures", (string)null);
+                });
+
+            modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CreatureCustomEffect", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("ExhaustionOnEnd")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("TriggerEffectType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("None");
+
+                    b.Property<string>("TriggerFormula")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("TurnTrigger")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("None");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatureId", "IsActive")
+                        .HasDatabaseName("IX_CreatureCustomEffects_CreatureId_IsActive");
+
+                    b.HasIndex("CreatureId", "TurnTrigger")
+                        .HasDatabaseName("IX_CreatureCustomEffects_CreatureId_TurnTrigger");
+
+                    b.ToTable("CreatureCustomEffects", (string)null);
                 });
 
             modelBuilder.Entity("Sparnarok.Api.Domain.Entities.Encounter", b =>
@@ -1148,6 +1215,17 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
 
                     b.Navigation("HitPoints")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Sparnarok.Api.Domain.Entities.CreatureCustomEffect", b =>
+                {
+                    b.HasOne("Sparnarok.Api.Domain.Entities.Creature", "Creature")
+                        .WithMany()
+                        .HasForeignKey("CreatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Creature");
                 });
 
             modelBuilder.Entity("Sparnarok.Api.Domain.Entities.Encounter", b =>

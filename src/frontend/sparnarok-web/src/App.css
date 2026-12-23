@@ -6671,6 +6671,174 @@ button:disabled {
 }
 
 /* ==========================================================================
+   Creature Custom Effects & Turn Triggers (Phase C)
+   ========================================================================== */
+
+.custom-effects-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.custom-effects-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.custom-effects-header-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.custom-effect-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  border-radius: 8px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+}
+
+.custom-effect-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.custom-effect-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.custom-effects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.custom-effect-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+}
+
+.custom-effect-card.is-active {
+  border-color: rgba(201, 160, 80, 0.55);
+  background: rgba(201, 160, 80, 0.1);
+}
+
+.custom-effect-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.custom-effect-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.custom-effect-name {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+
+.custom-effect-trigger-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #bfdbfe;
+}
+
+.custom-effect-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.custom-effect-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.turn-triggers-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.5);
+}
+
+.turn-trigger-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.turn-trigger-text {
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
+.turn-trigger-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+@media (max-width: 640px) {
+  .custom-effect-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+:root[data-theme='parchment'] .custom-effects-section,
+:root[data-theme='parchment'] .custom-effect-card {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme='parchment'] .custom-effect-trigger-pill {
+  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+:root[data-theme='parchment'] .turn-triggers-banner {
+  background: rgba(59, 130, 246, 0.1);
+  border-color: rgba(29, 78, 216, 0.35);
+}
+
+/* ==========================================================================
    Campaign Journal Panel (Phase 4)
    ========================================================================== */
 

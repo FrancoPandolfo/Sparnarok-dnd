@@ -982,4 +982,43 @@
   <data name="Mcp.CloneNoMatchingActions" xml:space="preserve">
     <value>The source creature does not contain any actions matching the requested filter.</value>
   </data>
+  <data name="Validation.CustomEffectNameRequired" xml:space="preserve">
+    <value>Custom effect name is required.</value>
+  </data>
+  <data name="Validation.CustomEffectNameMaxLength" xml:space="preserve">
+    <value>Custom effect name cannot exceed 120 characters.</value>
+  </data>
+  <data name="Validation.CustomEffectKindInvalid" xml:space="preserve">
+    <value>Kind must be Exaltation, LingeringInjury, CustomStatus, or ItemEffect.</value>
+  </data>
+  <data name="Validation.CustomEffectDescMaxLength" xml:space="preserve">
+    <value>Effect description cannot exceed 1,000 characters.</value>
+  </data>
+  <data name="Validation.CustomEffectExhaustionRange" xml:space="preserve">
+    <value>Exhaustion cost must be between 0 and 6.</value>
+  </data>
+  <data name="Validation.CustomEffectTriggerInvalid" xml:space="preserve">
+    <value>Turn trigger timing must be None, StartOfTurn, or EndOfTurn.</value>
+  </data>
+  <data name="Validation.CustomEffectTriggerTypeInvalid" xml:space="preserve">
+    <value>Trigger effect type must be None, Heal, Damage, or Reminder.</value>
+  </data>
+  <data name="Validation.CustomEffectFormulaInvalid" xml:space="preserve">
+    <value>Formula must be a valid bounded integer or dice expression (max 20d100, ±100 modifier, e.g. '1d6+2' or '5').</value>
+  </data>
+  <data name="CustomEffectForbiddenDetail" xml:space="preserve">
+    <value>You are not authorized to view or modify custom effects for this creature.</value>
+  </data>
+  <data name="CustomEffectNotFoundTitle" xml:space="preserve">
+    <value>Effect not found</value>
+  </data>
+  <data name="CustomEffectNotFoundDetail" xml:space="preserve">
+    <value>The requested custom effect was not found.</value>
+  </data>
+  <data name="CustomEffectLimitTitle" xml:space="preserve">
+    <value>Effect limit reached</value>
+  </data>
+  <data name="CustomEffectLimitDetail" xml:space="preserve">
+    <value>This creature has reached the maximum of {0} custom effects.</value>
+  </data>
 </root>

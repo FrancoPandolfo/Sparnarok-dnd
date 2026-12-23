@@ -84,6 +84,11 @@ public class SparnarokDbContext : DbContext
     /// </summary>
     public DbSet<CampaignJournalEntry> CampaignJournalEntries => Set<CampaignJournalEntry>();
 
+    /// <summary>
+    /// Conjunto de datos para los efectos custom de campaña por criatura (Exaltaciones, Lingering Injuries, Turn Triggers).
+    /// </summary>
+    public DbSet<CreatureCustomEffect> CreatureCustomEffects => Set<CreatureCustomEffect>();
+
 
     /// <summary>
     /// Inicializa una nueva instancia de <see cref="SparnarokDbContext"/>.

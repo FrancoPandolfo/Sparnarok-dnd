@@ -4,9 +4,11 @@ import { liveCombatHubService } from '../services/liveCombatHubService';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import { SpellSlotsPanel } from './SpellSlotsPanel';
+import { CreatureCustomEffectsPanel } from './CreatureCustomEffectsPanel';
 import {
   evaluateCombatantActionWarnings,
   parseCombatantStatus,
+  serializeCombatantStatus,
 } from '../utils/liveCombatConditions';
 import {
   formatCombatRollLogMessage,
@@ -658,8 +660,31 @@ export const LiveCharacterSheetPanel: React.FC<LiveCharacterSheetPanelProps> = (
             </div>
           </div>
 
-          {/* Columna derecha: Ranuras de Conjuros por Personaje + Últimas Tiradas */}
+          {/* Columna derecha: Efectos Custom + Ranuras de Conjuros por Personaje + Últimas Tiradas */}
           <div className="live-sheet-side-col">
+            <CreatureCustomEffectsPanel
+              creatureId={activeHero.id}
+              creatureName={activeHero.name}
+              onCombatEffectSync={async ({ hasActiveExaltation, exhaustionDeltaAdded }) => {
+                if (!activeCombatant) return;
+                const current = parseCombatantStatus(activeCombatant.conditions);
+                const nextExhaustion = Math.min(
+                  6,
+                  Math.max(0, (current.exhaustionLevel ?? 0) + exhaustionDeltaAdded)
+                );
+                const serialized = serializeCombatantStatus({
+                  ...current,
+                  isExalted: hasActiveExaltation,
+                  exhaustionLevel: nextExhaustion,
+                });
+                await liveCombatHubService.updateCombatantConditions(
+                  partyId,
+                  activeCombatant.id,
+                  serialized
+                );
+              }}
+            />
+
             <SpellSlotsPanel partyId={`${partyId}_char_${activeHero.id}`} />
 
             <div className="live-sheet-rolls-feed" data-testid="live-sheet-recent-rolls">

@@ -940,5 +940,57 @@
     "unrecognizedHint": "No damage, healing, or conditions detected. Try e.g. \"Thalion took 14 damage and is stunned\".",
     "exaltedOn": "Exalted",
     "exaltedOff": "End Exaltation"
+  },
+  "customEffects": {
+    "title": "Exaltations, Injuries & Custom Effects",
+    "addBtn": "Add Effect",
+    "presetExaltation": "Exaltation Preset",
+    "presetInjury": "Lingering Injury Preset",
+    "presetRegen": "Start-of-Turn Heal Preset",
+    "nameLabel": "Name",
+    "namePlaceholder": "e.g. Exalted Daggers",
+    "kindLabel": "Kind",
+    "exhaustionCostLabel": "Exhaustion on end (0-6)",
+    "turnTriggerLabel": "Turn Trigger",
+    "triggerActionLabel": "Turn Action",
+    "formulaLabel": "Formula (e.g. 1d6+2 or 5)",
+    "descriptionLabel": "Description / Rules",
+    "descriptionPlaceholder": "Mechanic or effect details...",
+    "saveBtn": "Save Effect",
+    "emptyHint": "No custom effects yet. Add Exaltations, Lingering Injuries, or start/end-of-turn item triggers.",
+    "activateExaltationBtn": "Activate Exaltation",
+    "activateBtn": "Activate",
+    "deactivateBtn": "Deactivate",
+    "endExaltationBtn": "End Exaltation (+{{exhaustion}} Exh)",
+    "endExaltationConfirmTitle": "End Exaltation",
+    "endExaltationConfirmMessage": "End \"{{name}}\"? This will automatically add +{{exhaustion}} level(s) of Exhaustion.",
+    "deleteConfirmTitle": "Delete custom effect",
+    "deleteConfirmMessage": "Permanently delete \"{{name}}\" from the character sheet?",
+    "createdToast": "Custom effect saved to character sheet.",
+    "activatedToast": "✨ \"{{name}}\" activated.",
+    "deletedToast": "Custom effect deleted.",
+    "loadError": "Could not load custom effects for this character.",
+    "saveError": "Could not save custom effect.",
+    "toggleError": "Could not toggle custom effect state.",
+    "deleteError": "Could not delete custom effect.",
+    "applyTriggerBtn": "Apply",
+    "dismissTriggerBtn": "Dismiss",
+    "kinds": {
+      "Exaltation": "Exaltation",
+      "LingeringInjury": "Lingering Injury",
+      "ItemEffect": "Item Effect",
+      "CustomStatus": "Custom Status"
+    },
+    "triggers": {
+      "None": "None",
+      "StartOfTurn": "Start of Turn",
+      "EndOfTurn": "End of Turn"
+    },
+    "triggerTypes": {
+      "None": "None",
+      "Heal": "Heal HP",
+      "Damage": "Take Damage",
+      "Reminder": "Reminder"
+    }
   }
 }

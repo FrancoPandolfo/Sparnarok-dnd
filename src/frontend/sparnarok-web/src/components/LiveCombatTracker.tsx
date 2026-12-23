@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DndContext,
@@ -44,6 +44,8 @@ import { QuickDiceRoller } from './QuickDiceRoller';
 import { NaturalTurnLoggerPanel } from './NaturalTurnLoggerPanel';
 import { SpellSlotsPanel } from './SpellSlotsPanel';
 import { evaluateCombatantActionWarnings } from '../utils/liveCombatConditions';
+import { rollDiceFormulaLocally } from '../utils/liveDiceAndRest';
+import type { CreatureCustomEffectDto } from '../types/customEffects';
 import { DmRulesReferencePanel } from './DmRulesReferencePanel';
 import { PartyXpPanel } from './PartyXpPanel';
 import { QuickNpcGeneratorPanel } from './QuickNpcGeneratorPanel';
@@ -734,6 +736,139 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
     }
   });
   const [rosterFilter, setRosterFilter] = useState<'all' | 'alive' | 'enemies'>('all');
+  const [partyCustomEffects, setPartyCustomEffects] = useState<CreatureCustomEffectDto[]>([]);
+  const [activeTurnTriggers, setActiveTurnTriggers] = useState<
+    Array<{
+      key: string;
+      combatantId: string;
+      combatantName: string;
+      effect: CreatureCustomEffectDto;
+    }>
+  >([]);
+  const prevTurnRef = useRef<{ activeId: string | null; round: number }>({
+    activeId: combatState?.activeCombatantId ?? null,
+    round: combatState?.currentRound ?? 0,
+  });
+
+  // Cargar efectos custom de los miembros de la Party en 1 sola consulta batch (cero N+1)
+  useEffect(() => {
+    let cancelled = false;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      effectivePartyId
+    );
+    if (!isUuid || typeof apiClient.getPartyCustomEffects !== 'function') {
+      setPartyCustomEffects([]);
+      return;
+    }
+
+    apiClient
+      .getPartyCustomEffects(effectivePartyId)
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) {
+          setPartyCustomEffects(list);
+        }
+      })
+      .catch(() => {
+        // Degradación controlada si el backend no está disponible o el usuario está offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectivePartyId]);
+
+  // Evaluar disparadores StartOfTurn / EndOfTurn cuando cambia el turno activo
+  useEffect(() => {
+    const nextActiveId = combatState?.activeCombatantId ?? null;
+    const nextRound = combatState?.currentRound ?? 0;
+    const prev = prevTurnRef.current;
+
+    if (
+      combatState?.status === 'InProgress' &&
+      partyCustomEffects.length > 0 &&
+      (prev.activeId !== nextActiveId || prev.round !== nextRound)
+    ) {
+      const triggered: Array<{
+        key: string;
+        combatantId: string;
+        combatantName: string;
+        effect: CreatureCustomEffectDto;
+      }> = [];
+
+      if (prev.activeId && prev.activeId !== nextActiveId) {
+        const prevCombatant = localCombatants.find((c) => c.id === prev.activeId);
+        if (prevCombatant) {
+          for (const eff of partyCustomEffects) {
+            if (eff.isActive && eff.creatureId === prevCombatant.id && eff.turnTrigger === 'EndOfTurn') {
+              triggered.push({
+                key: `${nextRound}-end-${prevCombatant.id}-${eff.id}`,
+                combatantId: prevCombatant.id,
+                combatantName: prevCombatant.name,
+                effect: eff,
+              });
+            }
+          }
+        }
+      }
+
+      if (nextActiveId) {
+        const nextCombatant = localCombatants.find((c) => c.id === nextActiveId);
+        if (nextCombatant) {
+          for (const eff of partyCustomEffects) {
+            if (eff.isActive && eff.creatureId === nextCombatant.id && eff.turnTrigger === 'StartOfTurn') {
+              triggered.push({
+                key: `${nextRound}-start-${nextCombatant.id}-${eff.id}`,
+                combatantId: nextCombatant.id,
+                combatantName: nextCombatant.name,
+                effect: eff,
+              });
+            }
+          }
+        }
+      }
+
+      if (triggered.length > 0) {
+        setActiveTurnTriggers(triggered);
+      }
+    }
+
+    prevTurnRef.current = { activeId: nextActiveId, round: nextRound };
+  }, [combatState?.activeCombatantId, combatState?.currentRound, combatState?.status, partyCustomEffects, localCombatants]);
+
+  const handleApplyTurnTrigger = async (item: {
+    key: string;
+    combatantId: string;
+    combatantName: string;
+    effect: CreatureCustomEffectDto;
+  }) => {
+    try {
+      const { effect, combatantId, combatantName } = item;
+      if (effect.triggerEffectType === 'Heal' || effect.triggerEffectType === 'Damage') {
+        const formula = (effect.triggerFormula || '1').trim();
+        let amount = 1;
+        if (/^\d+$/.test(formula)) {
+          amount = Math.max(1, Number.parseInt(formula, 10));
+        } else {
+          const rolled = rollDiceFormulaLocally(formula, 'Normal');
+          amount = Math.max(1, rolled?.total ?? 1);
+        }
+        const delta = effect.triggerEffectType === 'Heal' ? amount : -amount;
+        await handleModifyHp(combatantId, delta);
+        appendLog(
+          effect.triggerEffectType === 'Heal' ? 'heal' : 'damage',
+          `${effect.turnTrigger === 'StartOfTurn' ? '🌅' : '🌆'} ${combatantName} — ${effect.name}: ${delta > 0 ? `+${delta}` : delta} HP (${formula})`
+        );
+      } else {
+        appendLog(
+          'info',
+          `${effect.turnTrigger === 'StartOfTurn' ? '🌅' : '🌆'} ${combatantName} — ${effect.name}: ${effect.description || 'Recordatorio de turno'}`
+        );
+      }
+      setActiveTurnTriggers((prev) => prev.filter((x) => x.key !== item.key));
+    } catch (err) {
+      notifyCombatError(err);
+    }
+  };
 
   useEffect(() => {
     const syncLog = () => {
@@ -2024,6 +2159,47 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 
         return (
           <>
+            {activeTurnTriggers.length > 0 && (
+              <section
+                className="turn-triggers-banner"
+                role="status"
+                aria-live="polite"
+                data-testid="turn-trigger-banner"
+              >
+                {activeTurnTriggers.map((item) => (
+                  <div key={item.key} className="turn-trigger-row">
+                    <span className="turn-trigger-text">
+                      {item.effect.turnTrigger === 'StartOfTurn' ? '🌅' : '🌆'}{' '}
+                      <strong>{item.combatantName}</strong> — {item.effect.name}
+                      {item.effect.triggerFormula ? ` (${item.effect.triggerEffectType}: ${item.effect.triggerFormula})` : ''}
+                      {item.effect.description ? ` · ${item.effect.description}` : ''}
+                    </span>
+                    <div className="turn-trigger-actions">
+                      {isDm && (
+                        <button
+                          type="button"
+                          className="btn btn-gold btn-xs"
+                          data-testid={`apply-turn-trigger-${item.effect.id}`}
+                          onClick={() => void handleApplyTurnTrigger(item)}
+                        >
+                          🎲 {t('customEffects.applyTriggerBtn', 'Aplicar')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() =>
+                          setActiveTurnTriggers((prev) => prev.filter((x) => x.key !== item.key))
+                        }
+                      >
+                        {t('customEffects.dismissTriggerBtn', 'Descartar')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+
             {isDm && localCombatants.length > 0 && (
               <NaturalTurnLoggerPanel
                 combatants={localCombatants.map((c) => ({

@@ -38,6 +38,11 @@ import type {
   UpsertCampaignJournalEntryRequestDto,
 } from '../types/campaignJournal';
 import type {
+  CreatureCustomEffectDto,
+  EndCreatureCustomEffectResponseDto,
+  UpsertCreatureCustomEffectRequestDto,
+} from '../types/customEffects';
+import type {
   CreatePartyRequestDto,
   PartyResponseDto,
   CreateEncounterRequestDto,
@@ -3641,6 +3646,115 @@ export const apiClient = {
     });
     await throwIfHttpError(response, 'No se pudieron actualizar los permisos del Diario de Campaña.');
     return await response.json();
+  },
+
+  /**
+   * Lista los efectos custom de campaña (Exaltaciones, Lingering Injuries, Turn Triggers) de una criatura.
+   */
+  async getCreatureCustomEffects(
+    creatureId: string,
+    signal?: AbortSignal
+  ): Promise<CreatureCustomEffectDto[]> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${creatureId}/custom-effects`, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudieron cargar los efectos custom del personaje.');
+    return await response.json();
+  },
+
+  /**
+   * Carga en lote los efectos custom de todos los miembros de una Party (cero N+1 para Live Combat).
+   */
+  async getPartyCustomEffects(
+    partyId: string,
+    signal?: AbortSignal
+  ): Promise<CreatureCustomEffectDto[]> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/custom-effects`, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudieron cargar los efectos custom de la Party.');
+    return await response.json();
+  },
+
+  /**
+   * Crea un nuevo efecto custom de campaña en una criatura.
+   */
+  async createCreatureCustomEffect(
+    creatureId: string,
+    request: UpsertCreatureCustomEffectRequestDto,
+    signal?: AbortSignal
+  ): Promise<CreatureCustomEffectDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/creatures/${creatureId}/custom-effects`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify(request),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo crear el efecto custom.');
+    return await response.json();
+  },
+
+  /**
+   * Activa un efecto custom (ej. iniciar Exaltación de un arma).
+   */
+  async activateCreatureCustomEffect(
+    creatureId: string,
+    effectId: string,
+    signal?: AbortSignal
+  ): Promise<CreatureCustomEffectDto> {
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}/creatures/${creatureId}/custom-effects/${effectId}/activate`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders({ Accept: 'application/json' }),
+        signal,
+      }
+    );
+    await throwIfHttpError(response, 'No se pudo activar el efecto custom.');
+    return await response.json();
+  },
+
+  /**
+   * Finaliza/desactiva un efecto custom (ej. Terminar Exaltación) y devuelve el delta de Exhaustion a sumar.
+   */
+  async endCreatureCustomEffect(
+    creatureId: string,
+    effectId: string,
+    signal?: AbortSignal
+  ): Promise<EndCreatureCustomEffectResponseDto> {
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}/creatures/${creatureId}/custom-effects/${effectId}/end`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders({ Accept: 'application/json' }),
+        signal,
+      }
+    );
+    await throwIfHttpError(response, 'No se pudo finalizar el efecto custom.');
+    return await response.json();
+  },
+
+  /**
+   * Elimina permanentemente un efecto custom de una criatura.
+   */
+  async deleteCreatureCustomEffect(
+    creatureId: string,
+    effectId: string,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}/creatures/${creatureId}/custom-effects/${effectId}`,
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders({ Accept: 'application/json' }),
+        signal,
+      }
+    );
+    await throwIfHttpError(response, 'No se pudo eliminar el efecto custom.');
   },
 };
 
