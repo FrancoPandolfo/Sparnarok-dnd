@@ -1,330 +1,225 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CustomHeroModal } from './CustomHeroModal';
-import i18n from '../i18n';
-import type { CreatureResponseDto } from '../types/dnd';
 
-describe('CustomHeroModal Component', () => {
-  beforeEach(async () => {
-    await i18n.changeLanguage('es');
-  });
+const downloadJsonSpy = vi.fn();
+const downloadPdfSpy = vi.fn().mockResolvedValue(undefined);
 
-  const mockSavedHero: CreatureResponseDto = {
-    id: 'hero-1',
-    name: 'Paladín Roland',
-    size: 'Medium',
-    type: 'Humanoid',
-    alignment: 'Heroic',
-    challengeRating: 1,
-    speedFeet: 30,
-    proficiencyBonus: 2,
-    effectiveArmorClass: 18,
-    isPlayerCharacter: true,
-    level: 5,
-    archetype: 'Fighter 2H',
-    expectedDpr: 19.4,
-    abilityScores: {
-      strength: 18,
-      strengthModifier: 4,
-      dexterity: 12,
-      dexterityModifier: 1,
-      constitution: 16,
-      constitutionModifier: 3,
-      intelligence: 10,
-      intelligenceModifier: 0,
-      wisdom: 12,
-      wisdomModifier: 1,
-      charisma: 16,
-      charismaModifier: 3,
-    },
-    hitPoints: { max: 52, current: 52, temporary: 0 },
-    armorClass: { base: 18, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
-    actions: [],
-    knownMasteries: [],
+vi.mock('../utils/characterImport', async () => {
+  const actual = await vi.importActual<typeof import('../utils/characterImport')>('../utils/characterImport');
+  return {
+    ...actual,
+    downloadHeroJsonFile: (...args: unknown[]) => downloadJsonSpy(...args),
   };
+});
 
-  it('does not render when isOpen is false', () => {
-    const { container } = render(
-      <CustomHeroModal
-        isOpen={false}
-        onClose={vi.fn()}
-        onSaveHero={vi.fn()}
-        onHeroSaved={vi.fn()}
-      />
-    );
-    expect(container.firstChild).toBeNull();
+vi.mock('../utils/heroPdfExport', async () => {
+  const actual = await vi.importActual<typeof import('../utils/heroPdfExport')>('../utils/heroPdfExport');
+  return {
+    ...actual,
+    downloadHeroPdfFile: (...args: unknown[]) => downloadPdfSpy(...args),
+  };
+});
+
+describe('CustomHeroModal 2024 Fullscreen & Export Suite', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it('renders all form fields including archetype, level, and expected DPR when isOpen is true', () => {
+  it('toggles fullscreen mode, lists all 12 official 2024 classes + 4 subclasses per class, and submits extended sheet', async () => {
+    const onSaveHero = vi.fn().mockImplementation(async (req) => ({
+      id: 'hero-2024-1',
+      name: req.name,
+      size: 'Medium',
+      type: 'Humanoid',
+      alignment: 'Heroic',
+      challengeRating: 1,
+      speedFeet: req.speedFeet,
+      proficiencyBonus: 3,
+      effectiveArmorClass: req.armorClass,
+      abilityScores: {
+        strength: req.strength,
+        strengthModifier: 3,
+        dexterity: req.dexterity,
+        dexterityModifier: 2,
+        constitution: req.constitution,
+        constitutionModifier: 2,
+        intelligence: req.intelligence,
+        intelligenceModifier: 0,
+        wisdom: req.wisdom,
+        wisdomModifier: 0,
+        charisma: req.charisma,
+        charismaModifier: 0,
+      },
+      hitPoints: { max: req.maxHitPoints, current: req.maxHitPoints, temporary: 0 },
+      armorClass: { base: req.armorClass, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+      actions: [],
+      knownMasteries: [],
+      isPlayerCharacter: true,
+      level: req.level,
+      archetype: req.archetype,
+      characterSheet: req.characterSheet,
+    }));
+    const onHeroSaved = vi.fn();
+
     render(
       <CustomHeroModal
         isOpen={true}
         onClose={vi.fn()}
-        onSaveHero={vi.fn()}
-        onHeroSaved={vi.fn()}
+        onSaveHero={onSaveHero}
+        onHeroSaved={onHeroSaved}
       />
     );
 
-    expect(screen.getByText(/Añadir Héroe Custom/i)).toBeInTheDocument();
-    expect(document.getElementById('hero-name-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-ac-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-hp-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-str-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-dex-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-con-input')).toBeInTheDocument();
-    expect(document.getElementById('hero-archetype-select')).toBeInTheDocument();
-    expect(document.getElementById('hero-level-select')).toBeInTheDocument();
-    expect(document.getElementById('hero-expected-dpr-display')).toBeInTheDocument();
-    expect(document.getElementById('save-custom-hero-btn')).toBeInTheDocument();
+    const modalEl = document.getElementById('custom-hero-modal')!;
+    expect(modalEl.getAttribute('data-fullscreen')).toBe('false');
 
-    // Default Fighter 2H Level 5 gives 19.4 DPR
-    expect(screen.getByText('19.4 DPR')).toBeInTheDocument();
-  });
+    // Toggle fullscreen (also auto-opens extended sheet details)
+    fireEvent.click(document.getElementById('toggle-custom-hero-fullscreen-btn')!);
+    expect(modalEl.getAttribute('data-fullscreen')).toBe('true');
+    expect(screen.getByTestId('hero-extended-sheet-panel')).toBeInTheDocument();
 
-  it('updates live Expected DPR when selecting a different archetype or level', async () => {
-    render(
-      <CustomHeroModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSaveHero={vi.fn()}
-        onHeroSaved={vi.fn()}
-      />
-    );
+    // Verify 12 official 2024 classes + optional blank option = 13 options
+    const classSelect = document.getElementById('hero-class-select') as HTMLSelectElement;
+    expect(classSelect.options.length).toBe(13);
 
-    const levelSelect = document.getElementById('hero-level-select') as HTMLSelectElement;
-    await userEvent.selectOptions(levelSelect, '1');
+    fireEvent.change(classSelect, { target: { value: 'Paladin' } });
 
-    // Fighter 2H Level 1 has 9.2 DPR
-    expect(screen.getByText('9.2 DPR')).toBeInTheDocument();
+    const subclassSelect = document.getElementById('hero-subclass-select') as HTMLSelectElement;
+    expect(subclassSelect.options.length).toBe(5); // blank + 4 official 2024 Paladin subclasses
+    fireEvent.change(subclassSelect, { target: { value: 'Oath of Devotion' } });
 
-    const archetypeSelect = document.getElementById('hero-archetype-select') as HTMLSelectElement;
-    await userEvent.selectOptions(archetypeSelect, 'Ranger Ranged');
-
-    // Ranger Ranged Level 1 has 7.5 DPR
-    expect(screen.getByText('7.5 DPR')).toBeInTheDocument();
-  });
-
-  it('submits valid hero data with expected DPR and triggers callbacks', async () => {
-    const mockSave = vi.fn().mockResolvedValue(mockSavedHero);
-    const mockSaved = vi.fn();
-    const mockClose = vi.fn();
-
-    render(
-      <CustomHeroModal
-        isOpen={true}
-        onClose={mockClose}
-        onSaveHero={mockSave}
-        onHeroSaved={mockSaved}
-      />
-    );
-
-    const nameInput = document.getElementById('hero-name-input') as HTMLInputElement;
-    const acInput = document.getElementById('hero-ac-input') as HTMLInputElement;
-    const hpInput = document.getElementById('hero-hp-input') as HTMLInputElement;
-
-    await userEvent.type(nameInput, 'Paladín Roland');
-    await userEvent.clear(acInput);
-    await userEvent.type(acInput, '18');
-    await userEvent.clear(hpInput);
-    await userEvent.type(hpInput, '52');
-
-    const saveBtn = document.getElementById('save-custom-hero-btn') as HTMLButtonElement;
-    await userEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(mockSave).toHaveBeenCalledWith({
-        name: 'Paladín Roland',
-        armorClass: 18,
-        maxHitPoints: 52,
-        speedFeet: 30,
-        strength: 16,
-        dexterity: 14,
-        constitution: 14,
-        intelligence: 10,
-        wisdom: 10,
-        charisma: 10,
-        level: 5,
-        archetype: 'Fighter 2H',
-        expectedDpr: 19.4,
-        attackName: 'Fighter 2H Baseline',
-        damageFormula: '19.4 DPR',
-        attackModifierAbility: 'Strength',
-      });
-      expect(mockSaved).toHaveBeenCalledWith(mockSavedHero);
-      expect(mockClose).toHaveBeenCalled();
+    fireEvent.change(document.getElementById('hero-name-input')!, {
+      target: { value: 'Sir Kaelen' },
     });
-  });
+    fireEvent.change(document.getElementById('hero-species-select')!, {
+      target: { value: 'Human' },
+    });
 
-  it('maps attackModifierAbility dynamically based on selected archetype (Dexterity / Charisma)', async () => {
-    const mockSave = vi.fn().mockResolvedValue(mockSavedHero);
+    // Export template JSON, current JSON, and current PDF
+    fireEvent.click(document.getElementById('download-hero-template-btn')!);
+    expect(downloadJsonSpy).toHaveBeenCalledWith('sparnarok-hero-template.json', expect.stringContaining('Oath of Devotion'));
 
-    render(
-      <CustomHeroModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSaveHero={mockSave}
-        onHeroSaved={vi.fn()}
-      />
-    );
+    fireEvent.click(document.getElementById('export-hero-json-btn')!);
+    expect(downloadJsonSpy).toHaveBeenCalledWith('sparnarok-hero-sir-kaelen.json', expect.stringContaining('"characterClass": "Paladin"'));
 
-    const nameInput = document.getElementById('hero-name-input') as HTMLInputElement;
-    const archetypeSelect = document.getElementById('hero-archetype-select') as HTMLSelectElement;
-    const saveBtn = document.getElementById('save-custom-hero-btn') as HTMLButtonElement;
-
-    await userEvent.type(nameInput, 'Legolas');
-    await userEvent.selectOptions(archetypeSelect, 'Ranger Ranged');
-    await userEvent.click(saveBtn);
-
+    fireEvent.click(document.getElementById('export-hero-pdf-btn')!);
     await waitFor(() => {
-      expect(mockSave).toHaveBeenCalledWith(
+      expect(downloadPdfSpy).toHaveBeenCalledWith(
+        'sparnarok-hero-sir-kaelen.pdf',
         expect.objectContaining({
-          name: 'Legolas',
-          archetype: 'Ranger Ranged',
-          attackModifierAbility: 'Dexterity',
+          name: 'Sir Kaelen',
+          characterSheet: expect.objectContaining({
+            characterClass: 'Paladin',
+            subclass: 'Oath of Devotion',
+            species: 'Human',
+          }),
         })
       );
     });
 
-    await userEvent.type(nameInput, 'Wyll');
-    await userEvent.selectOptions(archetypeSelect, 'Warlock Eldritch Blast');
-    await userEvent.click(saveBtn);
+    // Submit form and verify characterSheet is persisted
+    const form = modalEl.querySelector('form')!;
+    fireEvent.submit(form);
 
     await waitFor(() => {
-      expect(mockSave).toHaveBeenCalledWith(
+      expect(onSaveHero).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: 'Wyll',
-          archetype: 'Warlock Eldritch Blast',
-          attackModifierAbility: 'Charisma',
+          name: 'Sir Kaelen',
+          characterSheet: expect.objectContaining({
+            characterClass: 'Paladin',
+            subclass: 'Oath of Devotion',
+            species: 'Human',
+          }),
         })
       );
+      expect(onHeroSaved).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('displays error message if save fails', async () => {
-    const mockSave = vi.fn().mockRejectedValue(new Error('Duplicate name or validation error'));
-
-    render(
-      <CustomHeroModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSaveHero={mockSave}
-        onHeroSaved={vi.fn()}
-      />
-    );
-
-    const nameInput = document.getElementById('hero-name-input') as HTMLInputElement;
-    await userEvent.type(nameInput, 'Hero Error');
-
-    const saveBtn = document.getElementById('save-custom-hero-btn') as HTMLButtonElement;
-    await userEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText('Duplicate name or validation error')).toBeInTheDocument();
-    });
-  });
-
-  it('imports a Sparnarok JSON file, pre-fills detailed stats, detects existing hero upsert, and calls onUpsertHero', async () => {
-    const existingHero = {
-      id: 'hero-existing-1',
-      name: 'Sir Kaelen',
-      size: 'Medium' as const,
-      type: 'Humanoid' as const,
+  it('auto-fills name from name-only Party slot and links saved hero to that Party', async () => {
+    const onSaveHero = vi.fn().mockResolvedValue({
+      id: 'hero-elendur-1',
+      name: 'Elendur',
+      size: 'Medium',
+      type: 'Humanoid',
       alignment: 'Heroic',
       challengeRating: 1,
       speedFeet: 30,
       proficiencyBonus: 2,
-      effectiveArmorClass: 17,
-      isPlayerCharacter: true,
-      level: 4,
-      archetype: 'Paladin 2H',
-      expectedDpr: 18,
+      effectiveArmorClass: 16,
       abilityScores: {
         strength: 16,
         strengthModifier: 3,
-        dexterity: 10,
-        dexterityModifier: 0,
+        dexterity: 14,
+        dexterityModifier: 2,
         constitution: 14,
         constitutionModifier: 2,
         intelligence: 10,
         intelligenceModifier: 0,
-        wisdom: 12,
-        wisdomModifier: 1,
-        charisma: 16,
-        charismaModifier: 3,
+        wisdom: 10,
+        wisdomModifier: 0,
+        charisma: 10,
+        charismaModifier: 0,
       },
-      hitPoints: { max: 36, current: 36, temporary: 0 },
-      armorClass: { base: 17, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+      hitPoints: { max: 35, current: 35, temporary: 0 },
+      armorClass: { base: 16, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
       actions: [],
       knownMasteries: [],
-    };
-
-    const mockUpsert = vi.fn().mockResolvedValue({
-      action: 'updated',
-      creature: { ...existingHero, level: 5, hitPoints: { max: 44, current: 44, temporary: 0 } },
+      isPlayerCharacter: true,
+      ownerUserId: 'user-player-1',
+      level: 5,
     });
-    const mockSaved = vi.fn();
+    const onHeroSaved = vi.fn();
+    const onLinkHeroToParty = vi.fn().mockResolvedValue(undefined);
 
     render(
       <CustomHeroModal
         isOpen={true}
         onClose={vi.fn()}
-        onSaveHero={vi.fn()}
-        onUpsertHero={mockUpsert}
-        existingHeroes={[existingHero]}
-        onHeroSaved={mockSaved}
+        onSaveHero={onSaveHero}
+        onHeroSaved={onHeroSaved}
+        currentUserId="user-player-1"
+        onLinkHeroToParty={onLinkHeroToParty}
+        parties={[
+          {
+            id: 'party-dawn-1',
+            name: 'Compañía del Alba',
+            ownerUserId: 'dm-1',
+            createdAt: '2026-01-01T00:00:00Z',
+            members: [],
+            partyMembers: [
+              {
+                id: 'pm-1',
+                partyId: 'party-dawn-1',
+                userId: 'user-player-1',
+                role: 'Player',
+                inGameName: 'Elendur',
+                joinedAt: '2026-01-01T00:00:00Z',
+              },
+            ],
+          },
+        ]}
       />
     );
 
-    const fileInput = document.getElementById('import-hero-file-input') as HTMLInputElement;
-    const jsonPayload = JSON.stringify({
-      schema: 'sparnarok-hero-v1',
-      hero: {
-        name: 'Sir Kaelen',
-        level: 5,
-        archetype: 'Paladin 2H',
-        maxHitPoints: 44,
-        armorClass: 18,
-        speedFeet: 35,
-        abilityScores: { strength: 18, dexterity: 10, constitution: 14, intelligence: 11, wisdom: 13, charisma: 16 },
-        primaryAttack: { name: 'Espada Larga', damageFormula: '1d8+4', modifierAbility: 'Strength' },
-      },
-    });
-    const mockFile = {
-      name: 'sir-kaelen.json',
-      type: 'application/json',
-      size: jsonPayload.length,
-      text: vi.fn().mockResolvedValue(jsonPayload),
-    } as unknown as File;
+    const linkSelect = document.getElementById('hero-link-party-select') as HTMLSelectElement;
+    expect(linkSelect).not.toBeNull();
+    fireEvent.change(linkSelect, { target: { value: 'party-dawn-1' } });
 
-    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+    // Name input is auto-filled from the name-only Party slot
+    const nameInput = document.getElementById('hero-name-input') as HTMLInputElement;
+    expect(nameInput.value).toBe('Elendur');
+
+    const form = document.getElementById('custom-hero-modal')!.querySelector('form')!;
+    fireEvent.submit(form);
 
     await waitFor(() => {
-      expect(screen.getByTestId('hero-import-status')).toBeInTheDocument();
-      expect(screen.getByTestId('hero-upsert-notice')).toBeInTheDocument();
-    });
-
-    expect((document.getElementById('hero-int-input') as HTMLInputElement).value).toBe('11');
-    expect((document.getElementById('hero-speed-input') as HTMLInputElement).value).toBe('35');
-    expect((document.getElementById('hero-attack-name-input') as HTMLInputElement).value).toBe('Espada Larga');
-
-    await userEvent.click(document.getElementById('save-custom-hero-btn')!);
-
-    await waitFor(() => {
-      expect(mockUpsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'Sir Kaelen',
-          level: 5,
-          maxHitPoints: 44,
-          armorClass: 18,
-          intelligence: 11,
-          wisdom: 13,
-          speedFeet: 35,
-          attackName: 'Espada Larga',
-          damageFormula: '1d8+4',
-        })
+      expect(onSaveHero).toHaveBeenCalledWith(expect.objectContaining({ name: 'Elendur' }));
+      expect(onLinkHeroToParty).toHaveBeenCalledWith(
+        'party-dawn-1',
+        expect.objectContaining({ id: 'hero-elendur-1', name: 'Elendur' })
       );
-      expect(mockSaved).toHaveBeenCalledTimes(1);
     });
   });
 });

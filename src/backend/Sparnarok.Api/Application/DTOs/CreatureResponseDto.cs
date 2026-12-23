@@ -36,7 +36,8 @@ public record CreatureResponseDto(
     IReadOnlyList<string>? DamageResistances = null,
     IReadOnlyList<string>? DamageVulnerabilities = null,
     IReadOnlyList<string>? DamageImmunities = null,
-    int AttacksPerTurn = 1)
+    int AttacksPerTurn = 1,
+    CharacterSheetProfileDto? CharacterSheet = null)
 {
     /// <summary>
     /// Mapea una entidad <see cref="Creature"/> a su correspondiente DTO de respuesta.
@@ -95,7 +96,8 @@ public record CreatureResponseDto(
             entity.DamageResistances.Select(d => d.ToString()).ToList(),
             entity.DamageVulnerabilities.Select(d => d.ToString()).ToList(),
             entity.DamageImmunities.Select(d => d.ToString()).ToList(),
-            entity.AttacksPerTurn);
+            entity.AttacksPerTurn,
+            CharacterSheetProfileDto.Deserialize(entity.CharacterSheetJson));
     }
 }
 

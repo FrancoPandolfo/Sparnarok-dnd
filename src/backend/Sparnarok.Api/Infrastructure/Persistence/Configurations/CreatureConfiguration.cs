@@ -59,6 +59,10 @@ public class CreatureConfiguration : IEntityTypeConfiguration<Creature>
 
         builder.HasIndex(c => c.OwnerUserId);
 
+        builder.Property(c => c.CharacterSheetJson)
+            .HasMaxLength(16384)
+            .IsRequired(false);
+
         builder.Property(c => c.AttacksPerTurn)
             .HasDefaultValue(1)
             .IsRequired();

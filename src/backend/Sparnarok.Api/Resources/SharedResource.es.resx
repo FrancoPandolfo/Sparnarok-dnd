@@ -1021,4 +1021,7 @@
   <data name="CustomEffectLimitDetail" xml:space="preserve">
     <value>Esta criatura alcanzó el máximo de {0} efectos custom.</value>
   </data>
+  <data name="Validation.CharacterSheetTooLarge" xml:space="preserve">
+    <value>Los datos extendidos de la hoja de personaje exceden el tamaño máximo permitido (16 KB).</value>
+  </data>
 </root>

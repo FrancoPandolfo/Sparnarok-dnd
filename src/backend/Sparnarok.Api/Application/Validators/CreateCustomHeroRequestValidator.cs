@@ -74,5 +74,19 @@ public class CreateCustomHeroRequestValidator : AbstractValidator<CreateCustomHe
 
         RuleFor(x => x.AttackModifierAbility)
             .IsInEnum().WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AttackAbilityInvalid", "El atributo de ataque no es válido."));
+
+        When(x => x.CharacterSheet is not null, () =>
+        {
+            RuleFor(x => x.CharacterSheet)
+                .Must(sheet =>
+                {
+                    var serialized = CharacterSheetProfileDto.Serialize(sheet);
+                    return serialized is null || serialized.Length <= CharacterSheetProfileDto.MaxSerializedLength;
+                })
+                .WithMessage(_ => ValidatorLocalizer.Localize(
+                    localizer,
+                    "Validation.CharacterSheetTooLarge",
+                    "Los datos extendidos de la hoja de personaje exceden el tamaño máximo permitido (16 KB)."));
+        });
     }
 }

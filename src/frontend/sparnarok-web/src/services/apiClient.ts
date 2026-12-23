@@ -1822,6 +1822,7 @@ export const apiClient = {
       level: request.level ?? 1,
       archetype: request.archetype ?? null,
       expectedDpr: calculatedDpr,
+      characterSheet: request.characterSheet ?? null,
       abilityScores: {
         strength: str,
         strengthModifier: calcMod(str),

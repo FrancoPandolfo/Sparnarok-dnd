@@ -17,7 +17,7 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -381,6 +381,10 @@ namespace Sparnarok.Api.Infrastructure.Persistence.Migrations
 
                     b.Property<double>("ChallengeRating")
                         .HasColumnType("double precision");
+
+                    b.Property<string>("CharacterSheetJson")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)");
 
                     b.Property<string>("DamageImmunitiesCsv")
                         .IsRequired()

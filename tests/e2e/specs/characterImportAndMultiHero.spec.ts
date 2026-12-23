@@ -233,6 +233,7 @@ async function setupMultiHeroMocks(page: Page) {
       contentType: 'application/json',
       body: JSON.stringify({
         id: USER_ID,
+        userId: USER_ID,
         email: 'franco@sparnarok.dnd',
         displayName: 'Franco',
       }),
@@ -378,5 +379,120 @@ test.describe('Character Import, My Characters View & Multi-Hero Party', () => {
     // Thalion sigue en la Party, actualizado a HP 54 y sin duplicarse
     await expect(partyGroup.getByText('Thalion')).toHaveCount(1);
     await expect(partyGroup.getByText(/HP 54/)).toBeVisible();
+  });
+
+  test('2024 Fullscreen Character Sheet: toggles fullscreen, selects 2024 class/subclass, exports PDF/JSON/template, and has zero overflow on Mobile & Tablet', async ({
+    page,
+  }) => {
+    await setupMultiHeroMocks(page);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+
+    // Ir a Mis Personajes y abrir el modal de creación
+    await page.locator('#tab-characters-btn').click();
+    await expect(page.getByTestId('my-characters-view')).toBeVisible();
+    await page.locator('#my-characters-create-btn').click();
+
+    const modal = page.locator('#custom-hero-modal');
+    await expect(modal).toBeVisible();
+    await expect(modal).toHaveAttribute('data-fullscreen', 'false');
+
+    // Activar pantalla completa (auto-expande detalles opcionales 2024)
+    await page.locator('#toggle-custom-hero-fullscreen-btn').click();
+    await expect(modal).toHaveAttribute('data-fullscreen', 'true');
+    await expect(page.getByTestId('hero-extended-sheet-panel')).toBeVisible();
+
+    // Seleccionar clase oficial 2024 y subclase 2024
+    await page.locator('#hero-name-input').fill('Elara Starweaver');
+    await page.locator('#hero-class-select').selectOption('Wizard');
+    await page.locator('#hero-subclass-select').selectOption('Evoker');
+    await page.locator('#hero-species-select').selectOption('Elf');
+    await page.locator('#hero-background-select').selectOption('Sage');
+    await page.locator('#hero-equipment-textarea').fill('Spellbook, Arcane Focus, Robes');
+
+    // Verificar descargas reales: Plantilla JSON, JSON del personaje y PDF del personaje
+    const [templateDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#download-hero-template-btn').click(),
+    ]);
+    expect(templateDownload.suggestedFilename()).toBe('sparnarok-hero-template.json');
+
+    const [jsonDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#export-hero-json-btn').click(),
+    ]);
+    expect(jsonDownload.suggestedFilename()).toBe('sparnarok-hero-elara-starweaver.json');
+
+    const [pdfDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#export-hero-pdf-btn').click(),
+    ]);
+    expect(pdfDownload.suggestedFilename()).toBe('sparnarok-hero-elara-starweaver.pdf');
+
+    // Auditoría responsive en pantalla completa: Mobile (390x844) y Tablet (768x1024)
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+    ]) {
+      await page.setViewportSize(vp);
+      const info = await page.evaluate(() => {
+        const docOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+        const modalEl = document.getElementById('custom-hero-modal');
+        const modalOverflow = modalEl ? modalEl.scrollWidth - modalEl.clientWidth : 0;
+        const wide = Array.from(document.querySelectorAll('*'))
+          .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 2)
+          .slice(0, 5)
+          .map((el) => `${el.tagName}.${el.className}#${el.id} (${Math.round(el.getBoundingClientRect().right)}>${window.innerWidth})`);
+        return { docOverflow, modalOverflow, wide };
+      });
+      expect(info.modalOverflow, `Modal overflow at ${vp.width}px: ${JSON.stringify(info)}`).toBeLessThanOrEqual(2);
+      expect(info.docOverflow, `Doc overflow at ${vp.width}px: ${JSON.stringify(info)}`).toBeLessThanOrEqual(2);
+    }
+
+    await page.locator('#close-custom-hero-modal-btn').click();
+    await expect(modal).toBeHidden();
+  });
+
+  test('Name-only Party slot linking: creates sheet from pending Party slot, links automatically, and still allows extra heroes', async ({
+    page,
+  }) => {
+    await setupMultiHeroMocks(page);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+
+    await page.locator('#tab-characters-btn').click();
+    await expect(page.getByTestId('my-characters-view')).toBeVisible();
+
+    // El usuario está en PARTY_ID solo por nombre (inGameName en setupMultiHeroMocks) sin ficha aún
+    const pendingBanner = page.getByTestId('pending-party-slots-banner');
+    await expect(pendingBanner).toBeVisible();
+
+    // Clic en "Crear ficha para ..." -> prellena nombre y party a vincular
+    await page.getByTestId(`create-sheet-for-slot-${PARTY_ID}`).click();
+    const modal = page.locator('#custom-hero-modal');
+    await expect(modal).toBeVisible();
+
+    const prefilledName = await page.locator('#hero-name-input').inputValue();
+    expect(prefilledName.trim().length).toBeGreaterThan(0);
+    await expect(page.locator('#hero-link-party-select')).toHaveValue(PARTY_ID);
+
+    // Guardar -> se crea la ficha y se vincula automáticamente a la Party
+    await page.locator('#save-custom-hero-btn').click();
+    await expect(modal).toBeHidden();
+
+    const partyGroup = page.getByTestId(`characters-group-party-${PARTY_ID}`);
+    await expect(partyGroup).toBeVisible();
+    await expect(partyGroup.getByText(prefilledName)).toBeVisible();
+    await expect(pendingBanner).toHaveCount(0);
+
+    // Aún puede crear y vincular un personaje extra a la misma Party directamente desde el modal
+    await page.locator('#my-characters-create-btn').click();
+    await page.locator('#hero-name-input').fill('Kaelen Extra');
+    await page.locator('#hero-link-party-select').selectOption(PARTY_ID);
+    await page.locator('#save-custom-hero-btn').click();
+
+    await expect(partyGroup.getByText('Kaelen Extra')).toBeVisible();
   });
 });
