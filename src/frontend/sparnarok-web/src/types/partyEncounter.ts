@@ -51,6 +51,8 @@ export interface PartyResponseDto {
   createdAt: string;
   members: CreatureResponseDto[];
   partyMembers?: PartyMemberDto[];
+  allowPlayerJournalContributions?: boolean;
+  allowedPlayerJournalCategories?: string[];
 }
 
 /**

@@ -30,6 +30,14 @@ import type {
   McpScopeCatalogItemDto,
 } from '../types/apiTokens';
 import type {
+  CampaignJournalEntryDto,
+  CampaignJournalQueryParams,
+  PagedCampaignJournalResponseDto,
+  PartyJournalSettingsDto,
+  UpdatePartyJournalSettingsRequestDto,
+  UpsertCampaignJournalEntryRequestDto,
+} from '../types/campaignJournal';
+import type {
   CreatePartyRequestDto,
   PartyResponseDto,
   CreateEncounterRequestDto,
@@ -3496,6 +3504,142 @@ export const apiClient = {
       30_000
     );
     await throwIfHttpError(response, 'No se pudo importar el lote de criaturas.');
+    return await response.json();
+  },
+
+  /**
+   * Lista las entradas del Diario de Campaña de una Party con paginación y filtros.
+   */
+  async getCampaignJournal(
+    partyId: string,
+    params?: CampaignJournalQueryParams,
+    signal?: AbortSignal
+  ): Promise<PagedCampaignJournalResponseDto> {
+    const query = new URLSearchParams();
+    if (params?.category) query.set('category', params.category);
+    if (params?.status) query.set('status', params.status);
+    if (params?.search && params.search.trim()) query.set('search', params.search.trim());
+    if (params?.page && params.page > 0) query.set('page', String(params.page));
+    if (params?.pageSize && params.pageSize > 0) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    const url = `${API_BASE_URL}/parties/${partyId}/journal${qs ? `?${qs}` : ''}`;
+
+    const response = await fetchWithTimeout(url, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo cargar el Diario de Campaña.');
+    return await response.json();
+  },
+
+  /**
+   * Obtiene una entrada individual del Diario de Campaña por ID.
+   */
+  async getCampaignJournalEntry(
+    partyId: string,
+    entryId: string,
+    signal?: AbortSignal
+  ): Promise<CampaignJournalEntryDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/journal/${entryId}`, {
+      method: 'GET',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo cargar la entrada del Diario de Campaña.');
+    return await response.json();
+  },
+
+  /**
+   * Crea (o hace upsert por título si upsertByTitle es true) una entrada en el Diario de Campaña.
+   */
+  async createCampaignJournalEntry(
+    partyId: string,
+    request: UpsertCampaignJournalEntryRequestDto,
+    signal?: AbortSignal
+  ): Promise<CampaignJournalEntryDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/journal`, {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify(request),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo guardar la entrada del Diario de Campaña.');
+    return await response.json();
+  },
+
+  /**
+   * Actualiza una entrada existente del Diario de Campaña.
+   */
+  async updateCampaignJournalEntry(
+    partyId: string,
+    entryId: string,
+    request: UpsertCampaignJournalEntryRequestDto,
+    signal?: AbortSignal
+  ): Promise<CampaignJournalEntryDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/journal/${entryId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify(request),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo actualizar la entrada del Diario de Campaña.');
+    return await response.json();
+  },
+
+  /**
+   * Revela u oculta una entrada del Diario de Campaña para los jugadores (acción exclusiva DM).
+   */
+  async setCampaignJournalVisibility(
+    partyId: string,
+    entryId: string,
+    isVisibleToPlayers: boolean,
+    signal?: AbortSignal
+  ): Promise<CampaignJournalEntryDto> {
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}/parties/${partyId}/journal/${entryId}/visibility`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+        body: JSON.stringify({ isVisibleToPlayers }),
+        signal,
+      }
+    );
+    await throwIfHttpError(response, 'No se pudo actualizar la visibilidad de la entrada.');
+    return await response.json();
+  },
+
+  /**
+   * Elimina permanentemente una entrada del Diario de Campaña.
+   */
+  async deleteCampaignJournalEntry(
+    partyId: string,
+    entryId: string,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/journal/${entryId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders({ Accept: 'application/json' }),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudo eliminar la entrada del Diario de Campaña.');
+  },
+
+  /**
+   * Actualiza los permisos de contribución de jugadores al Diario de Campaña (acción exclusiva DM).
+   */
+  async updatePartyJournalSettings(
+    partyId: string,
+    request: UpdatePartyJournalSettingsRequestDto,
+    signal?: AbortSignal
+  ): Promise<PartyJournalSettingsDto> {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/parties/${partyId}/journal-settings`, {
+      method: 'PATCH',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
+      body: JSON.stringify(request),
+      signal,
+    });
+    await throwIfHttpError(response, 'No se pudieron actualizar los permisos del Diario de Campaña.');
     return await response.json();
   },
 };

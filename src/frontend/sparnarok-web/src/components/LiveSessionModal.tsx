@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LiveCombatTracker } from './LiveCombatTracker';
 import { LiveCharacterSheetPanel } from './LiveCharacterSheetPanel';
+import { CampaignJournalPanel } from './CampaignJournalPanel';
 import { SessionNotesEditor } from './SessionNotesEditor';
 import { PartyStashModal } from './PartyStashModal';
+import { AppErrorBoundary } from './AppErrorBoundary';
 import { liveCombatHubService, type SignalRConnectionState } from '../services/liveCombatHubService';
 import { useToast } from '../context/ToastContext';
 import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
@@ -55,12 +57,13 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
     activePartyId || (effectiveParties.length > 0 ? effectiveParties[0].id : 'quick-session')
   );
-  const [activeTab, setActiveTab] = useState<'tracker' | 'sheet' | 'notes' | 'stash'>('tracker');
+  const [activeTab, setActiveTab] = useState<'tracker' | 'sheet' | 'journal' | 'notes' | 'stash'>('tracker');
   const [role, setRole] = useState<PartyRole>(initialRole || 'DungeonMaster');
   const [combatState, setCombatState] = useState<
     LiveCombatDmProjectionDto | LiveCombatPlayerProjectionDto | null
   >(null);
   const [recentRolls, setRecentRolls] = useState<CombatRollBroadcastDto[]>([]);
+  const [journalRefreshVersion, setJournalRefreshVersion] = useState<number>(0);
   const [connectionState, setConnectionState] = useState<SignalRConnectionState>('offline-local');
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -138,7 +141,7 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
     : effectiveParties.find((p) => p.id === selectedPartyId);
 
   useEffect(() => {
-    if (isQuickMode && activeTab === 'stash') {
+    if (isQuickMode && (activeTab === 'stash' || activeTab === 'journal')) {
       setActiveTab('tracker');
     }
   }, [isQuickMode, activeTab]);
@@ -274,6 +277,16 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                 });
           appendExternalLog(effectiveId, 'heal', summaryMsg);
           showToast({ type: 'success', message: summaryMsg });
+        },
+        onJournalReveal: (reveal) => {
+          if (isCancelled) return;
+          setJournalRefreshVersion((v) => v + 1);
+          const revealMsg = t('campaignJournal.revealedLiveToast', {
+            title: reveal.title,
+            defaultValue: `📖 Nuevo registro revelado en el Diario: ${reveal.title}`,
+          });
+          appendExternalLog(selectedPartyId, 'info', revealMsg);
+          showToast({ type: 'info', message: revealMsg });
         },
         onConnectionStateChange: (nextState) => {
           if (!isCancelled) {
@@ -710,6 +723,19 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
             {t('liveSheet.tabLabel', '🧙 Mi Ficha / Descanso')}
           </button>
 
+          {!isQuickMode && (
+            <button
+              type="button"
+              id="tab-campaign-journal"
+              role="tab"
+              aria-selected={activeTab === 'journal'}
+              className={`modal-tab-btn ${activeTab === 'journal' ? 'active' : ''}`}
+              onClick={() => setActiveTab('journal')}
+            >
+              {t('campaignJournal.tabLabel', '📖 Diario de Campaña')}
+            </button>
+          )}
+
           <button
             type="button"
             id="tab-session-notes"
@@ -811,6 +837,17 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
                   });
                 }}
               />
+            </div>
+          ) : activeTab === 'journal' ? (
+            <div className="journal-tab-content" id="pane-campaign-journal">
+              <AppErrorBoundary sectionName="CampaignJournal">
+                <CampaignJournalPanel
+                  partyId={selectedPartyId}
+                  role={role}
+                  currentUserId={resolvedUserId}
+                  refreshVersion={journalRefreshVersion}
+                />
+              </AppErrorBoundary>
             </div>
           ) : activeTab === 'notes' ? (
             <div className="notes-tab-content">
