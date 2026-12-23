@@ -137,7 +137,12 @@ export const ActionFormModal: React.FC<ActionFormModalProps> = ({
           <h2 className="modal-title">
             ⚔️ {t('bestiary.actionForm.title', { name: creature.name })}
           </h2>
-          <button type="button" className="modal-close-btn" onClick={handleClose} aria-label="Close">
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={handleClose}
+            aria-label={t('common.close', 'Cerrar')}
+          >
             ✕
           </button>
         </header>

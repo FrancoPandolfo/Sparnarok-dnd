@@ -33,6 +33,8 @@ import type { PartyResponseDto } from '../types/partyEncounter';
 import type { CreatureResponseDto } from '../types/dnd';
 import { LiveCombatAnalyticsPanel } from './LiveCombatAnalyticsPanel';
 import { CombatantStatusBar } from './CombatantStatusBar';
+import { safeLocalStorageGet } from '../utils/safeStorage';
+import { CUSTOM_EFFECTS_UPDATED_EVENT } from './CreatureCustomEffectsPanel';
 import { LiveTurnTimer } from './LiveTurnTimer';
 import {
   LiveCombatLogPanel,
@@ -537,9 +539,10 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
 
   const effectiveUserId = currentUserId || (() => {
     try {
-      const authStr = typeof window !== 'undefined' ? window.localStorage.getItem('sparnarok_auth') : null;
+      const authStr = safeLocalStorageGet('sparnarok_auth');
       return authStr ? JSON.parse(authStr).id : null;
-    } catch {
+    } catch (err) {
+      console.warn('[LiveCombatTracker] Corrupt sparnarok_auth in storage:', err);
       return null;
     }
   })();
@@ -614,14 +617,14 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   const handleExecuteJoin = async (initiativeVal?: number | string) => {
     let authName = 'Héroe';
     try {
-      if (typeof window !== 'undefined') {
-        const authStr = window.localStorage.getItem('sparnarok_auth');
-        if (authStr) {
-          const parsed = JSON.parse(authStr);
-          authName = parsed.displayName || parsed.globalNickname || 'Héroe';
-        }
+      const authStr = safeLocalStorageGet('sparnarok_auth');
+      if (authStr) {
+        const parsed = JSON.parse(authStr);
+        authName = parsed.displayName || parsed.globalNickname || 'Héroe';
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[LiveCombatTracker] Corrupt sparnarok_auth when joining combat:', err);
+    }
 
     const heroName = joinCharName.trim() || currentMember?.inGameName || authName;
     const finalHp = Number(joinCharHp) || 20;
@@ -751,6 +754,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
   });
 
   // Cargar efectos custom de los miembros de la Party en 1 sola consulta batch (cero N+1)
+  // y refrescar reactivamente cuando se crean/activan/terminan/eliminan efectos en "Mi Ficha".
   useEffect(() => {
     let cancelled = false;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -761,19 +765,27 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
       return;
     }
 
-    apiClient
-      .getPartyCustomEffects(effectivePartyId)
-      .then((list) => {
-        if (!cancelled && Array.isArray(list)) {
-          setPartyCustomEffects(list);
-        }
-      })
-      .catch(() => {
-        // Degradación controlada si el backend no está disponible o el usuario está offline
-      });
+    const refreshEffects = () => {
+      apiClient
+        .getPartyCustomEffects(effectivePartyId)
+        .then((list) => {
+          if (!cancelled && Array.isArray(list)) {
+            setPartyCustomEffects(list);
+          }
+        })
+        .catch((err) => {
+          console.warn('[LiveCombatTracker] Could not load party custom effects:', err);
+        });
+    };
+
+    refreshEffects();
+
+    const handleEffectsUpdated = () => refreshEffects();
+    window.addEventListener(CUSTOM_EFFECTS_UPDATED_EVENT, handleEffectsUpdated);
 
     return () => {
       cancelled = true;
+      window.removeEventListener(CUSTOM_EFFECTS_UPDATED_EVENT, handleEffectsUpdated);
     };
   }, [effectivePartyId]);
 

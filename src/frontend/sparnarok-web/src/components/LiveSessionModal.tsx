@@ -12,6 +12,7 @@ import { formatSessionSummaryMarkdown } from '../utils/sessionSummaryExport';
 import { buildCampaignBackupJson, restoreCampaignBackupJson } from '../utils/campaignBackup';
 import { loadSpellSlotsState } from '../utils/spellSlots';
 import { applyRestToCampaignState, formatCombatRollLogMessage } from '../utils/liveDiceAndRest';
+import { safeLocalStorageGet } from '../utils/safeStorage';
 import type { LiveCombatLogEntry } from './LiveCombatLogPanel';
 import type { PartyResponseDto, EncounterResponseDto } from '../types/partyEncounter';
 import type {
@@ -169,9 +170,10 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
 
   const resolvedUserId = currentUserId || (() => {
     try {
-      const authStr = typeof window !== 'undefined' ? window.localStorage.getItem('sparnarok_auth') : null;
+      const authStr = safeLocalStorageGet('sparnarok_auth');
       return authStr ? JSON.parse(authStr).id : null;
-    } catch {
+    } catch (err) {
+      console.warn('[LiveSessionModal] Corrupt sparnarok_auth in storage:', err);
       return null;
     }
   })();

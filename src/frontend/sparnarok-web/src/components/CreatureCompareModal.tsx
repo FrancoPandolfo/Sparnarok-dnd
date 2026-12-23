@@ -63,7 +63,12 @@ export const CreatureCompareModal: React.FC<CreatureCompareModalProps> = ({
       >
         <div className="modal-header">
           <h3>⚖️ {t('bestiary.compareTitle', 'Comparador de Criaturas')}</h3>
-          <button type="button" className="modal-close-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={onClose}
+            aria-label={t('common.close', 'Cerrar')}
+          >
             ✕
           </button>
         </div>
