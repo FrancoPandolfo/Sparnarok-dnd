@@ -56,6 +56,7 @@ builder.Services.AddScoped<IPartyRepository, PartyRepository>();
 builder.Services.AddScoped<IEncounterRepository, EncounterRepository>();
 builder.Services.AddScoped<ISessionNoteRepository, SessionNoteRepository>();
 builder.Services.AddScoped<ICampaignJournalRepository, CampaignJournalRepository>();
+builder.Services.AddScoped<ICreatureCustomEffectRepository, CreatureCustomEffectRepository>();
 builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
 // 4. Servicios de Ingestión de Datos (CSV & Streaming)

@@ -940,5 +940,57 @@
     "unrecognizedHint": "No detecté daño, curación ni condiciones. Probá por ejemplo: \"Thalion se comió 14 de daño y está stunneado\".",
     "exaltedOn": "Exaltado",
     "exaltedOff": "Fin Exaltación"
+  },
+  "customEffects": {
+    "title": "Exaltaciones, Heridas y Efectos Custom",
+    "addBtn": "Agregar Efecto",
+    "presetExaltation": "Preset Exaltación",
+    "presetInjury": "Preset Lingering Injury",
+    "presetRegen": "Preset Curación Inicio Turno",
+    "nameLabel": "Nombre",
+    "namePlaceholder": "Ej. Dagas Exaltadas",
+    "kindLabel": "Tipo",
+    "exhaustionCostLabel": "Exhaustion al terminar (0-6)",
+    "turnTriggerLabel": "Disparador de Turno",
+    "triggerActionLabel": "Acción de Turno",
+    "formulaLabel": "Fórmula (ej. 1d6+2 o 5)",
+    "descriptionLabel": "Descripción / Reglas",
+    "descriptionPlaceholder": "Detalles de la mecánica o efecto...",
+    "saveBtn": "Guardar Efecto",
+    "emptyHint": "Sin efectos custom aún. Agregá Exaltaciones, Lingering Injuries o efectos de inicio/fin de turno.",
+    "activateExaltationBtn": "Activar Exaltación",
+    "activateBtn": "Activar",
+    "deactivateBtn": "Desactivar",
+    "endExaltationBtn": "Terminar Exaltación (+{{exhaustion}} Exh)",
+    "endExaltationConfirmTitle": "Terminar Exaltación",
+    "endExaltationConfirmMessage": "¿Terminar \"{{name}}\"? Se sumarán automáticamente +{{exhaustion}} punto(s) de Exhaustion.",
+    "deleteConfirmTitle": "Eliminar efecto custom",
+    "deleteConfirmMessage": "¿Eliminar permanentemente \"{{name}}\" de la ficha?",
+    "createdToast": "Efecto custom guardado en la ficha.",
+    "activatedToast": "✨ \"{{name}}\" activado.",
+    "deletedToast": "Efecto custom eliminado.",
+    "loadError": "No se pudieron cargar los efectos custom del personaje.",
+    "saveError": "No se pudo guardar el efecto custom.",
+    "toggleError": "No se pudo cambiar el estado del efecto custom.",
+    "deleteError": "No se pudo eliminar el efecto custom.",
+    "applyTriggerBtn": "Aplicar",
+    "dismissTriggerBtn": "Descartar",
+    "kinds": {
+      "Exaltation": "Exaltación",
+      "LingeringInjury": "Herida Persistente (Lingering Injury)",
+      "ItemEffect": "Efecto de Ítem",
+      "CustomStatus": "Estado Custom"
+    },
+    "triggers": {
+      "None": "Ninguno",
+      "StartOfTurn": "Inicio de turno",
+      "EndOfTurn": "Fin de turno"
+    },
+    "triggerTypes": {
+      "None": "Ninguno",
+      "Heal": "Curar HP",
+      "Damage": "Recibir Daño",
+      "Reminder": "Recordatorio"
+    }
   }
 }

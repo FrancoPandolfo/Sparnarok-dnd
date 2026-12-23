@@ -108,3 +108,8 @@ Una vez conectado, podés pedirle cosas en lenguaje natural a tu asistente y va 
   - Ejemplo: *"Creá un 'Dragón Sombrío Custom' y copiale 'Bite', 'Claw' y 'Wing Attack (Costs 2 Actions)' desde 'Adult Black Dragon'."*
 - **`upsert_weapons`** (`catalog:admin`): carga o actualiza armas en lote desde tus armas custom de D&D Beyond.
   - Ejemplo de prompt: *"Cargá estas armas custom en Sparnarok usando `upsert_weapons`: Dagas Exaltadas (`1d6`, `Piercing`, propiedades `Finesse, Light, Thrown (20/60), Exaltation`, peso `1`, costo `500 gp`)."*
+
+### Mecánicas Custom de Campaña (Exaltaciones, Lingering Injuries y Turn Triggers)
+- **`list_creature_custom_effects`** (`codex:read`): lista las Exaltaciones, Lingering Injuries y efectos de inicio/fin de turno de un personaje o criatura.
+- **`upsert_creature_custom_effect`** (`bestiary:write`): crea o actualiza efectos custom (ej. *"Agregale a Judope una Exaltación llamada 'Dagas Exaltadas' con `exhaustionOnEnd: 1`"*, o *"Agregale un ítem con `turnTrigger: 'StartOfTurn'`, `triggerEffectType: 'Heal'`, `triggerFormula: '1d6+2'`"*).
+- **`toggle_creature_custom_effect`** (`bestiary:write`): activa o finaliza una Exaltación (devolviendo automáticamente `exhaustionDeltaAdded`).

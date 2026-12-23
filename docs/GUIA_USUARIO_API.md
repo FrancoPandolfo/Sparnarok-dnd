@@ -139,3 +139,13 @@ curl -X POST "https://sparnarok-dnd.onrender.com/api/simulation/montecarlo" \
 | `PATCH /api/v1/parties/{partyId}/journal/{entryId}/visibility` | `notes:write` | Solo DM: revela u oculta una entrada a los jugadores (al revelar emite `ReceiveJournalReveal` por SignalR). |
 | `DELETE /api/v1/parties/{partyId}/journal/{entryId}` | `notes:write` | Elimina una entrada (DM cualquiera; Jugador solo propias). |
 | `PATCH /api/v1/parties/{partyId}/journal-settings` | `parties:write` | Solo DM: activa/desactiva `allowPlayerJournalContributions` y define categorías permitidas. |
+
+### Efectos Custom de Campaña (Exaltaciones, Lingering Injuries y Turn Triggers)
+| Endpoint | Scope PAT | Descripción |
+| :--- | :--- | :--- |
+| `GET /api/v1/creatures/{creatureId}/custom-effects` | `codex:read` | Lista Exaltaciones, Lingering Injuries y efectos de inicio/fin de turno de la criatura. |
+| `GET /api/v1/parties/{partyId}/custom-effects` | `parties:read` | Consulta batch (sin N+1) de todos los efectos custom de los miembros de la Party. |
+| `POST /api/v1/creatures/{creatureId}/custom-effects` | `bestiary:write` | Crea un efecto custom (máx. 30 por criatura, fórmulas acotadas `<= 20d100`). |
+| `POST /api/v1/creatures/{creatureId}/custom-effects/{effectId}/activate` | `bestiary:write` | Activa un efecto custom (ej. Exaltación). |
+| `POST /api/v1/creatures/{creatureId}/custom-effects/{effectId}/end` | `bestiary:write` | Finaliza un efecto custom y devuelve `exhaustionDeltaAdded`. |
+| `DELETE /api/v1/creatures/{creatureId}/custom-effects/{effectId}` | `bestiary:write` | Elimina permanentemente un efecto custom. |

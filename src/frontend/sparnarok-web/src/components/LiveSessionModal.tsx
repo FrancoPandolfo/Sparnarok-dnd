@@ -821,24 +821,26 @@ export const LiveSessionModal: React.FC<LiveSessionModalProps> = ({
             </div>
           ) : activeTab === 'sheet' ? (
             <div className="sheet-tab-content">
-              <LiveCharacterSheetPanel
-                key={`sheet-${selectedPartyId}-${backupRefreshVersion}`}
-                partyId={selectedPartyId}
-                role={role}
-                characters={
-                  role === 'DungeonMaster'
-                    ? (currentParty?.members ?? []).filter((m) => m.isPlayerCharacter)
-                    : assignedUserCharacters
-                }
-                combatState={combatState}
-                recentRolls={recentRolls}
-                onExecuteRest={async (restType, shortRestHealingByCombatantId) => {
-                  await liveCombatHubService.executePartyRest(selectedPartyId, {
-                    restType,
-                    shortRestHealingByCombatantId,
-                  });
-                }}
-              />
+              <AppErrorBoundary sectionName="LiveCharacterSheet">
+                <LiveCharacterSheetPanel
+                  key={`sheet-${selectedPartyId}-${backupRefreshVersion}`}
+                  partyId={selectedPartyId}
+                  role={role}
+                  characters={
+                    role === 'DungeonMaster'
+                      ? (currentParty?.members ?? []).filter((m) => m.isPlayerCharacter)
+                      : assignedUserCharacters
+                  }
+                  combatState={combatState}
+                  recentRolls={recentRolls}
+                  onExecuteRest={async (restType, shortRestHealingByCombatantId) => {
+                    await liveCombatHubService.executePartyRest(selectedPartyId, {
+                      restType,
+                      shortRestHealingByCombatantId,
+                    });
+                  }}
+                />
+              </AppErrorBoundary>
             </div>
           ) : activeTab === 'journal' ? (
             <div className="journal-tab-content" id="pane-campaign-journal">
