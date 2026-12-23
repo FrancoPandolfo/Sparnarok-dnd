@@ -270,6 +270,47 @@ public sealed class BestiaryMcpTools
                     continue;
                 }
 
+                List<CreateActionRequestDto>? parsedActions = null;
+                if (item.Actions is { Count: > 0 })
+                {
+                    parsedActions = [];
+                    foreach (var a in item.Actions)
+                    {
+                        var actionType = Enum.TryParse<ActionType>(a.Type?.Trim(), ignoreCase: true, out var at)
+                            ? at
+                            : ActionType.Action;
+                        DamageType? dmgType = Enum.TryParse<DamageType>(a.DamageType?.Trim(), ignoreCase: true, out var dt)
+                            ? dt
+                            : null;
+                        AbilityScoreType? atkAbility = Enum.TryParse<AbilityScoreType>(a.AttackModifierAbility?.Trim(), ignoreCase: true, out var ab)
+                            ? ab
+                            : null;
+                        parsedActions.Add(new CreateActionRequestDto(
+                            a.Name,
+                            actionType,
+                            a.Description ?? string.Empty,
+                            a.IsAttack,
+                            Math.Max(0, a.ReachOrRangeFeet),
+                            a.DamageFormula ?? string.Empty,
+                            dmgType,
+                            atkAbility));
+                    }
+                }
+
+                static List<DamageType>? ParseDamageTypes(IReadOnlyList<string>? raw)
+                {
+                    if (raw is null) return null;
+                    var list = new List<DamageType>();
+                    foreach (var s in raw)
+                    {
+                        if (Enum.TryParse<DamageType>(s?.Trim(), ignoreCase: true, out var dt) && !list.Contains(dt))
+                        {
+                            list.Add(dt);
+                        }
+                    }
+                    return list;
+                }
+
                 var dto = new CreateCreatureRequestDto(
                     item.Name,
                     parsedSize,
@@ -287,7 +328,12 @@ public sealed class BestiaryMcpTools
                     item.ArmorClassBase,
                     item.ShieldBonus,
                     item.AllowsDexterityModifier,
-                    item.MaxDexterityModifier);
+                    item.MaxDexterityModifier,
+                    parsedActions,
+                    ParseDamageTypes(item.DamageResistances),
+                    ParseDamageTypes(item.DamageVulnerabilities),
+                    ParseDamageTypes(item.DamageImmunities),
+                    item.AttacksPerTurn);
 
                 var validation = await _createCreatureValidator.ValidateAsync(dto, token);
                 if (!validation.IsValid)
@@ -307,6 +353,7 @@ public sealed class BestiaryMcpTools
 
             var candidateNames = validDtos.Select(d => d.Name.Trim().ToLowerInvariant()).Distinct().ToList();
             var existingGlobal = await _context.Creatures
+                .Include(c => c.Actions)
                 .Where(c => c.OwnerUserId == null && candidateNames.Contains(c.Name.ToLower()))
                 .ToListAsync(token);
 
@@ -339,12 +386,14 @@ public sealed class BestiaryMcpTools
                         abilities,
                         hp,
                         ac);
+                    ApplyDefensesAndActions(existing, dto, replaceActions: dto.Actions is { Count: > 0 });
                     updated++;
                     affectedIds.Add(existing.Id);
                 }
                 else
                 {
                     var created = BuildCreatureEntity(dto, ownerUserId: null);
+                    ApplyDefensesAndActions(created, dto, replaceActions: false);
                     await _context.Creatures.AddAsync(created, token);
                     lookup[trimmedName] = created;
                     inserted++;
@@ -825,5 +874,52 @@ public sealed class BestiaryMcpTools
             new HitPoints(dto.MaxHitPoints),
             new ArmorClass(dto.ArmorClassBase, dto.ShieldBonus, dto.AllowsDexterityModifier, dto.MaxDexterityModifier),
             ownerUserId: ownerUserId);
+    }
+
+    private static void ApplyDefensesAndActions(
+        Creature creature,
+        CreateCreatureRequestDto dto,
+        bool replaceActions)
+    {
+        if (dto.DamageResistances != null || dto.DamageVulnerabilities != null || dto.DamageImmunities != null)
+        {
+            creature.ConfigureDamageDefenses(
+                dto.DamageResistances,
+                dto.DamageVulnerabilities,
+                dto.DamageImmunities);
+        }
+
+        if (dto.AttacksPerTurn is >= 1 and <= 10)
+        {
+            creature.SetAttacksPerTurn(dto.AttacksPerTurn);
+        }
+
+        if (dto.Actions is { Count: > 0 })
+        {
+            if (replaceActions)
+            {
+                creature.ClearActions();
+            }
+
+            foreach (var actionReq in dto.Actions)
+            {
+                var formula = string.IsNullOrWhiteSpace(actionReq.DamageFormula)
+                    ? string.Empty
+                    : (!actionReq.IsAttack && actionReq.DamageFormula.Trim() == "0" ? string.Empty : actionReq.DamageFormula.Trim());
+
+                var action = new Action(
+                    creatureId: creature.Id,
+                    name: actionReq.Name.Trim(),
+                    type: actionReq.Type,
+                    description: actionReq.Description ?? string.Empty,
+                    isAttack: actionReq.IsAttack,
+                    reachOrRangeFeet: Math.Max(0, actionReq.ReachOrRangeFeet),
+                    damageFormula: formula,
+                    damageType: string.IsNullOrEmpty(formula) ? null : actionReq.DamageType,
+                    attackModifierAbility: actionReq.IsAttack ? actionReq.AttackModifierAbility : null);
+
+                creature.AddAction(action);
+            }
+        }
     }
 }

@@ -41,7 +41,7 @@ public class MultiattackTests
         Assert.Equal(3, hero.AttacksPerTurn);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => hero.SetAttacksPerTurn(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => hero.SetAttacksPerTurn(7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => hero.SetAttacksPerTurn(11));
     }
 
     [Fact]

@@ -560,7 +560,7 @@
     <value>Reach or range cannot exceed 10,000 feet.</value>
   </data>
   <data name="Validation.ActionDescriptionMaxLength" xml:space="preserve">
-    <value>Action description cannot exceed 2,000 characters.</value>
+    <value>Action description cannot exceed 8,000 characters.</value>
   </data>
   <data name="Validation.DamageFormulaMaxLength" xml:space="preserve">
     <value>Damage formula cannot exceed 50 characters.</value>
@@ -951,5 +951,11 @@
   </data>
   <data name="JournalLimitReachedDetail" xml:space="preserve">
     <value>This Party has reached the maximum limit of {0} Campaign Journal entries.</value>
+  </data>
+  <data name="Validation.AttacksPerTurnRange" xml:space="preserve">
+    <value>Attacks per turn must be between 1 and 10.</value>
+  </data>
+  <data name="Validation.CreatureActionsMaxCount" xml:space="preserve">
+    <value>A creature cannot exceed 40 imported actions.</value>
   </data>
 </root>

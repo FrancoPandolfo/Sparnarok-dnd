@@ -169,4 +169,143 @@ test.describe('Bestiary Bulk Import (Chunked) & Pagination E2E', () => {
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('60 segundos');
   });
+
+  test('imports full monster stat block (actions, defenses, multiattack) and displays grouped sections in CreatureDetailModal', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'sparnarok_auth',
+        JSON.stringify({
+          id: 'bulk-dragon-user',
+          email: 'dragon@sparnarok.dnd',
+          displayName: 'Dragon DM',
+          token: 'jwt-valid-dragon',
+          hasPassword: true,
+          hasGoogleLinked: false,
+        })
+      );
+      window.localStorage.setItem('i18nextLng', 'es');
+    });
+
+    await page.route('**/api/auth/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'jwt-valid-dragon',
+          userId: 'bulk-dragon-user',
+          email: 'dragon@sparnarok.dnd',
+          displayName: 'Dragon DM',
+          hasPassword: true,
+          hasGoogleLinked: false,
+        }),
+      })
+    );
+
+    let capturedPayload: any = null;
+    await page.route('**/api/v1/creatures/bulk', async (route) => {
+      capturedPayload = route.request().postDataJSON();
+      const c = capturedPayload.creatures[0];
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          processed: 1,
+          inserted: 1,
+          updated: 0,
+          failed: 0,
+          errors: [],
+          creatures: [
+            {
+              id: 'e2e-adult-black-dragon',
+              name: c.name,
+              size: c.size,
+              type: c.type,
+              alignment: c.alignment,
+              challengeRating: c.challengeRating,
+              speedFeet: c.speedFeet,
+              proficiencyBonus: 5,
+              effectiveArmorClass: 19,
+              abilityScores: {
+                strength: 23, strengthModifier: 6,
+                dexterity: 14, dexterityModifier: 2,
+                constitution: 21, constitutionModifier: 5,
+                intelligence: 14, intelligenceModifier: 2,
+                wisdom: 13, wisdomModifier: 1,
+                charisma: 17, charismaModifier: 3,
+              },
+              hitPoints: { max: 195, current: 195, temporary: 0 },
+              armorClass: { base: 19, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+              damageResistances: c.damageResistances ?? [],
+              damageVulnerabilities: c.damageVulnerabilities ?? [],
+              damageImmunities: c.damageImmunities ?? [],
+              attacksPerTurn: c.attacksPerTurn ?? 1,
+              actions: (c.actions ?? []).map((a: any, idx: number) => ({
+                id: `e2e-act-${idx}`,
+                creatureId: 'e2e-adult-black-dragon',
+                name: a.name,
+                type: a.type,
+                description: a.description,
+                isAttack: a.isAttack,
+                attackBonus: a.isAttack ? 11 : null,
+                reachOrRangeFeet: a.reachOrRangeFeet,
+                damageFormula: a.damageFormula,
+                damageType: a.damageType,
+                attackModifierAbility: a.attackModifierAbility,
+                associatedMasteryId: null,
+              })),
+              knownMasteries: [],
+              isPlayerCharacter: false,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto('/');
+
+    const dragonJson = [
+      {
+        name: 'Adult Black Dragon',
+        size: 'Huge',
+        type: 'Dragon',
+        alignment: 'chaotic evil',
+        challengeRating: 14,
+        speedFeet: 40,
+        abilityScores: { strength: 23, dexterity: 14, constitution: 21, intelligence: 14, wisdom: 13, charisma: 17 },
+        hitPoints: { max: 195, current: 195, temporary: 0 },
+        armorClass: { base: 19, shieldBonus: 0, allowsDexterityModifier: false, maxDexterityModifier: null },
+        damageImmunities: ['Acid'],
+        attacksPerTurn: 3,
+        actions: [
+          { name: 'Amphibious', type: 'Special', description: 'Breathes air and water.', isAttack: false, reachOrRangeFeet: 0, damageFormula: '0', damageType: 'Bludgeoning' },
+          { name: 'Bite', type: 'Action', description: 'Melee Weapon Attack.', isAttack: true, reachOrRangeFeet: 10, damageFormula: '2d10+6', damageType: 'Piercing', attackModifierAbility: 'Strength' },
+          { name: 'Wing Attack (Costs 2 Actions)', type: 'LegendaryAction', description: 'Beats its wings.', isAttack: false, reachOrRangeFeet: 0, damageFormula: '2d6+6', damageType: 'Bludgeoning' },
+          { name: 'Lair Actions - Rules', type: 'LairAction', description: 'Initiative count 20.', isAttack: false, reachOrRangeFeet: 0, damageFormula: '0', damageType: 'Piercing' },
+          { name: 'Reference - Original Stat Block', type: 'Special', description: 'Monster Manual (2014).', isAttack: false, reachOrRangeFeet: 0, damageFormula: '0', damageType: 'Piercing' },
+        ],
+      },
+    ];
+
+    await page.locator('#import-bestiary-json-input').setInputFiles({
+      name: 'adult-black-dragon.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(dragonJson), 'utf-8'),
+    });
+
+    await expect(page.locator('#bestiary-import-feedback')).toContainText('1');
+    expect(capturedPayload.creatures[0].damageImmunities).toEqual(['Acid']);
+    expect(capturedPayload.creatures[0].attacksPerTurn).toBe(3);
+    expect(capturedPayload.creatures[0].actions).toHaveLength(5);
+
+    // Abrir detalle del monstruo y verificar secciones agrupadas
+    await page.locator('.creature-card', { hasText: 'Adult Black Dragon' }).locator('.btn-inspect').click();
+    await expect(page.locator('#creature-damage-defenses')).toContainText('Acid');
+    await expect(page.getByTestId('action-group-special')).toContainText('Amphibious');
+    await expect(page.getByTestId('action-group-actions')).toContainText('Bite');
+    await expect(page.getByTestId('action-group-legendary')).toContainText('Wing Attack');
+    await expect(page.getByTestId('action-group-lair')).toContainText('Lair Actions - Rules');
+    await expect(page.getByTestId('action-group-reference')).toBeVisible();
+  });
 });

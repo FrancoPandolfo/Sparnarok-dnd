@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../context/ToastContext';
 import { downloadHeroJsonFile, exportHeroToJson } from '../utils/characterImport';
 import { ApiHttpError } from '../services/apiClient';
 import type {
+  ActionResponseDto,
   ArmorDto,
   CreatureResponseDto,
   EquipItemsRequestDto,
@@ -42,7 +43,88 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
   const [isDuplicating, setIsDuplicating] = useState(false);
   const [equipError, setEquipError] = useState<string | null>(null);
 
+  const groupedActions = useMemo(() => {
+    const actions = creature?.actions ?? [];
+    const referenceBlocks: ActionResponseDto[] = [];
+    const specialTraits: ActionResponseDto[] = [];
+    const standardActions: ActionResponseDto[] = [];
+    const bonusActions: ActionResponseDto[] = [];
+    const reactions: ActionResponseDto[] = [];
+    const legendaryActions: ActionResponseDto[] = [];
+    const lairActions: ActionResponseDto[] = [];
+
+    for (const action of actions) {
+      if (action.type === 'Special') {
+        if (/^reference\b/i.test(action.name.trim())) {
+          referenceBlocks.push(action);
+        } else {
+          specialTraits.push(action);
+        }
+      } else if (action.type === 'BonusAction') {
+        bonusActions.push(action);
+      } else if (action.type === 'Reaction') {
+        reactions.push(action);
+      } else if (action.type === 'LegendaryAction') {
+        legendaryActions.push(action);
+      } else if (action.type === 'LairAction') {
+        lairActions.push(action);
+      } else {
+        standardActions.push(action);
+      }
+    }
+
+    return {
+      specialTraits,
+      standardActions,
+      bonusActions,
+      reactions,
+      legendaryActions,
+      lairActions,
+      referenceBlocks,
+    };
+  }, [creature?.actions]);
+
   if (!creature) return null;
+
+  const renderActionCard = (action: ActionResponseDto, icon: string) => {
+    const hasFormula =
+      Boolean(action.damageFormula) && action.damageFormula.trim() !== '' && action.damageFormula.trim() !== '0';
+    const showMetaRow = action.isAttack || hasFormula || action.reachOrRangeFeet > 0;
+
+    return (
+      <div key={action.id} className="action-item">
+        <div className="action-heading">
+          <span className="action-name">
+            {icon} {action.name}
+          </span>
+          <span className="action-type-pill">{action.type}</span>
+          {action.associatedMastery && (
+            <span className="action-mastery-pill">✦ {action.associatedMastery.name}</span>
+          )}
+        </div>
+        {showMetaRow && (
+          <p className="action-meta">
+            {action.isAttack && action.attackBonus !== null && (
+              <span className="action-metric">+{action.attackBonus} para impactar</span>
+            )}
+            {action.reachOrRangeFeet > 0 && (
+              <span className="action-metric">
+                {action.isAttack && action.attackBonus !== null ? ' • ' : ''}
+                {t('bestiary.details.reachLabel', 'Alcance')} {action.reachOrRangeFeet}&apos;
+              </span>
+            )}
+            {hasFormula && (
+              <span className="action-metric">
+                {(action.isAttack && action.attackBonus !== null) || action.reachOrRangeFeet > 0 ? ' • ' : '🎲 '}
+                {action.damageFormula} {action.damageType || ''}
+              </span>
+            )}
+          </p>
+        )}
+        {action.description && <p className="action-desc">{action.description}</p>}
+      </div>
+    );
+  };
 
   const bodyArmors = armors.filter((a) => a.category !== 'Shield');
   const shields = armors.filter((a) => a.category === 'Shield');
@@ -353,32 +435,83 @@ export const CreatureDetailModal: React.FC<CreatureDetailModalProps> = ({
           {creature.actions.length === 0 ? (
             <p className="empty-subtext">{t('bestiary.details.noActions')}</p>
           ) : (
-            <div className="actions-list">
-              {creature.actions.map((action) => (
-                <div key={action.id} className="action-item">
-                  <div className="action-heading">
-                    <span className="action-name">⚔️ {action.name}</span>
-                    <span className="action-type-pill">{action.type}</span>
-                    {action.associatedMastery && (
-                      <span className="action-mastery-pill">
-                        ✦ {action.associatedMastery.name}
-                      </span>
-                    )}
+            <div className="stat-action-groups" data-testid="creature-action-groups">
+              {groupedActions.specialTraits.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-special">
+                  <h5 className="stat-action-group-title">
+                    ✨ {t('bestiary.details.specialTraitsTitle', 'Rasgos y Habilidades Especiales')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.specialTraits.map((a) => renderActionCard(a, '✨'))}
                   </div>
-                  <p className="action-meta">
-                    {action.isAttack && action.attackBonus !== null && (
-                      <span className="action-metric">+{action.attackBonus} para impactar &bull; </span>
-                    )}
-                    <span className="action-metric">Alcance {action.reachOrRangeFeet}' &bull; </span>
-                    {action.damageFormula && (
-                      <span className="action-metric">
-                        {action.damageFormula} {action.damageType || ''}
-                      </span>
-                    )}
-                  </p>
-                  {action.description && <p className="action-desc">{action.description}</p>}
                 </div>
-              ))}
+              )}
+
+              {groupedActions.standardActions.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-actions">
+                  <h5 className="stat-action-group-title">
+                    ⚔️ {t('bestiary.details.standardActionsTitle', 'Acciones')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.standardActions.map((a) => renderActionCard(a, '⚔️'))}
+                  </div>
+                </div>
+              )}
+
+              {groupedActions.bonusActions.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-bonus">
+                  <h5 className="stat-action-group-title">
+                    ⚡ {t('bestiary.details.bonusActionsTitle', 'Acciones Adicionales')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.bonusActions.map((a) => renderActionCard(a, '⚡'))}
+                  </div>
+                </div>
+              )}
+
+              {groupedActions.reactions.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-reactions">
+                  <h5 className="stat-action-group-title">
+                    🛡️ {t('bestiary.details.reactionsTitle', 'Reacciones')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.reactions.map((a) => renderActionCard(a, '🛡️'))}
+                  </div>
+                </div>
+              )}
+
+              {groupedActions.legendaryActions.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-legendary">
+                  <h5 className="stat-action-group-title">
+                    👑 {t('bestiary.details.legendaryActionsTitle', 'Acciones Legendarias')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.legendaryActions.map((a) => renderActionCard(a, '👑'))}
+                  </div>
+                </div>
+              )}
+
+              {groupedActions.lairActions.length > 0 && (
+                <div className="stat-action-group" data-testid="action-group-lair">
+                  <h5 className="stat-action-group-title">
+                    🌋 {t('bestiary.details.lairActionsTitle', 'Acciones de Guarida')}
+                  </h5>
+                  <div className="actions-list">
+                    {groupedActions.lairActions.map((a) => renderActionCard(a, '🌋'))}
+                  </div>
+                </div>
+              )}
+
+              {groupedActions.referenceBlocks.length > 0 && (
+                <details className="stat-reference-collapse" data-testid="action-group-reference">
+                  <summary className="stat-reference-summary">
+                    📜 {t('bestiary.details.referenceStatBlockTitle', 'Ver Stat Block Original / Referencia')}
+                  </summary>
+                  <div className="actions-list stat-reference-body">
+                    {groupedActions.referenceBlocks.map((a) => renderActionCard(a, '📜'))}
+                  </div>
+                </details>
+              )}
             </div>
           )}
         </section>

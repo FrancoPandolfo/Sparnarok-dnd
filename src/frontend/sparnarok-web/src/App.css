@@ -6368,6 +6368,66 @@ button:disabled {
 }
 
 /* ==========================================================================
+   Grouped Stat Block Action Sections (Phase A)
+   ========================================================================== */
+
+.stat-action-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.stat-action-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.stat-action-group-title {
+  margin: 0;
+  padding-bottom: 0.25rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-gold, #c9a050);
+  border-bottom: 1px solid rgba(201, 160, 80, 0.3);
+}
+
+.stat-reference-collapse {
+  border-radius: 8px;
+  border: 1px dashed var(--border-subtle);
+  background: var(--bg-glass);
+  padding: 0.5rem 0.75rem;
+}
+
+.stat-reference-summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.stat-reference-summary:hover {
+  color: var(--text-primary);
+}
+
+.stat-reference-body {
+  margin-top: 0.6rem;
+}
+
+:root[data-theme='parchment'] .stat-action-group-title {
+  color: var(--dnd-red);
+  border-bottom-color: rgba(188, 37, 44, 0.25);
+}
+
+:root[data-theme='parchment'] .stat-reference-collapse {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+/* ==========================================================================
    Campaign Journal Panel (Phase 4)
    ========================================================================== */
 

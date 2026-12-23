@@ -68,6 +68,34 @@ public class CreateCreatureRequestValidator : AbstractValidator<CreateCreatureRe
         RuleFor(x => x.MaxDexterityModifier)
             .GreaterThanOrEqualTo(0).When(x => x.MaxDexterityModifier.HasValue)
             .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.MaxDexModifierMin", "El límite de modificador de Destreza no puede ser negativo."));
+
+        RuleFor(x => x.AttacksPerTurn)
+            .InclusiveBetween(1, 10)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.AttacksPerTurnRange", "La cantidad de ataques por turno debe estar entre 1 y 10."));
+
+        RuleFor(x => x.Actions)
+            .Must(actions => actions == null || actions.Count <= 40)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.CreatureActionsMaxCount", "Una criatura no puede superar las 40 acciones importadas."));
+
+        var actionValidator = new CreateActionRequestValidator(localizer);
+        RuleForEach(x => x.Actions)
+            .SetValidator(actionValidator)
+            .When(x => x.Actions != null);
+
+        RuleForEach(x => x.DamageResistances)
+            .IsInEnum()
+            .When(x => x.DamageResistances != null)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.DamageTypeInvalid", "El tipo de daño no es válido."));
+
+        RuleForEach(x => x.DamageVulnerabilities)
+            .IsInEnum()
+            .When(x => x.DamageVulnerabilities != null)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.DamageTypeInvalid", "El tipo de daño no es válido."));
+
+        RuleForEach(x => x.DamageImmunities)
+            .IsInEnum()
+            .When(x => x.DamageImmunities != null)
+            .WithMessage(_ => ValidatorLocalizer.Localize(localizer, "Validation.DamageTypeInvalid", "El tipo de daño no es válido."));
     }
 }
 

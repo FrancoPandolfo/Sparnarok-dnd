@@ -1,7 +1,11 @@
 import type {
+  AbilityScoreType,
+  ActionType,
+  CreateActionRequestDto,
   CreateCreatureRequestDto,
   CreatureSize,
   CreatureType,
+  DamageType,
 } from '../types/dnd';
 
 const VALID_SIZES: readonly CreatureSize[] = [
@@ -29,6 +33,47 @@ const VALID_TYPES: readonly CreatureType[] = [
   'Plant',
   'Undead',
 ];
+
+const VALID_ACTION_TYPES: readonly ActionType[] = [
+  'Action',
+  'BonusAction',
+  'Reaction',
+  'FreeAction',
+  'LegendaryAction',
+  'LairAction',
+  'Special',
+];
+
+const VALID_DAMAGE_TYPES: readonly DamageType[] = [
+  'Acid',
+  'Bludgeoning',
+  'Cold',
+  'Fire',
+  'Force',
+  'Lightning',
+  'Necrotic',
+  'Piercing',
+  'Poison',
+  'Psychic',
+  'Radiant',
+  'Slashing',
+  'Thunder',
+];
+
+const VALID_ABILITIES: readonly AbilityScoreType[] = [
+  'Strength',
+  'Dexterity',
+  'Constitution',
+  'Intelligence',
+  'Wisdom',
+  'Charisma',
+];
+
+/** Cantidad máxima de acciones importadas por criatura (protección anti-DoS). */
+export const MAX_IMPORTED_ACTIONS_PER_CREATURE = 40;
+
+/** Longitud máxima permitida para la descripción de una acción (soporta bloques OCR). */
+export const MAX_IMPORTED_ACTION_DESCRIPTION_LENGTH = 8_000;
 
 /** Tamaño máximo permitido de archivo JSON para importación del Bestiario (5 MB). */
 export const MAX_BESTIARY_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
@@ -66,6 +111,73 @@ function normalizeType(raw: unknown): CreatureType {
     if (match) return match;
   }
   return 'Humanoid';
+}
+
+function normalizeActionType(raw: unknown): ActionType {
+  if (typeof raw === 'string') {
+    const match = VALID_ACTION_TYPES.find((t) => t.toLowerCase() === raw.trim().toLowerCase());
+    if (match) return match;
+  }
+  return 'Action';
+}
+
+function normalizeDamageType(raw: unknown): DamageType | null {
+  if (typeof raw === 'string') {
+    const match = VALID_DAMAGE_TYPES.find((d) => d.toLowerCase() === raw.trim().toLowerCase());
+    if (match) return match;
+  }
+  return null;
+}
+
+function normalizeAbility(raw: unknown): AbilityScoreType | null {
+  if (typeof raw === 'string') {
+    const match = VALID_ABILITIES.find((a) => a.toLowerCase() === raw.trim().toLowerCase());
+    if (match) return match;
+  }
+  return null;
+}
+
+function normalizeDamageTypeList(raw: unknown): DamageType[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<DamageType>();
+  for (const entry of raw) {
+    const dt = normalizeDamageType(entry);
+    if (dt) seen.add(dt);
+  }
+  return Array.from(seen);
+}
+
+function parseImportedActions(raw: unknown): CreateActionRequestDto[] {
+  if (!Array.isArray(raw)) return [];
+  const actions: CreateActionRequestDto[] = [];
+
+  for (const item of raw) {
+    if (actions.length >= MAX_IMPORTED_ACTIONS_PER_CREATURE) break;
+    if (!item || typeof item !== 'object') continue;
+
+    const rec = item as Record<string, unknown>;
+    const rawName = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (!rawName) continue;
+
+    const isAttack = Boolean(rec.isAttack);
+    const rawFormula = typeof rec.damageFormula === 'string' ? rec.damageFormula.trim() : '';
+    const cleanedFormula = !isAttack && rawFormula === '0' ? '' : rawFormula.slice(0, 50);
+    const rawDescription = typeof rec.description === 'string' ? rec.description.trim() : '';
+
+    actions.push({
+      name: rawName.slice(0, 150),
+      type: normalizeActionType(rec.type),
+      description: rawDescription.slice(0, MAX_IMPORTED_ACTION_DESCRIPTION_LENGTH),
+      isAttack,
+      reachOrRangeFeet: clampNumber(rec.reachOrRangeFeet, isAttack ? 5 : 0, 0, 10_000),
+      damageFormula: cleanedFormula,
+      damageType: cleanedFormula ? normalizeDamageType(rec.damageType) : null,
+      attackModifierAbility: isAttack ? normalizeAbility(rec.attackModifierAbility) : null,
+      associatedMasteryId: null,
+    });
+  }
+
+  return actions;
 }
 
 /**
@@ -150,6 +262,12 @@ export function parseBestiaryImportJson(rawJson: string): BestiaryImportResult {
         ? null
         : clampNumber(maxDexRaw, 2, 0, 10);
 
+    const parsedActions = parseImportedActions(rec.actions);
+    const damageResistances = normalizeDamageTypeList(rec.damageResistances);
+    const damageVulnerabilities = normalizeDamageTypeList(rec.damageVulnerabilities);
+    const damageImmunities = normalizeDamageTypeList(rec.damageImmunities);
+    const attacksPerTurn = clampNumber(rec.attacksPerTurn, 1, 1, 10);
+
     creatures.push({
       name,
       size: normalizeSize(rec.size),
@@ -173,6 +291,11 @@ export function parseBestiaryImportJson(rawJson: string): BestiaryImportResult {
           ? rec.allowsDexterityModifier
           : true,
       maxDexterityModifier,
+      ...(parsedActions.length > 0 ? { actions: parsedActions } : {}),
+      ...(damageResistances.length > 0 ? { damageResistances } : {}),
+      ...(damageVulnerabilities.length > 0 ? { damageVulnerabilities } : {}),
+      ...(damageImmunities.length > 0 ? { damageImmunities } : {}),
+      attacksPerTurn,
     });
   }
 

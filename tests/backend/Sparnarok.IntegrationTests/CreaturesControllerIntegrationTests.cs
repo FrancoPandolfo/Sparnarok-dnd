@@ -342,4 +342,99 @@ public class CreaturesControllerIntegrationTests : IClassFixture<CustomWebApplic
         var deleteByOwner = await ownerClient.DeleteAsync($"/api/v1/creatures/{created.Id}");
         deleteByOwner.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
+
+    [Fact]
+    public async Task BulkImport_WithFullActionsDefensesAndMultiattack_PersistsAndUpdatesIdempotently()
+    {
+        using var client = _factory.CreateAuthenticatedClient($"dragon_dm_{Guid.NewGuid():N}@sparnarok.dnd", "Dragon DM");
+        var uniqueDragonName = $"Adult Black Dragon {Guid.NewGuid():N}";
+
+        var dragonPayload = new CreateCreatureRequestDto(
+            Name: uniqueDragonName,
+            Size: CreatureSize.Huge,
+            Type: CreatureType.Dragon,
+            Alignment: "chaotic evil",
+            ChallengeRating: 14,
+            SpeedFeet: 40,
+            Strength: 23,
+            Dexterity: 14,
+            Constitution: 21,
+            Intelligence: 14,
+            Wisdom: 13,
+            Charisma: 17,
+            MaxHitPoints: 195,
+            ArmorClassBase: 19,
+            ShieldBonus: 0,
+            AllowsDexterityModifier: false,
+            MaxDexterityModifier: null,
+            Actions: new[]
+            {
+                new CreateActionRequestDto("Amphibious", ActionType.Special, "The dragon can breathe air and water.", false, 0, "0", DamageType.Bludgeoning, AbilityScoreType.Strength),
+                new CreateActionRequestDto("Bite", ActionType.Action, "Melee Weapon Attack: +11 to hit.", true, 10, "2d10+6", DamageType.Piercing, AbilityScoreType.Strength),
+                new CreateActionRequestDto("Acid Breath (Recharge 5-6)", ActionType.Action, "DC 18 Dexterity saving throw.", false, 0, "12d8", DamageType.Acid, null),
+                new CreateActionRequestDto("Wing Attack (Costs 2 Actions)", ActionType.LegendaryAction, "DC 19 Dexterity saving throw.", false, 0, "2d6+6", DamageType.Bludgeoning, null),
+                new CreateActionRequestDto("Lair Actions - Rules", ActionType.LairAction, new string('A', 2500), false, 0, "", null, null),
+            },
+            DamageResistances: new[] { DamageType.Fire },
+            DamageVulnerabilities: new[] { DamageType.Cold },
+            DamageImmunities: new[] { DamageType.Acid },
+            AttacksPerTurn: 3);
+
+        // 1. Insertar lote completo
+        var firstRes = await client.PostAsJsonAsync("/api/v1/creatures/bulk", new BulkImportCreaturesRequestDto(new[] { dragonPayload }), _jsonOptions);
+        firstRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var firstBody = await firstRes.Content.ReadFromJsonAsync<BulkImportCreaturesResponseDto>(_jsonOptions);
+        firstBody!.Inserted.Should().Be(1);
+        firstBody.Failed.Should().Be(0);
+        var creatureId = firstBody.Creatures.Single().Id;
+
+        // 2. Verificar persistencia real en DB vía GET /api/v1/creatures/{id}
+        var getRes = await client.GetAsync($"/api/v1/creatures/{creatureId}");
+        getRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var fetched = await getRes.Content.ReadFromJsonAsync<CreatureResponseDto>(_jsonOptions);
+        fetched!.AttacksPerTurn.Should().Be(3);
+        fetched.DamageImmunities.Should().Contain("Acid");
+        fetched.DamageResistances.Should().Contain("Fire");
+        fetched.DamageVulnerabilities.Should().Contain("Cold");
+        fetched.Actions.Should().HaveCount(5);
+        fetched.Actions.Should().Contain(a => a.Name == "Amphibious" && a.Type == ActionType.Special && a.DamageFormula == string.Empty);
+        fetched.Actions.Should().Contain(a => a.Name == "Acid Breath (Recharge 5-6)" && a.DamageFormula == "12d8" && a.DamageType == DamageType.Acid);
+        fetched.Actions.Should().Contain(a => a.Name == "Wing Attack (Costs 2 Actions)" && a.Type == ActionType.LegendaryAction);
+        fetched.Actions.Should().Contain(a => a.Name == "Lair Actions - Rules" && a.Type == ActionType.LairAction && a.Description.Length == 2500);
+
+        // 3. Re-importar mismo nombre: debe actualizar idempotente sin duplicar acciones
+        var updatedPayload = dragonPayload with
+        {
+            AttacksPerTurn = 4,
+            Actions = new[]
+            {
+                new CreateActionRequestDto("Bite", ActionType.Action, "Updated bite", true, 10, "2d10+6", DamageType.Piercing, AbilityScoreType.Strength),
+            },
+        };
+        var secondRes = await client.PostAsJsonAsync("/api/v1/creatures/bulk", new BulkImportCreaturesRequestDto(new[] { updatedPayload }), _jsonOptions);
+        secondRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var secondBody = await secondRes.Content.ReadFromJsonAsync<BulkImportCreaturesResponseDto>(_jsonOptions);
+        secondBody!.Updated.Should().Be(1);
+        secondBody.Creatures.Single().AttacksPerTurn.Should().Be(4);
+        secondBody.Creatures.Single().Actions.Should().HaveCount(1);
+
+        // 4. Camino de error: más de 40 acciones o AttacksPerTurn fuera de rango
+        var invalidPayload = dragonPayload with
+        {
+            Name = $"Invalid Overloaded Monster {Guid.NewGuid():N}",
+            AttacksPerTurn = 15,
+            Actions = Enumerable.Range(1, 41)
+                .Select(i => new CreateActionRequestDto($"Trait {i}", ActionType.Special, "Desc", false, 0, "", null, null))
+                .ToList(),
+        };
+        var invalidRes = await client.PostAsJsonAsync("/api/v1/creatures/bulk", new BulkImportCreaturesRequestDto(new[] { invalidPayload }), _jsonOptions);
+        invalidRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var invalidBody = await invalidRes.Content.ReadFromJsonAsync<BulkImportCreaturesResponseDto>(_jsonOptions);
+        invalidBody!.Failed.Should().Be(1);
+        invalidBody.Inserted.Should().Be(0);
+        invalidBody.Errors.Should().NotBeEmpty();
+
+        // Cleanup
+        await client.DeleteAsync($"/api/v1/creatures/{creatureId}");
+    }
 }

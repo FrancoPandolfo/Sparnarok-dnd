@@ -29,6 +29,7 @@ export type ActionType =
   | 'Action'
   | 'BonusAction'
   | 'Reaction'
+  | 'FreeAction'
   | 'LegendaryAction'
   | 'LairAction'
   | 'Special';
@@ -229,6 +230,11 @@ export interface CreateCreatureRequestDto {
   shieldBonus: number;
   allowsDexterityModifier: boolean;
   maxDexterityModifier: number | null;
+  actions?: CreateActionRequestDto[];
+  damageResistances?: DamageType[];
+  damageVulnerabilities?: DamageType[];
+  damageImmunities?: DamageType[];
+  attacksPerTurn?: number;
 }
 
 /**

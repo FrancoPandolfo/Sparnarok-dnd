@@ -17,12 +17,15 @@ public class ActionConfiguration : IEntityTypeConfiguration<Action>
 
         builder.HasKey(a => a.Id);
 
+        builder.Property(a => a.Id)
+            .ValueGeneratedNever();
+
         builder.Property(a => a.Name)
             .HasMaxLength(150)
             .IsRequired();
 
         builder.Property(a => a.Description)
-            .HasMaxLength(2000)
+            .HasMaxLength(8000)
             .IsRequired();
 
         builder.Property(a => a.Type)

@@ -77,8 +77,28 @@ public class Creature
     [NotMapped]
     public IReadOnlyCollection<DamageType> DamageImmunities => _damageImmunities;
 
+    /// <summary>Representación persistida CSV de resistencias de daño para PostgreSQL/SQLite.</summary>
+    public string DamageResistancesCsv
+    {
+        get => SerializeDamageTypes(_damageResistances);
+        private set => LoadDamageTypes(_damageResistances, value);
+    }
+
+    /// <summary>Representación persistida CSV de vulnerabilidades de daño para PostgreSQL/SQLite.</summary>
+    public string DamageVulnerabilitiesCsv
+    {
+        get => SerializeDamageTypes(_damageVulnerabilities);
+        private set => LoadDamageTypes(_damageVulnerabilities, value);
+    }
+
+    /// <summary>Representación persistida CSV de inmunidades de daño para PostgreSQL/SQLite.</summary>
+    public string DamageImmunitiesCsv
+    {
+        get => SerializeDamageTypes(_damageImmunities);
+        private set => LoadDamageTypes(_damageImmunities, value);
+    }
+
     /// <summary>Cantidad de ataques por turno (Extra Attack / Multiattack, por defecto 1).</summary>
-    [NotMapped]
     public int AttacksPerTurn { get; private set; } = 1;
 
     /// <summary>
@@ -478,15 +498,57 @@ public class Creature
     /// <summary>Agrega una inmunidad a un tipo de daño (anula el daño por completo).</summary>
     public void AddDamageImmunity(DamageType damageType) => _damageImmunities.Add(damageType);
 
-    /// <summary>Establece la cantidad de ataques por turno (Extra Attack / Multiattack, entre 1 y 6).</summary>
+    /// <summary>Reemplaza integralmente las defensas de daño de la criatura (resistencias, vulnerabilidades e inmunidades).</summary>
+    public void ConfigureDamageDefenses(
+        IEnumerable<DamageType>? resistances,
+        IEnumerable<DamageType>? vulnerabilities,
+        IEnumerable<DamageType>? immunities)
+    {
+        _damageResistances.Clear();
+        if (resistances is not null)
+        {
+            foreach (var r in resistances) _damageResistances.Add(r);
+        }
+
+        _damageVulnerabilities.Clear();
+        if (vulnerabilities is not null)
+        {
+            foreach (var v in vulnerabilities) _damageVulnerabilities.Add(v);
+        }
+
+        _damageImmunities.Clear();
+        if (immunities is not null)
+        {
+            foreach (var i in immunities) _damageImmunities.Add(i);
+        }
+    }
+
+    /// <summary>Establece la cantidad de ataques por turno (Extra Attack / Multiattack, entre 1 y 10).</summary>
     public void SetAttacksPerTurn(int attacksPerTurn)
     {
-        if (attacksPerTurn is < 1 or > 6)
+        if (attacksPerTurn is < 1 or > 10)
         {
-            throw new ArgumentOutOfRangeException(nameof(attacksPerTurn), "La cantidad de ataques por turno debe estar entre 1 y 6.");
+            throw new ArgumentOutOfRangeException(nameof(attacksPerTurn), "La cantidad de ataques por turno debe estar entre 1 y 10.");
         }
 
         AttacksPerTurn = attacksPerTurn;
+    }
+
+    private static string SerializeDamageTypes(HashSet<DamageType> set) =>
+        set.Count == 0 ? string.Empty : string.Join(',', set.OrderBy(d => d.ToString()).Select(d => d.ToString()));
+
+    private static void LoadDamageTypes(HashSet<DamageType> target, string? csv)
+    {
+        target.Clear();
+        if (string.IsNullOrWhiteSpace(csv)) return;
+
+        foreach (var token in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Enum.TryParse<DamageType>(token, ignoreCase: true, out var parsed))
+            {
+                target.Add(parsed);
+            }
+        }
     }
 
     /// <summary>
