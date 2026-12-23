@@ -5,6 +5,7 @@ import {
   calculateConcentrationDc,
   toggleCondition,
   applyDamageWithTempHp,
+  evaluateCombatantActionWarnings,
   DND_2024_CONDITIONS,
 } from './liveCombatConditions';
 
@@ -58,5 +59,22 @@ describe('liveCombatConditions (D&D 2024)', () => {
       remainingDamageToHp: 3,
       absorbed: 7,
     });
+  });
+
+  it('parses EXH:N, EXALTED and evaluates blocking, disadvantage, and D&D 2024 exhaustion warnings', () => {
+    const parsed = parseCombatantStatus('Stunned,Poisoned,EXH:2,EXALTED');
+    expect(parsed.exhaustionLevel).toBe(2);
+    expect(parsed.isExalted).toBe(true);
+    expect(serializeCombatantStatus(parsed)).toBe('Stunned,Poisoned,EXH:2,EXALTED');
+
+    const warnings = evaluateCombatantActionWarnings(parsed);
+    expect(warnings.hasBlockingWarning).toBe(true);
+    expect(warnings.blockingConditions).toEqual(['Stunned']);
+    expect(warnings.hasDisadvantageWarning).toBe(true);
+    expect(warnings.disadvantageConditions).toEqual(['Poisoned']);
+    expect(warnings.exhaustionLevel).toBe(2);
+    expect(warnings.exhaustionD20Penalty).toBe(-4);
+    expect(warnings.exhaustionSpeedPenaltyFeet).toBe(-10);
+    expect(warnings.isExalted).toBe(true);
   });
 });

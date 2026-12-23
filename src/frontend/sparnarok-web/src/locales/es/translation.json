@@ -848,7 +848,14 @@
     "notInCombatHint": "Iniciá o unite al combate en la pestaña Tracker para sincronizar el HP en vivo.",
     "rollError": "No se pudo enviar la tirada al registro de combate.",
     "hpUpdateError": "No se pudo actualizar el HP del personaje.",
-    "restError": "No se pudo completar el descanso."
+    "restError": "No se pudo completar el descanso.",
+    "blockingRollTitle": "⚠️ ¡ESTÁ {{conditions}}!",
+    "blockingRollConfirm": "{{name}} está afectado por {{conditions}} y normalmente no puede realizar acciones ni ataques. ¿Querés tirar igual?",
+    "blockingBannerText": "¡ESTÁ {{conditions}}! No puede realizar acciones ni reacciones.",
+    "disadvantageBannerText": "Desventaja en tiradas de ataque ({{conditions}}).",
+    "enableDisadvantageBtn": "Activar Desventaja",
+    "exhaustionBannerText": "Agotamiento Nivel {{level}}: {{d20Penalty}} a pruebas d20 · {{speedPenalty}} ft velocidad",
+    "exaltedBannerText": "EXALTADO — Poder de campaña activo"
   },
   "campaignJournal": {
     "tabLabel": "📖 Diario de Campaña",
@@ -921,5 +928,17 @@
       "Failed": "Fallida",
       "Hidden": "Oculta"
     }
+  },
+  "naturalTurn": {
+    "title": "Cargar Turno",
+    "placeholder": "Ej: \"el dragon blanco se comió 24 de daño y está stunneado\"",
+    "interpretBtn": "Interpretar",
+    "targetLabel": "Objetivo",
+    "applyBtn": "Aplicar al Combate",
+    "appliedToast": "Turno aplicado: {{summary}}",
+    "applyError": "No se pudo aplicar el turno al combate.",
+    "unrecognizedHint": "No detecté daño, curación ni condiciones. Probá por ejemplo: \"Thalion se comió 14 de daño y está stunneado\".",
+    "exaltedOn": "Exaltado",
+    "exaltedOff": "Fin Exaltación"
   }
 }

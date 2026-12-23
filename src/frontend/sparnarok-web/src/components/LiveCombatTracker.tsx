@@ -41,7 +41,9 @@ import {
 } from './LiveCombatLogPanel';
 import { useDmCombatHotkeys } from '../hooks/useDmCombatHotkeys';
 import { QuickDiceRoller } from './QuickDiceRoller';
+import { NaturalTurnLoggerPanel } from './NaturalTurnLoggerPanel';
 import { SpellSlotsPanel } from './SpellSlotsPanel';
+import { evaluateCombatantActionWarnings } from '../utils/liveCombatConditions';
 import { DmRulesReferencePanel } from './DmRulesReferencePanel';
 import { PartyXpPanel } from './PartyXpPanel';
 import { QuickNpcGeneratorPanel } from './QuickNpcGeneratorPanel';
@@ -183,6 +185,32 @@ const SortableCombatantRow: React.FC<SortableCombatantRowProps> = ({
             : t('liveCombat.monsterBadge', 'Monstruo')}
         </span>
         {isActive && <span className="active-turn-indicator">⭐</span>}
+        {(() => {
+          const rowWarnings = evaluateCombatantActionWarnings(parseCombatantStatus(c.conditions));
+          return (
+            <>
+              {rowWarnings.hasBlockingWarning && (
+                <span
+                  className="combatant-blocking-pill"
+                  data-testid={`blocking-pill-${c.id}`}
+                  title={rowWarnings.blockingConditions.join(', ')}
+                >
+                  ⚠️ {rowWarnings.blockingConditions[0].toUpperCase()}
+                </span>
+              )}
+              {rowWarnings.isExalted && (
+                <span className="combatant-exalted-pill" data-testid={`exalted-pill-${c.id}`}>
+                  ✨ {t('naturalTurn.exaltedOn', 'Exaltado')}
+                </span>
+              )}
+              {rowWarnings.exhaustionLevel > 0 && (
+                <span className="combatant-exh-pill" data-testid={`exh-pill-${c.id}`}>
+                  😮‍💨 Exh {rowWarnings.exhaustionLevel}
+                </span>
+              )}
+            </>
+          );
+        })()}
         <CombatantStatusBar
           combatantId={c.id}
           conditions={c.conditions}
@@ -1995,7 +2023,28 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
           });
 
         return (
-          <div className="combatants-table-container">
+          <>
+            {isDm && localCombatants.length > 0 && (
+              <NaturalTurnLoggerPanel
+                combatants={localCombatants.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  isPlayerCharacter: c.isPlayerCharacter,
+                  conditions: c.conditions,
+                }))}
+                onApplyTurn={async (targetId, hpDelta, nextConditions, summaryLog) => {
+                  if (hpDelta !== 0) {
+                    await handleModifyHp(targetId, hpDelta);
+                  }
+                  const current = localCombatants.find((c) => c.id === targetId);
+                  if ((current?.conditions ?? null) !== nextConditions) {
+                    await handleUpdateConditions(targetId, nextConditions);
+                  }
+                  appendLog(hpDelta > 0 ? 'heal' : hpDelta < 0 ? 'damage' : 'info', summaryLog);
+                }}
+              />
+            )}
+            <div className="combatants-table-container">
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
@@ -2054,6 +2103,7 @@ export const LiveCombatTracker: React.FC<LiveCombatTrackerProps> = ({
               </table>
             </DndContext>
           </div>
+          </>
         );
       })()}
 
